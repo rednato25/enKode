@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.10 (2026-12-24)
+
+- Setup: when deew cannot download FFmpeg, it comes from the page of the builds. The release deew looks for disappeared today, and every new installation stopped there.
+
 ## 0.9.9 (2026-12-24)
 
 - Trial mux: before an encode, and in the check when you start or queue one, the real mux runs on two seconds of black with your subtitles, languages, names, chapters and tags. What mkvmerge would refuse after hours of encoding stops the encode before it starts. It takes about two seconds.

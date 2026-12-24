@@ -56,7 +56,7 @@ export function SetupScreen({ suggested, onDone, onManual }: SetupScreenProps) {
         }
         return;
       }
-      const last = /^ERROR: (.+)$/m.exec(text ?? "")?.[1];
+      const last = [...(text ?? "").matchAll(/^ERROR: (.+)$/gm)].pop()?.[1];
       setError(stopped.current ? "Stopped. Start again to go on from here." : (last ?? `The setup ended with code ${exit.trim()}.`));
     };
     void poll();

@@ -107,7 +107,14 @@ if [ -n "$placebo" ]; then ln -sfn "$placebo" "$tools/vsplugins/libvs_placebo.so
 say "Audio tools (deew, dee_shim, truehdd, ffmpeg)"
 get https://github.com/pcrlnd/deew/releases/latest/download/deew "$temp/deew"
 install -m 755 "$temp/deew" "$tools/audio/deew"
-(cd "$tools/audio" && ./deew -np -gt) >"$temp/deew.log" 2>&1 || { tail -n 5 "$temp/deew.log"; fail "deew could not download its tools"; }
+(cd "$tools/audio" && ./deew -np -gt) >"$temp/deew.log" 2>&1 || tail -n 5 "$temp/deew.log"
+# deew takes FFmpeg from a release that is not always there; the same builds have dated releases too.
+if [ ! -x "$tools/audio/ffmpeg" ] || [ ! -x "$tools/audio/ffprobe" ]; then
+  get "$(asset BtbN/FFmpeg-Builds 'ffmpeg-n(9|[1-9][0-9])[.].*linux64-gpl-[0-9.]+[.]tar[.]xz$')" "$temp/ffmpeg.tar.xz"
+  mkdir "$temp/ffmpeg"
+  tar -xJf "$temp/ffmpeg.tar.xz" -C "$temp/ffmpeg"
+  for name in ffmpeg ffprobe; do install -m 755 "$(find "$temp/ffmpeg" -type f -name "$name" -print -quit)" "$tools/audio/$name"; done
+fi
 [ -x "$tools/audio/ffmpeg" ] && [ -x "$tools/audio/dee_shim" ] && [ -x "$tools/audio/truehdd" ] || fail "deew did not download all of its tools"
 ln -sfn "$(command -v flac)" "$tools/audio/flac"
 if [ -n "$dee" ]; then

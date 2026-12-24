@@ -180,7 +180,13 @@ try {
         & .\deew.exe -np -gt
         if ($LASTEXITCODE -ne 0) { & .\deew.exe -np -gt }
     } finally { Pop-Location }
-    Native 'downloading the audio tools with deew'
+    # deew takes FFmpeg from a release that is not always there; the same builds have dated releases too.
+    if (-not (Test-Path "$tools\audio\ffmpeg.exe") -or -not (Test-Path "$tools\audio\ffprobe.exe")) {
+        Write-Output '   FFmpeg from its own page instead'
+        Get-Asset 'BtbN/FFmpeg-Builds' '^ffmpeg-n(9|[1-9]\d)\..*win64-gpl-[\d.]+\.zip$' "$temp\ffmpeg.zip"
+        $ffmpeg = Expand "$temp\ffmpeg.zip"
+        foreach ($name in 'ffmpeg.exe', 'ffprobe.exe') { Place $ffmpeg $name "$tools\audio\$name" }
+    }
     foreach ($name in 'ffmpeg.exe', 'ffprobe.exe', 'dee_shim.exe', 'truehdd.exe') {
         if (-not (Test-Path "$tools\audio\$name")) { throw "deew did not download $name" }
     }
