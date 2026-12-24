@@ -243,4 +243,6 @@ A change to the app also needs a new version, because the installed app is a bui
 | A film under **Needs you** | Open it. The large button says what it waits for |
 | A job failed | **Queue** shows the reason, the log and **Retry**. A finished video is not encoded again |
 | **Run mux** cannot be pressed | Point at the button to read why. A running job is the usual reason |
+| The first setup stopped | Press **Try again**: what is there is kept. The usual reason is the internet connection |
+| The tools of the setup are damaged, or you got DEE later | Run `powershell -ExecutionPolicy Bypass -File "%LOCALAPPDATA%\enKode\setup\setup.ps1" -Base <your enKode folder>` in a command window. Add `-Dee <folder>` for DEE. Films and settings stay |
 | A picture on this page looks old | [Take the screenshots again](#the-project-page) |

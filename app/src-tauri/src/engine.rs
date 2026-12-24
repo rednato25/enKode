@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use tauri::Manager;
 
-use crate::fsutil::{modified_ms, read_action_tail, read_optional, read_tail, write_atomic};
+use crate::fsutil::{read_action_tail, read_optional, read_tail, write_atomic};
 use crate::platform;
 use crate::process::{self, CommandResult, blocking, spawn_command};
 
@@ -218,6 +218,82 @@ pub async fn film_query(
     .await
 }
 
+/// Runs a command in the background, with its output in `logs/<id>.log` and its
+/// exit code in `logs/<id>.exit`.
+pub fn start_logged(
+    app: &tauri::AppHandle,
+    action_id: &str,
+    mut command: Command,
+    what: &str,
+) -> Result<ActionStart, String> {
+    let local = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|error| format!("Could not determine the application folder: {error}"))?;
+    let log_dir = local.join("logs");
+    fs::create_dir_all(&log_dir).map_err(|error| error.to_string())?;
+    let safe_id: String = action_id
+        .chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() || character == '-' || character == '_' {
+                character
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let safe_id = if safe_id.is_empty() {
+        "action".to_string()
+    } else {
+        safe_id
+    };
+    let log_path = log_dir.join(format!("{safe_id}.log"));
+    let exit_path = log_dir.join(format!("{safe_id}.exit"));
+    // A marker left by an earlier action with the same name would look like
+    // this action had already ended.
+    let _ = fs::remove_file(&exit_path);
+
+    let stdout = OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(true)
+        .open(&log_path)
+        .map_err(|error| format!("Could not open the log: {error}"))?;
+    let stderr = stdout
+        .try_clone()
+        .map_err(|error| format!("Could not redirect stderr: {error}"))?;
+
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::from(stdout))
+        .stderr(Stdio::from(stderr));
+    platform::configure_background_child(&mut command);
+
+    let mut child = command
+        .spawn()
+        .map_err(|error| format!("Could not start {what}: {error}"))?;
+    let pid = child.id();
+    let started_at = process::start_time_of(pid);
+    let exit_path_for_thread = exit_path.clone();
+    std::thread::spawn(move || {
+        let value = match child.wait() {
+            Ok(status) => status
+                .code()
+                .map(|code| code.to_string())
+                .unwrap_or_else(|| "signal".to_string()),
+            Err(error) => format!("error: {error}"),
+        };
+        let _ = write_atomic(&exit_path_for_thread, format!("{value}\n").as_bytes());
+    });
+
+    Ok(ActionStart {
+        started_at,
+        pid,
+        log_path: log_path.to_string_lossy().into_owned(),
+        exit_path: exit_path.to_string_lossy().into_owned(),
+    })
+}
+
 #[tauri::command]
 pub async fn start_film_action(
     app: tauri::AppHandle,
@@ -241,77 +317,13 @@ pub async fn start_film_action(
             return Err(format!("The film folder does not exist: {film_dir}"));
         }
 
-        let local = app
-            .path()
-            .app_local_data_dir()
-            .map_err(|error| format!("Could not determine the application folder: {error}"))?;
-        let log_dir = local.join("logs");
-        fs::create_dir_all(&log_dir).map_err(|error| error.to_string())?;
-        let safe_id: String = action_id
-            .chars()
-            .map(|character| {
-                if character.is_ascii_alphanumeric() || character == '-' || character == '_' {
-                    character
-                } else {
-                    '_'
-                }
-            })
-            .collect();
-        let safe_id = if safe_id.is_empty() {
-            format!("action-{}", modified_ms(&dir))
-        } else {
-            safe_id
-        };
-        let log_path = log_dir.join(format!("{safe_id}.log"));
-        let exit_path = log_dir.join(format!("{safe_id}.exit"));
-        // A marker left by an earlier action with the same name would look like
-        // this action had already ended.
-        let _ = fs::remove_file(&exit_path);
-
-        let stdout = OpenOptions::new()
-            .create(true)
-            .write(true)
-            .truncate(true)
-            .open(&log_path)
-            .map_err(|error| format!("Could not open the log: {error}"))?;
-        let stderr = stdout
-            .try_clone()
-            .map_err(|error| format!("Could not redirect stderr: {error}"))?;
-
         let mut command = Command::new(&python_path);
         command
             .arg(&film_path)
             .args(&args)
             .current_dir(&dir)
-            .env("PYTHONUNBUFFERED", "1")
-            .stdin(Stdio::null())
-            .stdout(Stdio::from(stdout))
-            .stderr(Stdio::from(stderr));
-        platform::configure_background_child(&mut command);
-
-        let mut child = command
-            .spawn()
-            .map_err(|error| format!("Could not start film.py: {error}"))?;
-        let pid = child.id();
-        let started_at = process::start_time_of(pid);
-        let exit_path_for_thread = exit_path.clone();
-        std::thread::spawn(move || {
-            let value = match child.wait() {
-                Ok(status) => status
-                    .code()
-                    .map(|code| code.to_string())
-                    .unwrap_or_else(|| "signal".to_string()),
-                Err(error) => format!("error: {error}"),
-            };
-            let _ = write_atomic(&exit_path_for_thread, format!("{value}\n").as_bytes());
-        });
-
-        Ok(ActionStart {
-            started_at,
-            pid,
-            log_path: log_path.to_string_lossy().into_owned(),
-            exit_path: exit_path.to_string_lossy().into_owned(),
-        })
+            .env("PYTHONUNBUFFERED", "1");
+        start_logged(&app, &action_id, command, "film.py")
     })
     .await
 }

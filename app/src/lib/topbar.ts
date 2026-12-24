@@ -38,6 +38,14 @@ export interface ToolsChipModel {
   open: "engine" | "x265";
 }
 
+/** Before the first setup nothing is wrong yet. */
+export const NOT_SET_UP: ToolsChipModel = {
+  label: "Not set up",
+  tone: "neutral",
+  summary: "enKode has no tools yet.",
+  open: "engine",
+};
+
 /** Engine and encoder in one chip. It only stands out when one of them has a problem. */
 export function toolsChipModel(
   engine: Pick<TopbarStatusModel, "tone" | "summary">,

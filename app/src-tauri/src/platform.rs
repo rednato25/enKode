@@ -72,6 +72,23 @@ pub fn default_work_dir(tools_dir: &Path) -> PathBuf {
         })
 }
 
+/// The newest 64-bit Python 3 of the Python install manager (`pythoncore-3.14-64`).
+#[cfg(any(windows, test))]
+fn newest_python(folder: &Path) -> Option<PathBuf> {
+    let mut found: Vec<(u32, PathBuf)> = std::fs::read_dir(folder)
+        .ok()?
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let minor = name.strip_prefix("pythoncore-3.")?.strip_suffix("-64")?;
+            Some((minor.parse().ok()?, entry.path().join("python.exe")))
+        })
+        .filter(|(_, path)| path.is_file())
+        .collect();
+    found.sort();
+    found.pop().map(|(_, path)| path)
+}
+
 pub fn default_python() -> PathBuf {
     if let Some(path) = environment_path("ENKODE_PYTHON") {
         return path;
@@ -79,14 +96,7 @@ pub fn default_python() -> PathBuf {
     #[cfg(windows)]
     {
         let local = local_data_dir().unwrap_or_else(|| home_dir().join("AppData").join("Local"));
-        let direct = local
-            .join("Python")
-            .join("pythoncore-3.14-64")
-            .join("python.exe");
-        if direct.is_file() {
-            return direct;
-        }
-        PathBuf::from("python")
+        newest_python(&local.join("Python")).unwrap_or_else(|| PathBuf::from("python"))
     }
     #[cfg(not(windows))]
     {
@@ -106,12 +116,11 @@ pub fn default_vsview() -> PathBuf {
     }
     #[cfg(windows)]
     {
-        let local = local_data_dir().unwrap_or_else(|| home_dir().join("AppData").join("Local"));
-        local
-            .join("Python")
-            .join("pythoncore-3.14-64")
-            .join("Scripts")
-            .join("vsview.exe")
+        // pip puts it next to the Python it belongs to.
+        default_python()
+            .parent()
+            .map(|directory| directory.join("Scripts").join("vsview.exe"))
+            .unwrap_or_else(|| PathBuf::from("vsview.exe"))
     }
     #[cfg(not(windows))]
     {

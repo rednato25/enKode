@@ -90,13 +90,15 @@ def _default_ffbin():
 
 
 def _default_mkvbin():
-    return Path(r"C:\Program Files\MKVToolNix") if IS_WINDOWS else Path("/usr/bin")
+    if not IS_WINDOWS:
+        return Path("/usr/bin")
+    own = TOOLS / "mkvtoolnix"      # from windows/setup.ps1
+    return own if (own / "mkvmerge.exe").is_file() else Path(os.environ.get("ProgramFiles") or r"C:\Program Files") / "MKVToolNix"
 
 
 def _default_vsview():
     if IS_WINDOWS:
-        local = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
-        return Path(local) / "Python" / "pythoncore-3.14-64" / "Scripts" / "vsview.exe"
+        return VSPY.parent / "Scripts" / "vsview.exe"      # pip puts it next to the Python it belongs to
     found = shutil.which("vsview")
     if found:
         return Path(found)

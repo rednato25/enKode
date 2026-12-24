@@ -12,7 +12,7 @@ import {
 import type { AudioDefaultsPayload, AudioDefaultsValues } from "./audioDefaults";
 import { isWindowsStylePath } from "./platform";
 
-export const ENGINE_LEGACY_WARNING = "Engine update needed. Run film deploy.";
+export const ENGINE_LEGACY_WARNING = "Engine update needed.";
 
 export const REQUIRED_FEATURES = [
   "state_json",

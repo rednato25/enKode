@@ -692,7 +692,7 @@ def discover_tools(
         if os.name == "nt":
             local = os.environ.get("LOCALAPPDATA")
             if local:
-                candidates.append(Path(local) / "Python" / "pythoncore-3.14-64" / "python.exe")
+                candidates.extend(sorted((Path(local) / "Python").glob("pythoncore-3.*-64/python.exe"), reverse=True))
         for name in ("python3", "python"):
             found = which(name)
             if found:

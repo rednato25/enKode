@@ -8,7 +8,7 @@ Output: app\dist-release\<version>\ (not in git).
 #>
 param(
     [Parameter(Mandatory)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version,
-    [string]$Python = "$env:LOCALAPPDATA\Python\pythoncore-3.14-64\python.exe",
+    [string]$Python = (Get-ChildItem "$env:LOCALAPPDATA\Python\pythoncore-3.*-64\python.exe" | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName),
     [switch]$SkipSelftest,
     [switch]$Publish
 )
@@ -60,7 +60,8 @@ try {
     Step 'Shell tests' { cargo test --lib --locked --manifest-path src-tauri/Cargo.toml }
     Step 'Engine tests' { Push-Location $root; try { & $Python -B -m unittest discover -s tests -p 'test_*.py' } finally { Pop-Location } }
     if (-not $SkipSelftest) { Step 'Engine selftest' { & $Python -B (Join-Path $root 'film.py') selftest } }
-    Step 'Build' { npm run tauri build }
+    Step 'Engine for the installer' { & (Join-Path $root 'windows\package.ps1') -Out (Join-Path $app 'src-tauri\setup') }
+    Step 'Build' { npm run tauri build -- --config src-tauri/tauri.bundle.json }
 } finally { Pop-Location }
 if ((git -C $root rev-parse HEAD) -ne $head) { throw 'dev changed during the build. Run it again.' }
 

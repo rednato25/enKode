@@ -76,3 +76,51 @@
   justify-content: center;
   padding: 24px;
 }
+
+/* First setup */
+.setupcard {
+  width: min(720px, 100%);
+  margin: auto;
+  padding: 22px 24px;
+}
+
+.setupcard > h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 18px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.setupcard > .form,
+.setupcard > .bar,
+.setupcard > .logbox,
+.setupcard > .video-error,
+.setupcard > .setupactions {
+  margin: 16px 0 0;
+}
+
+.setupcard .form .note,
+.setupcard .form .form-error {
+  margin-top: 6px;
+}
+
+.setuppick {
+  display: flex;
+  gap: 8px;
+}
+
+.setuppick .inp {
+  flex: 1;
+  min-width: 0;
+}
+
+.setupactions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.setupactions > :first-child {
+  margin-right: auto;
+}

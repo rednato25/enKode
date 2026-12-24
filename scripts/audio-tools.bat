@@ -4,8 +4,7 @@ REM   1 = extract a track from MKV as 24-bit WAV and open it
 REM   2 = A/B between source and a release (window, alignment, equal level)
 REM Drop a .mkv onto me. For A/B, drop both files (source first).
 setlocal
-set "PY=%LOCALAPPDATA%\Python\pythoncore-3.14-64\python.exe"
-if not exist "%PY%" set "PY=python"
+call "%~dp0..\find-python.cmd"
 
 if "%~1"=="" echo Drop a .mkv onto me & pause & exit /b 1
 if not "%~2"=="" goto ab

@@ -221,7 +221,8 @@ fn hash_directory_entries(
         if skip_live_logs && name == "prepare.json" {
             continue;
         }
-        if skip_live_logs && label == "tests" && (name.ends_with(".log") || name == "progress.json") {
+        if skip_live_logs && label == "tests" && (name.ends_with(".log") || name == "progress.json")
+        {
             if name != "progress.json" {
                 rows.push((name, 0, 0));
             }
@@ -254,7 +255,12 @@ fn film_stamp(film_dir: &str, skip_live_logs: bool) -> Result<String, String> {
         if label != "root" && !dir.is_dir() {
             continue;
         }
-        hash_directory_entries(&dir, label, skip_live_logs && matches!(label, "root" | "tests"), &mut hasher)?;
+        hash_directory_entries(
+            &dir,
+            label,
+            skip_live_logs && matches!(label, "root" | "tests"),
+            &mut hasher,
+        )?;
     }
     Ok(format!("{:016x}", hasher.finish()))
 }

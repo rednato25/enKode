@@ -1013,9 +1013,10 @@ def _run_tests(a, cfg, d, tdir, codec, runs, asked, chunks, length, skip_start, 
             bat = tdir / "compare.bat"
             bat.write_text("@echo off\n"
                            "rem compare test variants (VSView)\n"
-                           'set "V=%LOCALAPPDATA%\\Python\\pythoncore-3.14-64\\Scripts\\vsview.exe"\n'
+                           "chcp 65001 >nul\n"
+                           'set "V=' + str(paths.VSVIEW) + '"\n'
                            'if not exist "%V%" set "V=vsview"\n'
-                           '"%V%" "%~dp0compare_files.vpy"\n', encoding="ascii", newline="\r\n")
+                           '"%V%" "%~dp0compare_files.vpy"\n', encoding="utf-8", newline="\r\n")
         else:
             bat = tdir / "compare.sh"
             vs = str(paths.VSVIEW) if paths.VSVIEW.is_file() else (shutil.which("vsview") or "vsview")

@@ -82,6 +82,8 @@ export interface NativeJob extends EngineJob {
 export interface EngineInfo {
   path: string;
   commit: string;
+  /** Since 0.9.8; null when the folder does not say. */
+  version?: string | null;
   features: string[];
   python: string;
   /** The user's release groups and the tier each one stands for. */
@@ -556,6 +558,32 @@ export interface VsviewLoad {
 /** The newest load of a VSView started at `since` or later; null until it has begun. */
 export async function readVsviewLoad(since: number): Promise<VsviewLoad | null> {
   return invoke<VsviewLoad | null>("vsview_load", { since });
+}
+
+export interface SetupInfo {
+  /** Version of the engine that came with this app; null in a build without it. */
+  bundled: string | null;
+  /** Version of a tools folder made by the setup; null for a Git checkout. */
+  installed: string | null;
+  suggested: string;
+}
+
+export async function setupInfo(toolsDir: string): Promise<SetupInfo> {
+  return invoke<SetupInfo>("setup_info", { toolsDir });
+}
+
+export async function startSetup(request: {
+  base: string;
+  group: string;
+  dee: string;
+  engineOnly: boolean;
+}): Promise<ActionStart> {
+  return invoke<ActionStart>("start_setup", request);
+}
+
+/** tool_paths.json as the setup wrote it. */
+export async function readSetupPaths(base: string): Promise<string> {
+  return invoke<string>("read_setup_paths", { base });
 }
 
 export async function openVsView(vsview: string, script: string): Promise<void> {

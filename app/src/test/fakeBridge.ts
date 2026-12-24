@@ -62,6 +62,11 @@ interface FakeWorkspace {
   paused: number[];
   resumed: number[];
   openedFolders: string[];
+  setup: Bridge.SetupInfo;
+  setupRequests: Parameters<typeof Bridge.startSetup>[0][];
+  setupPaths: string;
+  /** Empty: a first start. */
+  noPaths: boolean;
   openedVsView: string[];
   /** What the log of the newest VSView says. */
   vsviewLoad: Bridge.VsviewLoad | null;
@@ -122,6 +127,10 @@ function freshWorkspace(): FakeWorkspace {
     paused: [],
     resumed: [],
     openedFolders: [],
+    setup: { bundled: null, installed: null, suggested: "C:\\Users\\me\\enKode" },
+    setupRequests: [],
+    setupPaths: "",
+    noPaths: false,
     openedVsView: [],
     vsviewLoad: null,
     notifications: [],
@@ -194,9 +203,9 @@ function record(id: string, python: string, filmPy: string, cwd: string, args: s
 export const fakeBridgeModule: Partial<typeof Bridge> = {
   IS_DESKTOP: true,
   detectEnvironment: async () => ({
-    workDir: WORK_DIR,
-    toolsDir: "E:\\tools",
-    filmPy: FILM_PY,
+    workDir: fake.noPaths ? "" : WORK_DIR,
+    toolsDir: fake.noPaths ? "" : "E:\\tools",
+    filmPy: fake.noPaths ? "" : FILM_PY,
     python: PYTHON,
     vsview: VSVIEW,
     platform: "windows",
@@ -320,6 +329,12 @@ export const fakeBridgeModule: Partial<typeof Bridge> = {
   openFolder: async (path) => {
     fake.openedFolders.push(path);
   },
+  setupInfo: async () => fake.setup,
+  startSetup: async (request) => {
+    fake.setupRequests.push(request);
+    return record("setup", "powershell", "", "", ["setup"]);
+  },
+  readSetupPaths: async () => fake.setupPaths,
   readVsviewLoad: async () => fake.vsviewLoad,
   openVsView: async (_vsview, script) => {
     fake.openedVsView.push(script);

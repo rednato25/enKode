@@ -366,7 +366,10 @@ mod tests {
             ));
         }
         let load = load_from_log(&log).unwrap();
-        assert_eq!((load.status, load.file, load.percent), ("loading", 2, Some(37)));
+        assert_eq!(
+            (load.status, load.file, load.percent),
+            ("loading", 2, Some(37))
+        );
         log.push_str("d Script execution completed successfully\n");
         assert_eq!(load_from_log(&log).unwrap().percent, None);
         let ready = format!("{log}e Content loaded successfully: WindowsPath('x')\n");
@@ -374,7 +377,8 @@ mod tests {
         let failed = format!("{log}e Failed to load content: WindowsPath('x')\n");
         assert_eq!(load_from_log(&failed).unwrap().status, "failed");
         // A second script in the same window starts over.
-        let again = format!("{ready}f load_content called: path=PosixPath('/w/video.vpy'), frame=0\n");
+        let again =
+            format!("{ready}f load_content called: path=PosixPath('/w/video.vpy'), frame=0\n");
         assert_eq!(load_from_log(&again).unwrap().path, "/w/video.vpy");
         assert_eq!(load_from_log(&again).unwrap().status, "loading");
     }
@@ -407,11 +411,7 @@ mod tests {
             refresh_vsview_log(&path, meta.len(), modified_ns(&meta), Some(first)).unwrap();
         assert_eq!(second.len, meta.len());
         assert!(second.raw.ends_with("video.vpy\n"));
-        assert!(
-            second
-                .normalized
-                .contains("d:/films/_work/film/video.vpy")
-        );
+        assert!(second.normalized.contains("d:/films/_work/film/video.vpy"));
 
         let known = vec![(
             "D:\\films\\_work\\Film".to_string(),

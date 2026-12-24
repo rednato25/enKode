@@ -93,6 +93,34 @@ def _source_filter(tmp):
     _python("import vapoursynth as vs\nassert hasattr(vs.core, 'bs'), 'BestSource is not loaded'")
 
 
+def _ffms2(tmp):
+    """Index a clip and read it back, as for the source of a film."""
+    from . import indexing
+    src = tmp / "clip.mkv"
+    r = run([paths.FFMPEG, "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=640x360:d=2:r=24", "-c:v", "libx264", src])
+    if r.returncode:
+        raise RuntimeError("ffmpeg: " + _said(r))
+    index = indexing.index_path(src)
+    try:
+        if not indexing.prepare(src):
+            raise RuntimeError("ffmsindex made no index")
+        _python("import vapoursynth as vs\nvs.core.std.LoadPlugin(%r)\nc = vs.core.ffms2.Source(%r, cachefile=%r)\n"
+                "assert c.num_frames == 48, c.num_frames\nc.get_frame(47)" % (str(paths.FFMS2), str(src), str(index)))
+    finally:
+        index.unlink(missing_ok=True)
+
+
+def _mkvtoolnix(tmp):
+    srt = tmp / "a.srt"
+    srt.write_text("1\n00:00:01,000 --> 00:00:02,000\nx\n", encoding="utf-8")
+    for command in ([paths.MKVMERGE, "-q", "-o", tmp / "a.mks", "--language", "0:eng", srt],
+                    [paths.MKVPROPEDIT, "-q", tmp / "a.mks", "--edit", "info", "--set", "title=x"],
+                    [paths.MKVEXTRACT, "-q", tmp / "a.mks", "tracks", "0:%s" % (tmp / "b.srt")]):
+        r = run(command)
+        if r.returncode:
+            raise RuntimeError(_said(r))
+
+
 def _script_helpers(tmp):
     """What generated scripts import: light levels and borders."""
     _python("import awsmfunc\nfrom rekt import rektlvls")
@@ -119,6 +147,8 @@ CHECKS = {
     "x265": (("encode", lambda t: _encode(t, "x265")),),
     "vapoursynth": (("script", _vapoursynth), ("source filter", _source_filter), ("helpers", _script_helpers), ("x264 reads it", lambda t: _encode(t, "x264"))),
     "vsview": (("script", _vapoursynth), ("source filter", _source_filter)),
+    "ffms2": (("index", _ffms2),),
+    "mkvtoolnix": (("mux", _mkvtoolnix),),
     "felbaker": (("loads", _felbaker),),
 }
 

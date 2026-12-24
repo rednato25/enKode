@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.8 (2026-12-24)
+
+- Beta. Setup on Windows: the first start asks for a folder and installs everything into it: the engine, Python with VapourSynth and VSView, x264, x265, FFmpeg, FFMS2, MKVToolNix and the audio and HDR tools. Every download is checked where its site gives a checksum, and every tool is tried. No administrator is needed.
+- App and engine have the same version: after an update of the app, the engine made by the setup is replaced as soon as no job runs. An engine from Git is left alone; the app says when it differs.
+- Python: any 3.x of the install manager is found. Before, it had to be exactly 3.14 in one folder.
+- MKVToolNix and FFMS2 are part of the tool check.
+
 ## 0.9.7 (2026-12-24)
 
 - Queue mux: while another film is encoded, "Run mux" on Mux, Subtitles and Encode becomes "Queue mux". Only audio and mux run; the video is not encoded again.

@@ -88,7 +88,7 @@ describe("films and tabs", () => {
   it("shows the engine banner when the engine is too old", async () => {
     fake.engineFeatures = [];
     await renderApp();
-    expect(screen.getByRole("alert").textContent).toContain("Engine update needed. Run film deploy.");
+    expect(screen.getByRole("alert").textContent).toContain("Engine update needed.");
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Create film" }).disabled).toBe(true);
   });
 });

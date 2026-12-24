@@ -9,6 +9,7 @@ mod notify;
 mod platform;
 mod process;
 mod retention;
+mod setup;
 mod sizes;
 mod source_compare;
 mod tools;
@@ -93,6 +94,9 @@ pub fn run() {
             net::http_get_json,
             net::read_itsubdl_tmdb_key,
             net::read_local_tvdb_key,
+            setup::setup_info,
+            setup::start_setup,
+            setup::read_setup_paths,
             tools::probe_tools,
             tools::open_folder,
             vsview::open_vsview,

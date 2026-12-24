@@ -39,7 +39,7 @@ class Check(unittest.TestCase):
         self.assertFalse(self.run_with(("one", dies))["ok"])
 
     def test_a_tool_without_a_check(self):
-        self.assertEqual(toolcheck.check_tool("mkvtoolnix"), {"id": "mkvtoolnix", "ok": True, "tests": []})
+        self.assertEqual(toolcheck.check_tool("vs_nlq"), {"id": "vs_nlq", "ok": True, "tests": []})
 
 
 if __name__ == "__main__":

@@ -1,9 +1,14 @@
 import { Button } from "../components/Button";
 import { EmptyState } from "../components/EmptyState";
+import type { SetupResult } from "../lib/setup";
+import { SetupScreen } from "./SetupScreen";
 
 interface NoFilmStateProps {
   loading: boolean;
   configured: boolean;
+  /** The folder the setup offers; undefined when this build has no setup. */
+  setupFolder: string | undefined;
+  onSetupDone: (result: SetupResult) => void;
   error: string | null;
   createDisabled: boolean;
   createBlockedReason: string | undefined;
@@ -16,6 +21,8 @@ interface NoFilmStateProps {
 export function NoFilmState({
   loading,
   configured,
+  setupFolder,
+  onSetupDone,
   error,
   createDisabled,
   createBlockedReason,
@@ -36,6 +43,9 @@ export function NoFilmState({
         description="Reading film folders and film.py state."
       />
     );
+  }
+  if (!configured && setupFolder) {
+    return <SetupScreen suggested={setupFolder} onDone={onSetupDone} onManual={onOpenSettings} />;
   }
   if (!configured) {
     return (

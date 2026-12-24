@@ -20,6 +20,7 @@ cp -r film.py film_notify.py compare_tool.py tags-film.xml tags-series.xml engin
 cp _engines/verify_final.py "$top/tools/_engines/"
 find "$top/tools" -name __pycache__ -type d -prune -exec rm -rf {} +
 { git rev-parse HEAD 2>/dev/null || echo "${GITHUB_SHA:-unknown}"; } >"$top/tools/commit.txt"
+printf '{"version": "%s"}\n' "$version" >"$top/tools/enkode-package.json"
 cp description_template.txt "$top/"
 install -m 755 linux/install.sh linux/build-encoders.sh "$top/"
 cp linux/README.md "$top/"

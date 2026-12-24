@@ -30,6 +30,9 @@ import { useQueueFailures } from "./app/useQueueFailures";
 import { useSidebarModel } from "./app/useSidebarModel";
 import { useSourceCompare } from "./app/useSourceCompare";
 import { useTrayExit } from "./app/useTrayExit";
+import { useSetup } from "./app/useSetup";
+import { loadToolPathOverrides, saveToolPathOverrides } from "./lib/toolPaths";
+import type { SetupResult } from "./lib/setup";
 import { useVsviewLoad } from "./app/useVsviewLoad";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Sidebar } from "./components/Sidebar";
@@ -437,6 +440,25 @@ function App() {
     else navigation.openBatch(filmIds, "encodes");
   };
   const desktopReady = IS_DESKTOP && settings.ready;
+  const setup = useSetup({
+    ready: desktopReady,
+    configured: settings.configured,
+    toolsDir: paths.toolsDir,
+    // Not "engine ready": an old or broken engine is the one that needs this.
+    idle: !workspace.loading && !busy.jobsRunning && !working,
+    engineVersion: workspace.engine.info?.version,
+    refreshWorkspace,
+    pushToast,
+  });
+  const storeSettings = settings.save;
+  const finishSetup = useCallback(
+    (result: SetupResult) => {
+      saveToolPathOverrides({ ...loadToolPathOverrides(), ...result.overrides });
+      storeSettings({ ...paths, ...result.paths });
+      pushToast("enKode is ready. Press Create film to start.");
+    },
+    [paths, pushToast, storeSettings],
+  );
   const toolUpdates = useToolUpdates(paths, settings.platform, desktopReady && settings.configured);
 
   const shell = {
@@ -546,6 +568,8 @@ function App() {
           <NoFilmState
             loading={IS_DESKTOP && (workspace.loading || !settings.ready)}
             configured={settings.configured}
+            setupFolder={setup?.bundled ? setup.suggested : undefined}
+            onSetupDone={finishSetup}
             error={IS_DESKTOP ? workspace.error : null}
             createDisabled={createBlocked}
             createBlockedReason={busy.blockedReason}

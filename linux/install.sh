@@ -82,7 +82,7 @@ if [ -n "$group" ]; then printf '{"%s": "any"}\n' "$group" >"$tools/groups.json"
 [ -f "$tools/groups.json" ] || printf '{"NoGroup": "any"}\n' >"$tools/groups.json"
 
 # ---------------------------------------------------------------- downloads
-get() { curl -fL --retry 3 --connect-timeout 20 -sS -o "$2" "$1" || fail "could not download $1"; }
+get() { curl -fL --retry 5 --retry-all-errors --connect-timeout 20 --speed-limit 1024 --speed-time 20 -sS -o "$2" "$1" || fail "could not download $1"; }
 # asset REPOSITORY PATTERN: address of a file of the newest release
 asset() {
   local list

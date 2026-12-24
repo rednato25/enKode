@@ -21,6 +21,8 @@
 
 !/vs/
 !/linux/
+!/windows/
+/app/src-tauri/setup/
 !/tests/
 !/tests/*.py
 !/audio/

@@ -69,6 +69,16 @@ def _git_head_short(here):
     return ""
 
 
+def _engine_version(here):
+    """The version of an installed package, or of the app in the same checkout; None when unknown."""
+    for name in ("enkode-package.json", "app/package.json"):
+        try:
+            return str(json.loads((here / name).read_text(encoding="utf-8"))["version"])
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return None
+
+
 def _engine_info():
     """Engine information for the app: commit, features."""
     here = paths.ENGINE_DIR
@@ -78,7 +88,7 @@ def _engine_info():
             commit = (here / "commit.txt").read_text(encoding="utf-8").strip()[:7]
         except OSError:
             pass
-    return {"path": str(paths.ENTRY), "commit": commit, "groups": TIER_GROUP,
+    return {"path": str(paths.ENTRY), "commit": commit, "version": _engine_version(here), "groups": TIER_GROUP,
             "features": ["shim", "state_json", "jobs_json", "audio_defaults", "audio_routing_defaults",
                          "subs_order", "state_no_jobs", "final_manifest", "verify_final", "cll_mode",
                          "tests_vmaf", "final_vmaf", "worst_frames", "lang_variants", "english_output",

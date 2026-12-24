@@ -66,7 +66,8 @@ if ($Crop -and $Crop -match '^\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*$')
     $CropT = [int]$Matches[1]; $CropB = [int]$Matches[2]; $CropL = [int]$Matches[3]; $CropR = [int]$Matches[4]
 }
 $ToolsDir = $PSScriptRoot
-$PythonExe = Join-Path $env:LOCALAPPDATA 'Python\pythoncore-3.14-64\python.exe'
+$PythonExe = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Python\pythoncore-3.*-64\python.exe') -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+if (-not $PythonExe) { $PythonExe = 'python.exe' }
 $FfmpegBin = ''
 try {
     $tp = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'tool_paths.json') | ConvertFrom-Json

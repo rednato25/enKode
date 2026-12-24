@@ -19,21 +19,23 @@ The pictures on this page show invented numbers on old films.
 
 ## Install
 
-You need Windows 10 or 11 (x64). On Linux, follow [the Linux instructions](linux/README.md) instead: that package brings most of the tools.
+> **Beta.** The whole way from remux to release works and is used on real films, but the program is young. Keep your sources.
 
-1. **Get the engine.** The app is the window; the scripts in this repository do the work.
+You need Windows 10 or 11 (x64), a processor with AVX2, and about 5 GB free, plus room for films. On Linux, follow [the Linux instructions](linux/README.md).
 
-   ```powershell
-   git clone https://github.com/rednato25/enKode.git
-   ```
+1. **Install the app.** Download `enKode_<version>_x64-setup.exe` from [Releases](https://github.com/rednato25/enKode/releases) and run it. It is not signed, so Windows may show a warning: **More info → Run anyway**.
+2. **Press Set up enKode.** Choose a folder on a disk with room for films. The app downloads Python with VapourSynth and VSView, the encoders, FFmpeg, MKVToolNix and the audio and HDR tools into it, then tries each of them. No administrator is needed.
 
-2. **Install the app.** Download `enKode_<version>_x64-setup.exe` from [Releases](https://github.com/rednato25/enKode/releases) and run it. The installer is not signed, so Windows may show a warning.
-3. **Set the folders.** Open **Settings → Paths & engine** and fill in where your films, tools, Python, `film.py` and VSView are. `film.py` is in the folder you just cloned.
-4. **Get the tools.** Open **Settings → Dependencies**. It lists every tool, which ones are required, and what is missing.
+That is all. When **Tools** in the title bar has a green dot, you are ready. Later versions update the app and the engine together.
 
-The required tools are Python with VapourSynth and BestSource, FFmpeg, MKVToolNix, x264, x265, deew, DEE and flac. They are not included in this repository.
+For DD+, DD, AAC and Atmos you also need your own copy of DEE, the Dolby encoder. Give its folder in the setup or later in **Settings → Dependencies**. Without it, FLAC and Copy work.
 
-When **Tools** in the title bar has a green dot, you are ready.
+<details>
+<summary>Use your own tools, or a Git checkout</summary>
+
+Clone this repository, choose **I have the tools already**, and fill in the folders in **Settings → Paths & engine**. **Settings → Dependencies** lists every tool and what is missing: Python with VapourSynth and BestSource, FFMS2, FFmpeg, MKVToolNix, x264, x265, deew and flac. An engine from Git is updated with `git pull`.
+
+</details>
 
 ## Your first film
 
@@ -131,6 +133,7 @@ engine/      the engine: tests, encode, audio, subtitles, mux, description
 film.py      starts the engine; also the command line (film.cmd)
 _engines/    final check and audio helpers
 linux/       installer and package for Linux
+windows/     setup of the tools on Windows, part of the installer
 scripts/     drag-and-drop scripts and the release script
 docs/        guide, engine notes and pictures
 tests/       engine tests

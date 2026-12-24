@@ -10,7 +10,7 @@ import {
 import type { BridgeSettings } from "../lib/settings";
 import type { EngineStatus } from "../lib/engine";
 import { cx } from "../lib/cx";
-import { engineChipModel, queueChipSummary, toolsChipModel, type TopbarTone } from "../lib/topbar";
+import { engineChipModel, queueChipSummary, NOT_SET_UP, toolsChipModel, type TopbarTone } from "../lib/topbar";
 import type { ToolUpdate } from "../lib/toolUpdates";
 import { runWindowAction } from "../lib/windowActions";
 import { Icon, type IconName } from "./Icon";
@@ -141,7 +141,7 @@ export function Titlebar({
     engine?.issues[0] ?? engine?.error ?? undefined,
   );
   const queueModel = queueChipSummary(queueCount, queueRunning, queuePaused, queueFailed);
-  const tools = toolsChipModel(engineModel, x265.status, toolUpdates.length);
+  const tools = settings && !settings.filmPy ? NOT_SET_UP : toolsChipModel(engineModel, x265.status, toolUpdates.length);
 
   useEffect(() => {
     if (engineLoading) {
