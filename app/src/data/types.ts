@@ -77,6 +77,14 @@ export interface WorkflowItem {
   detail: string;
 }
 
+export interface EdgeRange {
+  from: number;
+  to: number;
+  lines: string[];
+  /** Made by Detect, which may replace it. */
+  auto: boolean;
+}
+
 export interface VideoConfig {
   crop: number[];
   width: number;
@@ -95,6 +103,8 @@ export interface VideoConfig {
   cll_mode: "full" | "source" | "off";
   x265_extra: string;
   edges: string[];
+  /** Repairs that replace `edges` on some frames, both ends included. */
+  edgeRanges: EdgeRange[];
   tune: Record<string, string | number>;
 }
 

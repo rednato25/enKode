@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.11 (2026-12-24)
+
+- Dirty lines: Detect measures a frame every six seconds over the whole film, instead of an average of 30 frames, and finds lines that are only there in a part of it. Each part gets its own repair, from its first frame to its last. Nearly black lines are copied from their neighbour. A dark corner of the picture is no longer taken for a dirty line.
+- Dirty lines: add a repair for frames of your choice with "Add part". Detect never replaces a part you wrote or changed. In CRF tests the frames are moved to their place in the sample.
+- Final > Build charts: the bitrate of the source and the encode over time, next to the Dolby Vision and HDR10+ charts, for every film.
+- View before/after for dirty lines opens at once; it no longer measures again.
+
 ## 0.9.10 (2026-12-24)
 
 - Setup: when deew cannot download FFmpeg, it comes from the page of the builds. The release deew looks for disappeared today, and every new installation stopped there.

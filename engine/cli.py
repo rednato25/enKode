@@ -11,7 +11,8 @@ from .subs import cmd_subs_discover, cmd_subs_normalize, cmd_subs_remove, cmd_su
 from .subsync import cmd_subs_brief, cmd_subs_check, cmd_subs_fix
 from .vpy import cmd_vpy, vdump_cli
 from .edges import cmd_autocrop, cmd_edges
-from .hdr import cmd_cll, cmd_plot
+from .hdr import cmd_cll
+from .charts import cmd_plot
 from .compare import cmd_compare, cmd_cropview, cmd_link_add, cmd_view
 from .quality import cmd_test, cmd_teste, cmd_vmaf, cmd_worst
 from .describe import cmd_descriere, cmd_describe
@@ -277,7 +278,7 @@ def main():
                      help='store the rows and write descriere.txt; without a value: the rows of --import')
     dsc.add_argument("--raw", default=None, metavar="TEXT|@FILE", help='write this text as it is (counts as edited by hand)')
     dsc.set_defaults(func=cmd_describe)
-    pl = sub.add_parser("plot", parents=[common], help='HDR graphs: dovi_tool plot (DV) + hdr10plus_tool plot (HDR10+), encode + source')
+    pl = sub.add_parser("plot", parents=[common], help='charts of the source and the encode: bitrate over time, Dolby Vision, HDR10+')
     pl.add_argument("--source", action=argparse.BooleanOptionalAction, default=True, help='also the source graph (--no-source = encode only)')
     pl.set_defaults(func=cmd_plot)
 

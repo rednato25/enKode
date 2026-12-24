@@ -128,7 +128,8 @@ def sample_vpy(cfg, tdir, files=None):
     info = sample_info(tdir)
     if len(files) == 1 and (info is None or info["joined"] or files[0].name == "sample_smoke.mkv"):
         return build_vpy(cfg, src=str(files[0]))
-    return build_vpy(cfg, src=files, scene_frames=info["length"])
+    items = (_read_json(Path(tdir) / SAMPLE_JSON) or {}).get("items") or []
+    return build_vpy(cfg, src=files, scene_frames=info["length"], scene_starts=[int(x["frame"]) for x in items])
 
 
 def make_sample(cfg, tdir: Path, chunks=None, length=None, skip_start=1000, skip_end=5000, force=False,

@@ -103,6 +103,12 @@ export function mapLiveFilm(
     edges: Array.isArray(rawVideo.filters?.edges)
       ? rawVideo.filters.edges.filter((line): line is string => typeof line === "string")
       : [],
+    edgeRanges: (Array.isArray(rawVideo.filters?.edge_ranges) ? rawVideo.filters.edge_ranges : []).map((range) => ({
+      from: Number(range.from ?? 0),
+      to: Number(range.to ?? 0),
+      lines: Array.isArray(range.lines) ? range.lines.map(String) : [],
+      auto: Boolean(range.auto),
+    })),
     tune,
   };
   const sourceInfo = {

@@ -8,43 +8,15 @@ import sys
 import time
 from pathlib import Path
 
-from . import indexing, paths
+from . import edgescan, indexing, paths
 from .core import _py_str, _vsview_open, die, progress_line
 from .config import load_film, save_film, update_film
-from .vpy import target_size, write_vpy
+from .vpy import _filter_imports, edge_script, target_size, write_vpy
 
 # ---------------------------------------------------------------- edges (dirty lines)
-MARGIN_OK = 3.0        # accepted deviation, in percent
 MARGIN_GENTLE = 6.0    # bbmod alone is enough up to here; above it, rektlvls first
-MARGIN_BLACK = 50.0    # below this the line is practically a black bar: crop it, do not repair it
-MARGIN_SAMPLES = 30
 MARGIN_STRIP = 24
-MARGIN_SIDES = ("sus", "jos", "stanga", "dreapta")
-MARGIN_SIDE_LABELS = {"sus": "top", "jos": "bottom", "stanga": "left", "dreapta": "right"}
 CROP_SIDE_LABELS = {"st": "left", "dr": "right", "sus": "top", "jos": "bottom"}
-
-
-def margins_bright_frames(np, clip, samples=MARGIN_SAMPLES):
-    n = clip.num_frames
-    peak = 40 * (1 << (clip.format.bits_per_sample - 8))
-    out = []
-    for i in range(samples):
-        f = int(n * (0.05 + 0.9 * (i + 0.5) / samples))
-        if np.asarray(clip.get_frame(f)[0]).mean() >= peak:
-            out.append(f)
-    return out
-
-
-def margins_line_profile(np, clip, frames):
-    """{side: [line 0 (the edge), 1, 2]} in percent of the inside (100 = the same)."""
-    acc = {k: [] for k in MARGIN_SIDES}
-    for f in frames:
-        y = np.asarray(clip.get_frame(f)[0]).astype(np.float32)
-        acc["sus"].append(y[:3].mean(1) / y[8:16].mean())
-        acc["jos"].append(y[-1:-4:-1].mean(1) / y[-16:-8].mean())
-        acc["stanga"].append(y[:, :3].mean(0) / y[:, 8:16].mean())
-        acc["dreapta"].append(y[:, -1:-4:-1].mean(0) / y[:, -16:-8].mean())
-    return {k: (np.mean(v, 0) * 100) for k, v in acc.items() if v}
 
 
 def margins_line_numbers(side, w, h):
@@ -126,54 +98,56 @@ def margins_solve_rekt(np, rektlvls, strip, side, idx):
     return [int(v) for v in best_v]
 
 
-def margins_suggest(np, ctypes, core, rektlvls, before, frames, prof):
-    w, h = before.width, before.height
-    rows, cols, bb, notes = {}, {}, {}, []
-    for side in MARGIN_SIDES:
-        if side not in prof:
-            continue
-        dev = prof[side] - 100
-        bad = [i for i in range(3) if abs(dev[i]) > MARGIN_OK]
-        if not bad:
-            continue
-        nums = margins_line_numbers(side, w, h)
-        black = [i for i in bad if prof[side][i] < MARGIN_BLACK]
+def _repair(np, ctypes, core, rektlvls, clip, frames, bad):
+    """Script lines that repair the sides in `bad` ({side: {line: level}}), solved on frames of that part.
+
+    Lines with something left are scaled up (rektlvls), nearly black ones are copied from their neighbour, and bbmod
+    evens out what remains, with the colours."""
+    rows, cols, copied, count = {}, {}, {}, {}
+    for side, lines in bad.items():
+        old = {"top": "sus", "bottom": "jos", "left": "stanga", "right": "dreapta"}[side]
+        black = [k for k, level in lines.items() if level < edgescan.BLACK]
         if black:
-            px = max(black) + 1
-            px += px % 2
-            side_label = MARGIN_SIDE_LABELS.get(side, side)
-            notes.append('%s: line %s is almost black (%.0f). Crop %d px from the %s, then run film vpy.' % (
-                side_label, ", ".join(str(nums[i]) for i in black), prof[side][black[0]], px, side_label))
-            continue
-        if max(abs(dev[i]) for i in bad) > MARGIN_GENTLE:
-            strip = margins_edge_strip(np, ctypes, core, before, frames, side)
-            vals = margins_solve_rekt(np, rektlvls, strip, side, bad)
-            target = rows if side in ("sus", "jos") else cols
-            for i, v in zip(bad, vals):
-                if v:
-                    target[nums[i]] = v
-        bb[side] = min(3, max(2, max(bad) + 1))
-    return rows, cols, bb, notes
+            copied[side] = max(black) + 1
+        scaled = [k for k in lines if k >= copied.get(side, 0) and abs(lines[k] - 100) > MARGIN_GENTLE]
+        if scaled:
+            strip = margins_edge_strip(np, ctypes, core, clip, frames, old)
+            numbers = margins_line_numbers(old, clip.width, clip.height)
+            target = rows if side in ("top", "bottom") else cols
+            for k, value in zip(scaled, margins_solve_rekt(np, rektlvls, strip, old, scaled)):
+                if value:
+                    target[numbers[k]] = value
+        count[side] = min(edgescan.LINES, max(2, max(lines) + 1))
+    out = []
+    if rows or cols:
+        r, c = sorted(rows.items()), sorted(cols.items())
+        out.append("clip = rektlvls(clip, rownum=%s, rowval=%s, colnum=%s, colval=%s)" % (
+            [k for k, _ in r], [v for _, v in r], [k for k, _ in c], [v for _, v in c]))
+    if copied:
+        out.append("clip = copy_edges(clip, %s)" % ", ".join("%s=%d" % x for x in copied.items()))
+    if count:
+        out.append("clip = awf.bbmod(clip, top=%d, bottom=%d, left=%d, right=%d, thresh=100, blur=200)" % tuple(
+            count.get(side, 0) for side in edgescan.SIDES))
+    return out
 
 
-def margins_code_lines(rows, cols, bb):
-    r, c = sorted(rows.items()), sorted(cols.items())
-    rk = ("clip = rektlvls(clip, rownum=%s, rowval=%s, colnum=%s, colval=%s)" % (
-        [k for k, _ in r], [v for _, v in r], [k for k, _ in c], [v for _, v in c]))
-    b = ("clip = awf.bbmod(clip, top=%d, bottom=%d, left=%d, right=%d, thresh=100, blur=200)" % (
-        bb.get("sus", 0), bb.get("jos", 0), bb.get("stanga", 0), bb.get("dreapta", 0)))
-    return rk, b
+def _middle(np, rows):
+    """Median over frames; NaN where every frame is too dark."""
+    rows = np.array(rows)
+    out = np.full(rows.shape[1:], np.nan)
+    lit = ~np.isnan(rows).all(0)
+    out[lit] = np.nanmedian(rows[:, lit], 0)
+    return out
 
 
-def margins_apply(rektlvls, awf, clip, rows, cols, bb):
-    r, c = sorted(rows.items()), sorted(cols.items())
-    if r or c:
-        clip = rektlvls(clip, rownum=[k for k, _ in r], rowval=[v for _, v in r],
-                        colnum=[k for k, _ in c], colval=[v for _, v in c])
-    if bb:
-        clip = awf.bbmod(clip, top=bb.get("sus", 0), bottom=bb.get("jos", 0),
-                         left=bb.get("stanga", 0), right=bb.get("dreapta", 0), thresh=100, blur=200)
-    return clip
+def _run_lines(clip, filters):
+    """The clip with the edge repairs, run as in the generated script."""
+    import vapoursynth as vs
+    from rekt import rektlvls
+    import awsmfunc as awf
+    names = {"clip": clip, "core": vs.core, "vs": vs, "rektlvls": rektlvls, "awf": awf}
+    exec("\n".join(edge_script(filters)), names)
+    return names["clip"]
 
 
 AUTOCROP_SAMPLES = 60
@@ -301,8 +275,8 @@ def cmd_autocrop(a):
     print('written: video.crop %s, %dx%d; video.vpy regenerated (check: film view)' % (res["crop"], v["width"], v["height"]))
 
 
-def build_edges_view_vpy(cfg, edge_lines):
-    """VSView script with two outputs: Before (crop, no edges) and After (with the given edges lines)."""
+def build_edges_view_vpy(cfg):
+    """VSView script with two outputs: Before (crop, no edges) and After (with the repairs in film.json)."""
     v = cfg["video"]
     f = v.get("filters") or {}
     src = str(cfg["source"])
@@ -313,11 +287,7 @@ def build_edges_view_vpy(cfg, edge_lines):
            'sys.path.insert(0, %s)' % _py_str(paths.ENGINE_DIR / "vs"),
            "import comparelib as cl",
            "from vsview import set_output"]
-    imports = list(f.get("imports") or [])
-    if edge_lines:
-        for _imp in ("from rekt import rektlvls", "import awsmfunc as awf"):
-            if _imp not in imports:
-                imports.append(_imp)
+    imports = _filter_imports(f)
     out += imports
     out.append("")
     out += indexing.script_lines(cfg)
@@ -333,8 +303,7 @@ def build_edges_view_vpy(cfg, edge_lines):
     out.append("before = clip")
     out.append("")
     out.append('# ---- After: edge lines (rektlvls / bbmod) ----')
-    for line in (edge_lines or []):
-        out.append(line)
+    out += edge_script(f)
     out.append("after = clip")
     out.append("")
     out.append('set_output(cl.to_rgb(before), "Before")')
@@ -343,9 +312,9 @@ def build_edges_view_vpy(cfg, edge_lines):
     return "\n".join(out)
 
 
-def open_edges_view(cfg, d, edge_lines=None):
+def open_edges_view(cfg, d):
     pth = Path(d) / "edges_cmp.vpy"
-    pth.write_text(build_edges_view_vpy(cfg, edge_lines), encoding="utf-8")
+    pth.write_text(build_edges_view_vpy(cfg), encoding="utf-8")
     _vsview_open(pth)
 
 
@@ -354,6 +323,7 @@ def cmd_edges(a):
     f = cfg["video"].setdefault("filters", {})
     if getattr(a, "clear", False):
         f.pop("edges", None)
+        f.pop("edge_ranges", None)
         save_film(cfg, d)
         write_vpy(cfg, d)
         print("removed video.filters.edges; video.vpy regenerated")
@@ -363,7 +333,7 @@ def cmd_edges(a):
         import numpy as np
         import vapoursynth as vs
         from rekt import rektlvls
-        import awsmfunc as awf
+        import awsmfunc  # noqa: F401
     except ImportError:
         # VapourSynth and numpy live in the configured VapourSynth Python: re-exec there
         if not paths.VSPY.is_file():
@@ -382,54 +352,84 @@ def cmd_edges(a):
     clip = indexing.open_clip(core, cfg["source"], _index_ready(cfg))
     before = core.std.Crop(clip, *crop) if any(crop) else clip
     w, h = before.width, before.height
-    ns = a.samples or MARGIN_SAMPLES
-    frames = margins_bright_frames(np, before, ns)
-    if not frames:
-        die("didn't find bright frames for measurement")
-    prof = margins_line_profile(np, before, frames)
-    rows, cols, bb, notes = margins_suggest(np, ctypes, core, rektlvls, before, frames, prof)
-
-    out = ["edges: %dx%d (crop %s), %d bright frames" % (w, h, list(crop), len(frames)), ""]
-    out.append('edges (100 = same as the neighboring picture):')
-    for side in MARGIN_SIDES:
-        if side in prof:
-            nums = margins_line_numbers(side, w, h)
-            out.append("  %-8s %s" % (MARGIN_SIDE_LABELS.get(side, side), "  ".join("%d: %.0f" % (nums[i], prof[side][i]) for i in range(3))))
-    if not (rows or cols or bb or notes):
-        out += ["", 'Edges are clean, nothing to fix.']
-        txt = "\n".join(out) + "\n"
-        print(txt)
-        (d / "edges.txt").write_text(txt, encoding="utf-8")
-        if getattr(a, "view", False):
-            print('edges are clean - nothing to compare in VSView')
+    if getattr(a, "view", False) and not a.dry and (f.get("edges") or f.get("edge_ranges")):
+        open_edges_view(cfg, d)         # what is saved, also when it was written by hand
         return
-    lines = []
-    if rows or cols:
-        lines.append(margins_code_lines(rows, cols, bb)[0])
-    if bb:
-        lines.append(margins_code_lines(rows, cols, bb)[1])
-    sug = margins_apply(rektlvls, awf, before, rows, cols, bb)
-    p_sug = margins_line_profile(np, sug, frames)
-    out += ["", 'SUGGESTION' + (' (dry: not writing it)' if a.dry else " (writing it to film.json -> video.filters.edges)") + ":", ""]
-    out += ["  " + l for l in lines]
-    if not (rows or cols):
-        out.append('  rektlvls: not needed')
-    if not bb:
-        out.append('  bbmod: not needed')
-    for n in notes:
-        out.append('  WARNING ' + n)
-    out += ["", 'Before -> after:']
-    for side in MARGIN_SIDES:
-        if side in prof:
-            nums = margins_line_numbers(side, w, h)
-            out.append("  %-8s %s" % (MARGIN_SIDE_LABELS.get(side, side), "  ".join("%d: %.0f -> %.0f" % (nums[i], prof[side][i], p_sug[side][i]) for i in range(3))))
+    w, h = before.width, before.height
+    t0 = time.time()
+    frames, levels = edgescan.scan(np, before, most=a.samples or edgescan.MOST,
+                                   report=lambda i, total: print(progress_line("Scanning the edges", i, total, t0=t0), flush=True))
+    if np.isnan(levels).all():
+        die("didn't find bright frames for measurement")
+    parts = edgescan.film_parts(np, before, frames, levels)
+    fps = float(before.fps) or 24.0
+
+    def clock(frame):
+        s = int(frame / fps)
+        return "%d:%02d:%02d" % (s // 3600, s % 3600 // 60, s % 60)
+
+    def lit(spans, most=24):
+        """Bright measured frames of these parts, spread over them."""
+        inside = [i for i, x in enumerate(frames) if any(s <= x <= e for s, e in spans) and not np.isnan(levels[i]).all()]
+        return [int(frames[i]) for i in inside[::max(1, len(inside) // most)]]
+
+    kinds = {}          # the same repair is made once
+    for first, last, bad in parts:
+        kinds.setdefault(json.dumps(bad, sort_keys=True), []).append((first, last, bad))
+    length = {k: sum(e - s + 1 for s, e, _ in v) for k, v in kinds.items()}
+    base = max(length, key=length.get)
+    fixes, warned = {}, []
+    for k, v in kinds.items():
+        bad = {side: lines for side, lines in v[0][2].items() if -1 not in lines}
+        for side, lines in v[0][2].items():
+            if -1 in lines:
+                warned.append("%s: more than %d lines are nearly black in %s; crop them, or leave this part as it is" % (
+                    side, edgescan.LINES, ", ".join("%s-%s" % (clock(s), clock(e)) for s, e, _ in v)))
+        fixes[k] = _repair(np, ctypes, core, rektlvls, before, lit([(s, e) for s, e, _ in v]), bad) if bad else []
+    kept = [r for r in f.get("edge_ranges") or [] if not r.get("auto")]      # written by hand: never replaced
+    ranges = [{"from": s, "to": e, "lines": fixes[k] or ["pass"], "auto": True}
+              for k, v in kinds.items() if k != base and fixes[k] != fixes[base] for s, e, _ in v]
+    ranges = [r for r in ranges if not any(r["from"] <= m["to"] and m["from"] <= r["to"] for m in kept)]
+    found = {"edges": fixes[base], "edge_ranges": sorted(ranges + kept, key=lambda r: r["from"])}
+    after = _run_lines(before, found)
+
+    out = ["edges: %dx%d (crop %s), %d frames measured, one every %.0f s" % (
+        w, h, list(crop), len(frames), before.num_frames / fps / len(frames)), ""]
+    if not fixes[base] and not found["edge_ranges"]:
+        out.append('Nothing to repair.' if warned else 'Edges are clean, nothing to fix.')
+    else:
+        out.append("brightness of the lines from the edge inwards, 100 = as the picture next to it; before -> after")
+    for first, last, bad in parts:
+        if not bad and not fixes[base]:
+            continue
+        some = lit([(first, last)], 9)
+        black = 16 << (before.format.bits_per_sample - 8)
+        old, new = (_middle(np, [edgescan.line_levels(np, np.asarray(c.get_frame(x)[0]), black) for x in some])
+                    if some else np.full((4, edgescan.DEPTH), np.nan) for c in (before, after))
+        out += ["", "%s - %s, frames %d-%d%s" % (clock(first), clock(last), first, last, "" if bad else ": clean")]
+        for side, lines in bad.items():
+            i = edgescan.SIDES.index(side)
+            out.append("  %-7s %s" % (side, "  ".join("%.0f -> %.0f" % (old[i][k], new[i][k]) for k in range(edgescan.LINES))))
+    if fixes[base]:
+        out += ["", "whole film:"] + ["  " + x for x in fixes[base]]
+    for r in found["edge_ranges"]:
+        out += ["", "frames %d-%d%s:" % (r["from"], r["to"], "" if r.get("auto") else " (yours)")] + ["  " + x for x in r["lines"]]
+    out += [""] * bool(warned) + ["WARNING " + x for x in warned]
     txt = "\n".join(out) + "\n"
     print(txt)
     (d / "edges.txt").write_text(txt, encoding="utf-8")
-    if getattr(a, "view", False):
-        open_edges_view(cfg, d, lines)
     if a.dry:
         return
-    cfg = update_film(d, lambda c: c["video"].setdefault("filters", {}).update(edges=lines))
+
+    def store(c):
+        flt = c["video"].setdefault("filters", {})
+        for key, value in found.items():
+            if value:
+                flt[key] = value
+            else:
+                flt.pop(key, None)
+    cfg = update_film(d, store)
     write_vpy(cfg, d)
-    print('written to film.json -> video.filters.edges; video.vpy regenerated (check: film view)')
+    print('written to film.json -> video.filters; video.vpy regenerated')
+    if getattr(a, "view", False) and any(found.values()):
+        open_edges_view(cfg, d)

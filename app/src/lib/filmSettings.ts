@@ -90,7 +90,11 @@ export function filmSettings(film: Film): FilmSetting[] {
     rows.push(row("Max CLL", video.max_cll ? video.max_cll.replace(/\s*,\s*/, ", ") : "not set"));
   }
   if (video.x265_extra.trim()) rows.push(row("Extra flags", video.x265_extra.trim()));
-  if (video.edges.length) rows.push(row("Dirty lines", video.edges.length === 1 ? "1 fix" : `${video.edges.length} fixes`));
+  const parts = video.edgeRanges.length;
+  if (video.edges.length || parts) {
+    const whole = video.edges.length ? `${video.edges.length} ${video.edges.length === 1 ? "fix" : "fixes"}` : "";
+    rows.push(row("Dirty lines", [whole, parts ? `${parts} ${parts === 1 ? "part" : "parts"} of the film` : ""].filter(Boolean).join(", ")));
+  }
   return rows.filter((item) => item.value);
 }
 

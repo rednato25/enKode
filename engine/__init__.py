@@ -31,7 +31,7 @@ from __future__ import annotations
 import importlib
 
 MODULES = (
-    "paths", "core", "config", "indexing", "langs_data", "langs", "probe", "audio", "subs", "subsync", "vpy", "edges", "encoder", "hdr",
+    "paths", "core", "config", "indexing", "langs_data", "langs", "probe", "audio", "subs", "subsync", "vpy", "edgescan", "edges", "encoder", "hdr", "charts",
     "compare", "quality", "description", "describe", "mux", "state", "jobs_queue", "cleanup", "rename", "settings", "create", "workflow", "toolcheck", "selftest", "cli",
 )
 

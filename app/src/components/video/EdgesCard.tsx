@@ -1,4 +1,4 @@
-import { edgeLines } from "../../lib/videoForm";
+import { edgeLines, type EdgeRangeDraft } from "../../lib/videoForm";
 import { Button } from "../Button";
 import type { CheckedVideoCardProps } from "./types";
 
@@ -19,13 +19,20 @@ export function EdgesCard({
   onViewEdges,
 }: EdgesCardProps) {
   const lines = edgeLines(draft.edges).length;
+  const ranges = draft.edgeRanges;
+  const setRanges = (next: EdgeRangeDraft[]) => setDraft((current) => ({ ...current, edgeRanges: next }));
+  // A changed part is the user's own: Detect keeps it.
+  const change = (index: number, patch: Partial<EdgeRangeDraft>) =>
+    setRanges(ranges.map((range, at) => (at === index ? { ...range, ...patch, auto: false } : range)));
   /** These read film.json, so unsaved values would be ignored. */
   const reason = dirty ? "Save the changes first." : blockedReason;
   return (
     <section className="card videocard" id="video-edges">
       <div className="edgeshead">
         <h2>Dirty lines</h2>
-        <span className="videonote">{lines === 0 ? "none" : lines === 1 ? "1 fix" : `${lines} fixes`}</span>
+        <span className="videonote">{[lines && `${lines} ${lines === 1 ? "fix" : "fixes"}`, ranges.length && `${ranges.length} ${ranges.length === 1 ? "part" : "parts"}`]
+            .filter(Boolean)
+            .join(", ") || "none"}</span>
       </div>
       <textarea
         id="video-edges-text"
@@ -33,17 +40,41 @@ export function EdgesCard({
         rows={Math.min(8, Math.max(2, draft.edges.split("\n").length))}
         value={draft.edges}
         onChange={(event) => setDraft((current) => ({ ...current, edges: event.target.value }))}
-        placeholder="Detect fills this in. One fix per line."
+        placeholder="Whole film. Detect fills this in, one fix per line."
         spellCheck={false}
         aria-label="Dirty line fixes, one per line"
       />
+      {ranges.map((range, index) => (
+        // The rows have no identity but their place.
+        <div className="edgerange" key={index} role="group" aria-label={`Part ${index + 1}`}>
+          <div className="edgerangehead">
+            <span>Frames</span>
+            <input className="inp" inputMode="numeric" aria-label="First frame" value={range.from} onChange={(event) => change(index, { from: event.target.value })} />
+            <span>to</span>
+            <input className="inp" inputMode="numeric" aria-label="Last frame" value={range.to} onChange={(event) => change(index, { to: event.target.value })} />
+            <span className="videonote">{range.auto ? "detected" : "yours"}</span>
+            <Button size="sm" variant="ghost" aria-label={`Remove part ${index + 1}`} onClick={() => setRanges(ranges.filter((_, at) => at !== index))}>
+              Remove
+            </Button>
+          </div>
+          <textarea
+            className="inp codearea"
+            rows={Math.min(8, Math.max(2, range.lines.split("\n").length * 2))}
+            value={range.lines}
+            onChange={(event) => change(index, { lines: event.target.value })}
+            placeholder="Used on these frames instead of the fixes above"
+            spellCheck={false}
+            aria-label={`Fixes of part ${index + 1}, one per line`}
+          />
+        </div>
+      ))}
       <div className="edgesactions">
-        <Button size="sm" disabled={Boolean(reason)} title={reason ?? "film edges"} onClick={onRunEdges}>
+        <Button size="sm" disabled={Boolean(reason)} title={reason ?? "Measure the whole film, and repair each part that needs it (film edges)."} onClick={onRunEdges}>
           Detect
         </Button>
         <Button
           size="sm"
-          disabled={Boolean(reason) || !lines}
+          disabled={Boolean(reason) || !(lines + ranges.length)}
           title={reason ?? "Compare with and without the fixes in VSView (film edges --view)."}
           onClick={onViewEdges}
         >
@@ -51,8 +82,15 @@ export function EdgesCard({
         </Button>
         <Button
           size="sm"
+          title="A fix for some frames only. The numbers are those VSView shows."
+          onClick={() => setRanges([...ranges, { from: "", to: "", lines: draft.edges, auto: false }])}
+        >
+          Add part…
+        </Button>
+        <Button
+          size="sm"
           variant="ghost"
-          disabled={Boolean(reason) || !lines}
+          disabled={Boolean(reason) || !(lines + ranges.length)}
           title={reason ?? "Remove every fix (film edges --clear)."}
           onClick={onClearEdges}
         >

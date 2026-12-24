@@ -23,6 +23,7 @@ export interface RawVideo {
   x265_extra?: string;
   filters?: {
     edges?: string[];
+    edge_ranges?: { from?: number; to?: number; lines?: string[]; auto?: boolean }[];
   };
 }
 

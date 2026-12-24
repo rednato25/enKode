@@ -31,6 +31,15 @@ export interface VideoDraft {
   x265Extra: string;
   tune: Record<string, string>;
   edges: string;
+  edgeRanges: EdgeRangeDraft[];
+}
+
+/** Repairs for some frames only. */
+export interface EdgeRangeDraft {
+  from: string;
+  to: string;
+  lines: string;
+  auto: boolean;
 }
 
 export const tuneApplicable = (key: string, codec: Codec) => !(key === "psy-rdoq" && codec === "x264");
@@ -59,6 +68,7 @@ export function videoDraft(config: VideoConfig): VideoDraft {
     x265Extra: config.x265_extra,
     tune: Object.fromEntries(TUNE_KEYS.map((key) => [key, String(config.tune[key] ?? "")])),
     edges: config.edges.join("\n"),
+    edgeRanges: config.edgeRanges.map(({ from, to, lines, auto }) => ({ from: String(from), to: String(to), lines: lines.join("\n"), auto })),
   };
 }
 
@@ -79,6 +89,36 @@ export function positiveInteger(value: string): number | null {
 
 export function edgeLines(text: string): string[] {
   return text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+}
+
+/** The value of `film set edge_ranges=`. */
+function rangesJson(ranges: EdgeRangeDraft[]): string {
+  return JSON.stringify(
+    ranges.map(({ from, to, lines, auto }) => ({
+      from: Number(from),
+      to: Number(to),
+      lines: edgeLines(lines),
+      ...(auto ? { auto: true } : {}),
+    })),
+  );
+}
+
+function rangeErrors(ranges: EdgeRangeDraft[], frames: number | undefined): string[] {
+  const errors: string[] = [];
+  const good: { from: number; to: number }[] = [];
+  for (const { from, to, lines } of ranges) {
+    const name = `Frames ${from.trim() || "?"} to ${to.trim() || "?"}`;
+    if (!/^\d+$/.test(from.trim()) || !/^\d+$/.test(to.trim())) errors.push(`${name}: enter two frame numbers.`);
+    else if (Number(to) < Number(from)) errors.push(`${name}: the last frame comes before the first.`);
+    else if (frames && Number(to) >= frames) errors.push(`${name}: the last frame of the film is ${frames - 1}.`);
+    else good.push({ from: Number(from), to: Number(to) });
+    if (!edgeLines(lines).length) errors.push(`${name}: enter a fix, or "pass" to leave these frames as they are.`);
+  }
+  good.sort((left, right) => left.from - right.from);
+  good.slice(1).forEach((range, index) => {
+    if (range.from <= good[index].to) errors.push(`Frames ${range.from} to ${range.to} overlap ${good[index].from} to ${good[index].to}.`);
+  });
+  return errors;
 }
 
 export interface VideoCheck {
@@ -140,6 +180,8 @@ function changedPairs(film: Film, config: VideoConfig, draft: VideoDraft): strin
   }
   const edges = edgeLines(draft.edges);
   add("edges", JSON.stringify(edges), edges.join("\n") !== edgeLines(saved.edges).join("\n"));
+  const ranges = rangesJson(draft.edgeRanges);
+  add("edge_ranges", ranges, ranges !== rangesJson(saved.edgeRanges));
   return pairs;
 }
 
@@ -164,7 +206,7 @@ export function checkVideoDraft(film: Film, config: VideoConfig, draft: VideoDra
     errors.push("Max CLL looks like 770,204, or leave it empty.");
   }
   if (draft.bake && !canBake) errors.push("FEL bake needs a Dolby Vision P7 FEL source and x265. Turn it off.");
-  errors.push(...tuneErrors(draft, film.codec), ...extra.errors);
+  errors.push(...tuneErrors(draft, film.codec), ...extra.errors, ...rangeErrors(draft.edgeRanges, source?.frames));
 
   const pairs = changedPairs(film, config, draft);
   const changed = new Set(pairs.map((pair) => pair.split("=", 1)[0]));

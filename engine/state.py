@@ -96,7 +96,7 @@ def _engine_info():
                          "work_dir_override", "python_verify", "python_compare", "python_vpy_fallback",
                          "state_broken", "rate_set", "queue_retry", "queue_expect", "queue_json",
                          "suggest_names", "newbatch_plan", "newbatch_tags", "queue_tests_on_create", "copy_settings", "describe", "describe_meta",
-                         "cleanup", "rename", "subs_check", "audio_layout", "tool_check", "test_sample", "test_progress", "queue_mux"],
+                         "cleanup", "rename", "subs_check", "audio_layout", "tool_check", "test_sample", "test_progress", "queue_mux", "edge_ranges", "bitrate_plot"],
             "python": sys.executable}
 
 

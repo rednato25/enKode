@@ -222,7 +222,7 @@ def video_notes(cfg, d):
         notes.append(("dv", "Dolby Vision profile 8.1 falling back to HDR10 on non compliant devices.%s" % source))
     # dirty lines only when film.json has some (film edges)
     filters = v.get("filters") or {}
-    edges = " ".join(filters.get("edges") or [])
+    edges = " ".join((filters.get("edges") or []) + [x for r in filters.get("edge_ranges") or [] for x in r["lines"]])
     if filters.get("dirty_top") or filters.get("dirty_bottom") or edges:
         tools = [t for t in ("rektlvls", "bbmod") if t in edges]
         notes.append(("dirty", "Dirty lines fixed%s." % ((" with " + " and ".join(tools)) if tools else "")))

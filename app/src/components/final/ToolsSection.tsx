@@ -32,9 +32,12 @@ export function ToolsSection({ film, busy, blockedReason, buildDescription, onRu
     ...(buildDescription
       ? [{ key: "descriere" as const, label: "Build description", command: "film descriere", off: encoded ? "" : "Encode the film first." }]
       : []),
-    ...(film.hasHdr
-      ? [{ key: "plot" as const, label: "Build HDR charts", command: "film plot: Dolby Vision and HDR10+ charts", off: encoded ? "" : "Encode the film first." }]
-      : []),
+    {
+      key: "plot" as const,
+      label: "Build charts",
+      command: `film plot: bitrate of source and encode${film.hasHdr ? ", Dolby Vision, HDR10+" : ""}. Reads both files once.`,
+      off: encoded ? "" : "Encode the film first.",
+    },
   ];
   return (
     <>
@@ -102,7 +105,7 @@ function Plots({ film, files }: { film: Film; files: string[] }) {
       {files.map((file) => (
         <figure className="plotitem" key={file}>
           {images[file]?.data ? (
-            <img src={images[file].data} alt={`HDR chart ${file}`} loading="lazy" />
+            <img src={images[file].data} alt={`Chart ${file}`} loading="lazy" />
           ) : (
             <div className="plotplaceholder">{images[file]?.error ?? "Loading…"}</div>
           )}

@@ -77,6 +77,27 @@ def now_stamp():
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
+def edge_ranges_from(value, frames=0):
+    """video.filters.edge_ranges from JSON: [{"from": 0, "to": 100, "lines": ["clip = ..."]}], sorted; dies on a mistake."""
+    try:
+        rows = json.loads(value.strip() or "[]") if value.strip() != "none" else []
+        out = [dict({"from": int(r["from"]), "to": int(r["to"]),
+                     "lines": [str(x).rstrip() for x in r["lines"] if str(x).strip()]}, **({"auto": True} if r.get("auto") else {}))
+               for r in rows]
+    except (ValueError, KeyError, TypeError):
+        die('edge_ranges wants JSON: [{"from": 0, "to": 100, "lines": ["clip = ..."]}]')
+    out.sort(key=lambda r: r["from"])
+    for r in out:
+        if r["from"] < 0 or r["to"] < r["from"]:
+            die("edge range %d-%d: the last frame comes before the first" % (r["from"], r["to"]))
+        if frames and r["to"] >= frames:
+            die("edge range %d-%d: the film has %d frames, the last is %d" % (r["from"], r["to"], frames, frames - 1))
+    for a, b in zip(out, out[1:]):
+        if b["from"] <= a["to"]:
+            die("edge ranges %d-%d and %d-%d overlap" % (a["from"], a["to"], b["from"], b["to"]))
+    return out
+
+
 @edits_film
 def cmd_set(a):
     """Set video{} fields + title/tags/chapters in film.json (not codec/tier)."""
@@ -280,6 +301,15 @@ def cmd_set(a):
                 flt.pop("edges", None)
             edges_changed = True
             changed.append('edges=%d lines' % len(lines))
+        elif key == "edge_ranges":
+            flt = v.setdefault("filters", {})
+            ranges = edge_ranges_from(value, int((cfg.get("info") or {}).get("frames") or 0))
+            if ranges:
+                flt["edge_ranges"] = ranges
+            else:
+                flt.pop("edge_ranges", None)
+            edges_changed = True
+            changed.append('edge_ranges=%d' % len(ranges))
         elif key == "x265_extra":
             v["x265_extra"] = value
             changed.append("x265_extra=%s" % (value or 'empty'))
@@ -301,7 +331,7 @@ def cmd_set(a):
             changed.append("%s=%s" % (key, value))
         else:
             die("cheie necunoscuta: %s (am: title, tags.imdb/tmdb/tvdb, chapters, subs_auto, crop, "
-                "width, height, resize, preset, rc, crf, bitrate, bake, max_cll, cll_mode, measure_cll, dither, edges, "
+                "width, height, resize, preset, rc, crf, bitrate, bake, max_cll, cll_mode, measure_cll, dither, edges, edge_ranges, "
                 "x265_extra, tune.<key>, audio.INDEX.CAMP, subs.INDEX.CAMP, subs.order)" % key)
 
     for index in sorted(audio_touched):

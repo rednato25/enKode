@@ -470,17 +470,6 @@ def hdr_plots(cfg, d, source=True):
     return out
 
 
-def cmd_plot(a):
-    """The HDR charts: dovi_tool plot (DV) and hdr10plus_tool plot (HDR10+), encode + source, for slow.pics (Proofs)."""
-    cfg, d = load_film(a.dir)
-    out = hdr_plots(cfg, d, source=getattr(a, "source", True))
-    if not out:
-        die('nothing to plot: the movie has no Dolby Vision (RPU) and no HDR10+ in source/encode')
-    for x in out:
-        print("plot: %s (%d KB)" % (x, (x.stat().st_size // 1024) if x.is_file() else 0))
-    print('upload them to slow.pics (a 2-image comparison) and put the link under Proofs / NOTES if you want')
-
-
 CLL_TAIL = '\n# --- film cll: measure MaxCLL/MaxFALL on the output frame (awsmfunc) ---\nimport awsmfunc as awf\n_res = awf.measure_hdr10_content_light_level(c)\nprint("CLLFALL_FRAMES", len(_res))\n'
 
 

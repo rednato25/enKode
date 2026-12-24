@@ -28,7 +28,9 @@ Select the film, open the tab, change the value, then press **Save** (`Ctrl+S`).
 | Speed of the encoder | **Video → Preset** |
 | Grain, banding and detail | **Video → Tune**. The ⓘ next to each field says when to change it |
 | Any other encoder option | **Video → Extra flags**, for example `--deblock -2:-2`. These win over the built-in ones |
-| Dirty lines at the edges | **Video → Dirty lines → Detect**, then **View before/after** |
+| Dirty lines at the edges | **Video → Dirty lines → Detect**, then **View before/after**. Detect takes a minute or two and also finds lines that are only there in a part of the film |
+| Dirty lines on some frames only | **Add part…**, the first and last frame as VSView shows them, and the fix, for example `clip = awf.bbmod(clip, left=2, thresh=100, blur=200)`. `copy_edges(clip, left=1)` copies a black line from its neighbour, `pass` leaves the frames as they are |
+| A chart of the bitrate | **Final → Build charts** |
 
 Changing one of these after the encode means the film has to be encoded again.
 

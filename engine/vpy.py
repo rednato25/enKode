@@ -29,11 +29,59 @@ def dither_arg(v):
 def _filter_imports(f):
     """The import lines of video.filters, plus what the edge lines need."""
     imports = list(f.get("imports") or [])
-    if f.get("edges"):
+    if f.get("edges") or f.get("edge_ranges"):
         for line in ("from rekt import rektlvls", "import awsmfunc as awf"):
             if line not in imports:
                 imports.append(line)
     return imports
+
+
+COPY_EDGES = '''def copy_edges(clip, top=0, bottom=0, left=0, right=0):
+    """Fill lines at the edges with the line next to them (luma): for lines with too little left to scale up."""
+    y = core.std.ShufflePlanes(clip, 0, vs.GRAY)
+    w, h = y.width, y.height
+    if top or bottom:
+        y = core.std.Crop(y, top=top, bottom=bottom)
+        rows = [core.std.Crop(y, bottom=y.height - 1)] * top + [y] + [core.std.Crop(y, top=y.height - 1)] * bottom
+        y = core.std.StackVertical(rows)
+    if left or right:
+        y = core.std.Crop(y, left=left, right=right)
+        columns = [core.std.Crop(y, right=y.width - 1)] * left + [y] + [core.std.Crop(y, left=y.width - 1)] * right
+        y = core.std.StackHorizontal(columns)
+    return core.std.ShufflePlanes([y, clip, clip], [0, 1, 2], vs.YUV)'''
+
+ON_FRAMES = '''def _on_frames(clip, fixed, first, last):
+    """`fixed` on the frames first-last, both included, and `clip` on the others."""
+    parts = ([clip[:first]] if first else []) + [fixed[first:last + 1]]
+    return core.std.Splice(parts + ([clip[last + 1:]] if last + 1 < clip.num_frames else []))'''
+
+
+def edge_script(f, scenes=None):
+    """Script lines for video.filters.edges (the whole film) and edge_ranges, which replace them on some frames.
+
+    `scenes` = (first source frame of each scene, frames per scene) for a test sample: the ranges are moved to where
+    those frames are in the sample, to within a second because the scenes are cut at keyframes."""
+    lines, ranges = list(f.get("edges") or []), f.get("edge_ranges") or []
+    out = []
+    if any("copy_edges(" in x for x in lines + [x for r in ranges for x in r["lines"]]):
+        out += COPY_EDGES.splitlines() + [""]
+    if ranges:
+        out += ON_FRAMES.splitlines() + ["", "_dirty = clip"]
+    out += lines
+    for n, r in enumerate(ranges, 1):
+        first, last = int(r["from"]), int(r["to"])
+        spans = [(first, last)]
+        if scenes:
+            starts, length = scenes
+            spans = [(i * length + max(0, first - s), i * length + min(length - 1, last - s))
+                     for i, s in enumerate(starts) if first < s + length and last >= s]
+        out += ["", "# frames %d-%d of the source" % (first, last)]
+        if not spans:
+            out[-1] += ": not in this sample"
+            continue
+        out += ["def _edges_%d(clip):" % n] + ["    " + x for x in r["lines"]] + ["    return clip"]
+        out += ["clip = _on_frames(clip, _edges_%d(_dirty), %d, %d)" % (n, a, b) for a, b in spans]
+    return out
 
 
 def _filter_plugins(f):
@@ -42,7 +90,7 @@ def _filter_plugins(f):
             for p in (f.get("plugins") or [])]
 
 
-def build_vpy(cfg, src=None, fmt=None, view=None, scene_frames=0):
+def build_vpy(cfg, src=None, fmt=None, view=None, scene_frames=0, scene_starts=None):
     """The VapourSynth script of a film. A list as `src` is a test sample: the first scene_frames frames of each file.
 
     They are joined here and not in one MKV: the scenes of many Blu-rays start on an open-GOP keyframe, and a decoder
@@ -160,10 +208,9 @@ def build_vpy(cfg, src=None, fmt=None, view=None, scene_frames=0):
         return "\n".join(out)
     if cl or cr or ct or cb:
         out.append("clip = core.std.Crop(clip, %d, %d, %d, %d)" % (cl, cr, ct, cb))
-    if f.get("edges"):
+    if f.get("edges") or f.get("edge_ranges"):
         out.append('# ---- dirty lines (film edges): rektlvls / bbmod, on the cropped frame ----')
-        for line in f["edges"]:
-            out.append(line)
+        out += edge_script(f, (scene_starts, scene_frames) if scenes and scene_starts else None)
     if (w, h) != (cfg["info"]["width"] - cl - cr, cfg["info"]["height"] - ct - cb):
         out.append("clip = core.resize.%s(clip, %d, %d, format=vs.%s%s)" % (kernel, w, h, fmt, dither_arg(v)))
     elif codec == "x265":
@@ -196,12 +243,12 @@ def _bake_picture_lines(v):
     crop = "core.std.Crop(%%s, %d, %d, %d, %d)" % (cl, cr, ct, cb)
     resize = "core.resize.%s(%%s, %d, %d, format=vs.YUV420P10%s)" % (
         v.get("resize") or "Spline36", v["width"], v["height"], dither_arg(v))
-    if not any(f.get(key) for key in ("imports", "plugins", "pre", "edges", "post")):
+    if not any(f.get(key) for key in ("imports", "plugins", "pre", "edges", "edge_ranges", "post")):
         lines = ["c = " + crop % "c", "c = " + resize % "c"]
     else:
         lines = ["", "# ---- filters from film.json (the same as in video.vpy); they change `clip` ----"]
         lines += _filter_plugins(f) + _filter_imports(f) + ["clip = c"] + list(f.get("pre") or []) + ["clip = " + crop % "clip"]
-        lines += list(f.get("edges") or []) + ["clip = " + resize % "clip"] + list(f.get("post") or []) + ["c = clip", ""]
+        lines += edge_script(f) + ["clip = " + resize % "clip"] + list(f.get("post") or []) + ["c = clip", ""]
     return lines + ['c = core.std.SetFrameProp(c, prop="_Range", intval=0)', "c.set_output()", ""]
 
 
