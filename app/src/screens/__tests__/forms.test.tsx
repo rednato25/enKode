@@ -1,0 +1,192 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import type { Film } from "../../data/types";
+import { DependenciesPanel } from "../../components/DependenciesPanel";
+import { fake } from "../../test/fakeBridge";
+import { testFilm } from "../../test/testFilm";
+import { AudioScreen } from "../AudioScreen";
+import { SubsScreen } from "../SubsScreen";
+import { VideoScreen } from "../VideoScreen";
+
+const none = () => {};
+const save = () => vi.fn(async (_pairs: string[]) => true);
+const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
+
+const TRACK = {
+  track: 0, stream: 1, lang: "eng", title: "Main / DTS-HD MA", src: "DTS-HD MA", label: "5.1", channels: 6,
+  default: true, action: "DD+ 5.1 1024", engine: "deew", fmt: "ddp", bitrate: 1024, mkv_name: "Original Mix",
+};
+const audioFilm = (track: object) => testFilm({ audio: [{ ...TRACK, ...track }] });
+
+describe("AudioScreen", () => {
+  const audio = (film: Film, onSave = save()) => (
+    <AudioScreen film={film} busy={false} onSave={onSave} onRunAudio={none} />
+  );
+
+  it("follows the film when `film audio` finishes with the tab open", () => {
+    const view = render(audio(audioFilm({ done: false, file: "" })));
+    view.rerender(audio(audioFilm({ done: true, file: "audio/01.ec3" })));
+    expect(button("Save").disabled).toBe(true);
+    expect(screen.getByText("Done")).toBeTruthy();
+  });
+
+  it("keeps the edit and sends nothing the user did not touch", async () => {
+    const onSave = save();
+    const user = userEvent.setup();
+    const view = render(audio(audioFilm({ done: false, file: "" }), onSave));
+    const name = screen.getByLabelText("Track name for track 1");
+    await user.clear(name);
+    await user.type(name, "5.1 Mix");
+    view.rerender(audio(audioFilm({ done: true, file: "audio/01.ec3" }), onSave));
+    await user.click(button("Save"));
+    expect(onSave).toHaveBeenCalledWith(["audio.0.mkv_name=5.1 Mix"]);
+  });
+
+  it("changes the bitrate without opening the details", async () => {
+    const onSave = save();
+    const user = userEvent.setup();
+    render(audio(audioFilm({}), onSave));
+    const bitrate = screen.getByLabelText("Bitrate for track 1");
+    await user.clear(bitrate);
+    await user.type(bitrate, "768");
+    await user.click(button("Save"));
+    expect(onSave).toHaveBeenCalledWith(["audio.0.bitrate=768"]);
+  });
+
+  it("proposes a bitrate when a copied track is switched to DD+", async () => {
+    const onSave = save();
+    const user = userEvent.setup();
+    render(audio(audioFilm({ engine: "copy", fmt: "", bitrate: 0 }), onSave));
+    expect(screen.queryByLabelText("Bitrate for track 1")).toBeNull();
+    await user.selectOptions(screen.getByLabelText("Output for track 1"), "DD+");
+    await user.click(button("Save"));
+    expect(onSave).toHaveBeenCalledWith(["audio.0.engine=deew", "audio.0.fmt=ddp", "audio.0.bitrate=1024"]);
+  });
+});
+
+describe("VideoScreen", () => {
+  const video = (film: Film, onSave = save()) => (
+    <VideoScreen
+      film={film}
+      busy={false}
+      onSave={onSave}
+      onRunEdges={none}
+      onClearEdges={none}
+      onViewEdges={none}
+      onViewSource={none}
+      onPreviewCrop={none}
+    />
+  );
+  const tune = { "aq-mode": 5, "aq-strength": 0.85, "psy-rd": 1.5, "psy-rdoq": 1.2, ipratio: 1.3, pbratio: 1.2, bframes: 12, ref: 5 };
+  const hdr = (values: object) => ({
+    codec: "x265",
+    video: { tune, hdr: true, dv: true, bake: true, max_cll: "680,31", max_cll_from: "rpu_10s", cll_mode: "full", ...values },
+    info: { width: 3840, height: 2160, dv_profile: 7, dv_el: "FEL" },
+  });
+  const state = { state: { codec: "x265", hdr: true, dv: true, bake: true } };
+
+  it("opens clean when the saved size is within 2 px of the automatic one", () => {
+    render(video(testFilm({}, { state: { height: 1038 } })));
+    expect(screen.getByLabelText<HTMLInputElement>("Height").value).toBe("1038");
+    expect(button("Save").disabled).toBe(true);
+    expect(button("Discard").disabled).toBe(true);
+  });
+
+  it("keeps a 1080p source at its size with x265 after a crop change", async () => {
+    const user = userEvent.setup();
+    render(video(testFilm({ codec: "x265" }, { state: { codec: "x265" } })));
+    const top = screen.getByLabelText("Top");
+    await user.clear(top);
+    await user.type(top, "22");
+    expect(screen.getByLabelText<HTMLInputElement>("Width").value).toBe("1920");
+    expect(screen.getByLabelText<HTMLInputElement>("Height").value).toBe("1038");
+  });
+
+  it("takes the measured max CLL while another field is edited", async () => {
+    const onSave = save();
+    const user = userEvent.setup();
+    const view = render(video(testFilm(hdr({}), state), onSave));
+    const crf = screen.getByLabelText("CRF");
+    await user.clear(crf);
+    await user.type(crf, "18.2");
+    view.rerender(video(testFilm(hdr({ max_cll: "770,204", max_cll_from: "measured" }), state), onSave));
+    expect(screen.getByLabelText<HTMLInputElement>(/Max CLL/).value).toBe("770,204");
+    await user.click(button("Save"));
+    expect(onSave).toHaveBeenCalledWith(["crf=18.2"]);
+  });
+
+  it("explains the HDR source and refuses what the engine refuses", () => {
+    const view = render(video(testFilm(hdr({}), state)));
+    expect(screen.getByText("Dolby Vision P7 FEL + HDR10")).toBeTruthy();
+    expect(screen.getByText(/first 10 seconds/)).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>(/Bake the FEL layer/).checked).toBe(true);
+    const profile5 = { ...hdr({ bake: false }), info: { dv_profile: 5, dv_el: null } };
+    view.rerender(video(testFilm(profile5, state)));
+    expect(screen.getAllByRole("alert")[0].textContent).toContain("profile 5 cannot be encoded");
+  });
+});
+
+describe("DependenciesPanel", () => {
+  it("shows what the shell said, which arrives as a plain string", async () => {
+    fake.probeError = "Access is denied. (os error 5)";
+    const paths = {
+      workDir: "E:\\work", toolsDir: "E:\\tools", filmPy: "E:\\tools\\film.py", python: "python.exe",
+      vsview: "vsview.exe", notifications: false, tmdbApiKey: "", tvdbApiKey: "",
+    };
+    render(<DependenciesPanel settings={paths} overrides={{}} platform="windows" onOverrideChange={none} />);
+    expect(await screen.findByText("Access is denied. (os error 5)")).toBeTruthy();
+  });
+});
+
+describe("SubsScreen", () => {
+  const SUBS = [
+    { file: "subs/fr.srt", lang: "fre", name: "French" },
+    { file: "subs/de.srt", lang: "ger", name: "German" },
+    { file: "subs/en.srt", lang: "eng", name: "English" },
+  ];
+  const subs = (film: Film, onSave = save()) => (
+    <SubsScreen
+      film={film}
+      busy={false}
+      onSave={onSave}
+      onDiscover={none}
+      onImportSource={none}
+      onRemux={none}
+      onRemoveSelected={none}
+    />
+  );
+
+  it("edits names, languages and Include from the keyboard", async () => {
+    const onSave = save();
+    const user = userEvent.setup();
+    render(subs(testFilm({ subs: SUBS }), onSave));
+    await user.click(screen.getByLabelText("Track 1 name"));
+    await user.keyboard("{Enter}");
+    expect(document.activeElement).toBe(screen.getByLabelText("Track 2 name"));
+    await user.keyboard("Deutsch{Control>} {/Control}");
+    await user.click(screen.getByLabelText("Track 1 language"));
+    await user.keyboard("{Control>}a{/Control}spa");
+    await user.click(button("Save"));
+    expect(onSave).toHaveBeenCalledWith([
+      "subs.0.lang=spa",
+      "subs.0.name=Spanish",
+      "subs.1.name=Deutsch",
+      "subs.1.enabled=false",
+    ]);
+  });
+
+  it("moves selected rows, and sets Include for a range", async () => {
+    const onSave = save();
+    const user = userEvent.setup();
+    render(subs(testFilm({ subs: SUBS }), onSave));
+    await user.click(screen.getByLabelText("Track 1 include in mux"));
+    await user.keyboard("{Shift>}");
+    await user.click(screen.getByLabelText("Track 2 include in mux"));
+    await user.keyboard("{/Shift}");
+    await user.click(screen.getByLabelText("Select track 3"));
+    await user.keyboard("{Alt>}{ArrowUp}{ArrowUp}{/Alt}");
+    await user.click(button("Save"));
+    expect(onSave).toHaveBeenCalledWith(["subs.0.enabled=false", "subs.1.enabled=false", "subs.order=2,0,1"]);
+  });
+});

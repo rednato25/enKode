@@ -1,0 +1,60 @@
+/* ---------- check before mux, encode and queue; receipt after ---------- */
+.modal.preflight {
+  width: min(680px, calc(100% - 48px));
+}
+
+.preflightwhat {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.finalcontents {
+  max-height: calc(100vh - 400px);
+  overflow: auto;
+}
+
+.preflightstate {
+  min-height: 34px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.preflightstate .note {
+  margin: 0;
+  font-size: 12.5px;
+}
+
+.preflightstate .video-error,
+.preflightstate .video-warning {
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.preflightok {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--green);
+  font-size: 12.5px;
+}
+
+.preflighttags {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.preflighttags h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 640;
+}
+
+.preflighttags .video-warning {
+  margin-top: 8px;
+  font-size: 12.5px;
+}

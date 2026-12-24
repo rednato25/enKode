@@ -1,0 +1,866 @@
+"""Audio: track plan, per-tier defaults, conversion (film audio, audio-set, audio-defaults)."""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import sys
+from pathlib import Path
+
+from . import paths
+from .core import ask, atomic_write_text, die, run, run_prog
+from .config import _set_bool, edits_film, load_film, save_film, update_film
+from .langs import language_base_code, language_name
+
+# ---------------------------------------------------------------- audio rules (ported from rules.ps1)
+LOSSY = {"ac3", "eac3", "aac", "opus", "mp2", "mp3", "vorbis"}
+PCM = {"pcm_s16le", "pcm_s24le", "pcm_s32le", "pcm_s16be", "pcm_s24be", "pcm_bluray", "pcm_dvd"}
+
+
+def a_tags(a):
+    return a.get("tags") or {}
+
+
+def ch_label(a):
+    l = re.sub(r"\(.*\)", "", str(a.get("channel_layout") or "")).strip()
+    m = {"mono": "1.0", "stereo": "2.0", "downmix": "2.0", "quad": "4.0", "hexagonal": "6.0", "octagonal": "8.0"}
+    if l in m:
+        return m[l]
+    if re.match(r"^\d\.\d$", l):
+        return l
+    return {1: "1.0", 2: "2.0", 3: "3.0", 4: "4.0", 5: "5.0", 6: "5.1", 7: "6.1", 8: "7.1"}.get(int(a.get("channels") or 0), "? ch")
+
+
+def get_objects(a):
+    p = str(a.get("profile") or "")
+    if a.get("codec_name") == "truehd" and "Atmos" in p:
+        return "Atmos"
+    if a.get("codec_name") == "dts" and "DTS:X" in p:
+        return "DTS:X"
+    return ""
+
+
+def get_src_name(a):
+    p = str(a.get("profile") or "")
+    c = str(a.get("codec_name") or "")
+    if c in ("truehd", "mlp"):
+        return "TrueHD Atmos" if "Atmos" in p else "TrueHD"
+    if c == "dts":
+        if "DTS:X" in p:
+            return "DTS:X"
+        if "MA" in p:
+            return "DTS-HD MA"
+        if "HR" in p or "HRA" in p:
+            return "DTS-HD HR"
+        return "DTS"
+    if c == "flac":
+        return "FLAC"
+    if c.startswith("pcm"):
+        return "LPCM"
+    if c == "ac3":
+        return "DD"
+    if c == "eac3":
+        return "DD+"
+    return c.upper()
+
+
+def is_lossless(a):
+    if a.get("codec_name") in ("truehd", "mlp", "flac"):
+        return True
+    if a.get("codec_name") in PCM:
+        return True
+    if a.get("codec_name") == "dts" and re.search(r"MA|DTS:X", str(a.get("profile") or "")):
+        return True
+    return False
+
+
+def is_commentary(a):
+    return bool(re.search(r"commentary|interview|isolated|descriptive|audio description", str(a_tags(a).get("title") or ""), re.I))
+
+
+def commentary_name(a):
+    """Name of a commentary track: the source title without the technical suffix (' / FLAC Audio / ...'), else 'Commentary'."""
+    t = str(a_tags(a).get("title") or "").split(" / ")[0].strip()
+    return t or "Commentary"
+
+
+def mix_title_name(a):
+    """Descriptive title of the source mix (e.g. 'Original Mono Mix'); empty when the title says nothing."""
+    t = str(a_tags(a).get("title") or "").split(" / ")[0].strip()
+    if t and len(t) <= 80 and re.search(r"mix|surround|stereo|mono|remix|downmix|original|upmix", t, re.I):
+        return t
+    return ""
+
+
+def audio_display_name(a, all_aud):
+    """Default name of an audio track: the source title, else Original Mix / <layout> Mix."""
+    if is_commentary(a):
+        return commentary_name(a)
+    t = mix_title_name(a)
+    if t:
+        return t
+    idx = next((i for i, x in enumerate(all_aud) if x is a), 0)
+    if idx == primary_index(all_aud):
+        return "Original Mix"
+    ch = int(a.get("channels") or 0)
+    label = {1: "1.0", 2: "2.0", 6: "5.1", 8: "7.1"}.get(ch)
+    return ("%s Mix" % label) if label else "Alternate Mix"
+
+
+def get_bits(a):
+    b = 0
+    try:
+        b = int(a.get("bits_per_raw_sample") or 0)
+    except Exception:
+        b = 0
+    if b == 0 and re.search(r"s32|flt|s24", str(a.get("sample_fmt") or "")):
+        b = 24
+    return b
+
+
+def primary_index(aud):
+    for i, a in enumerate(aud):
+        if int((a.get("disposition") or {}).get("default") or 0) == 1 and not is_commentary(a):
+            return i
+    for i, a in enumerate(aud):
+        if not is_commentary(a):
+            return i
+    return 0
+
+
+AUDIO_DEFAULTS_BUILTIN = {
+    "schema": 1,
+    "tiers": {
+        "compact": {"main_7_1": 1280, "main_3_0_6_1": 768, "main_1_0_2_0": 256},
+        "transparent": {"main_7_1": 1536, "main_3_0_6_1": 1024, "main_1_0_2_0": 384},
+    },
+    "main_stereo_engine": "flac",
+    "main_surround_engine": "dee",
+    "object_audio": "atmos",
+    "commentary_aac": 128,
+}
+
+AUDIO_DEFAULT_LIMITS = {
+    "main_7_1": (32, 1536),
+    "main_3_0_6_1": (32, 1536),
+    "main_1_0_2_0": (32, 1536),
+    "commentary_aac": (32, 512),
+}
+
+AUDIO_CONVERSION_VALUES = {
+    "main_stereo_engine": ("flac", "dee", "copy"),
+    "main_surround_engine": ("dee", "flac", "copy"),
+    "object_audio": ("atmos", "standard"),
+}
+
+COPY_AUDIO_TAGS = {
+    "DTS-HD MA": "DTSHDMA",
+    "DTS-HD HR": "DTSHDHR",
+    "DTS:X": "DTSX",
+    "TrueHD Atmos": "TrueHD",
+    "TrueHD": "TrueHD",
+    "FLAC": "FLAC",
+    "LPCM": "LPCM",
+}
+
+
+def copy_audio_suffix(a):
+    src = get_src_name(a)
+    tag = COPY_AUDIO_TAGS.get(src, re.sub(r"[^A-Za-z0-9]", "", src).upper())
+    label = ch_label(a)
+    return "%s%s%s" % (tag, label, ".Atmos" if src == "TrueHD Atmos" else "")
+
+
+def audio_defaults_path():
+    override = os.environ.get("FILM_AUDIO_DEFAULTS")
+    if override:
+        return Path(override)
+    return paths.TOOLS / "audio_defaults.json"
+
+
+def _audio_defaults_copy():
+    return json.loads(json.dumps(AUDIO_DEFAULTS_BUILTIN))
+
+
+def _audio_default_bitrate(value, field):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError("%s must be a whole number" % field)
+    if isinstance(value, float) and not value.is_integer():
+        raise ValueError("%s must be a whole number" % field)
+    value = int(value)
+    lo, hi = AUDIO_DEFAULT_LIMITS[field]
+    if not lo <= value <= hi:
+        raise ValueError("%s=%d is outside %d-%d" % (field, value, lo, hi))
+    return value
+
+
+def merge_audio_defaults(data):
+    if not isinstance(data, dict):
+        raise ValueError("audio defaults must be a JSON object")
+    schema = data.get("schema", 1)
+    if schema != 1:
+        raise ValueError("unsupported audio defaults schema: %s" % schema)
+    out = _audio_defaults_copy()
+    tiers = data.get("tiers", {})
+    if not isinstance(tiers, dict):
+        raise ValueError("tiers must be a JSON object")
+    for tier in ("compact", "transparent"):
+        raw = tiers.get(tier, {})
+        if not isinstance(raw, dict):
+            raise ValueError("tiers.%s must be a JSON object" % tier)
+        for field in ("main_7_1", "main_3_0_6_1", "main_1_0_2_0"):
+            if field not in raw:
+                continue
+            value = _audio_default_bitrate(raw[field], field)
+            out["tiers"][tier][field] = value
+    for field, choices in AUDIO_CONVERSION_VALUES.items():
+        if field not in data:
+            continue
+        value = str(data[field] or "").strip().lower()
+        if value not in choices:
+            raise ValueError("%s=%r is not one of: %s" % (field, data[field], ", ".join(choices)))
+        out[field] = value
+    if "commentary_aac" in data:
+        out["commentary_aac"] = _audio_default_bitrate(data["commentary_aac"], "commentary_aac")
+    return out
+
+
+def load_audio_defaults(strict=False):
+    path = audio_defaults_path()
+    if not path.is_file():
+        return _audio_defaults_copy()
+    try:
+        return merge_audio_defaults(json.loads(path.read_text(encoding="utf-8")))
+    except Exception as exc:
+        if strict:
+            raise ValueError("%s: %s" % (path, exc))
+        print('WARNING: %s invalid (%s); using default audio values.' % (path, exc))
+        return _audio_defaults_copy()
+
+
+def save_audio_defaults(data):
+    resolved = merge_audio_defaults(data)
+    path = audio_defaults_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write_text(path, json.dumps(resolved, indent=2, ensure_ascii=False) + "\n")
+    return resolved
+
+
+def audio_defaults_payload(strict=True):
+    path = audio_defaults_path()
+    values = load_audio_defaults(strict=strict)
+    return {
+        "schema": 1,
+        "path": str(path),
+        "source": "file" if path.is_file() else "defaults",
+        "tiers": values["tiers"],
+        "main_stereo_engine": values["main_stereo_engine"],
+        "main_surround_engine": values["main_surround_engine"],
+        "object_audio": values["object_audio"],
+        "commentary_aac": values["commentary_aac"],
+    }
+
+
+def cmd_audio_defaults(a):
+    try:
+        if a.set_json is not None:
+            save_audio_defaults(json.loads(a.set_json))
+        payload = audio_defaults_payload(strict=True)
+    except Exception as exc:
+        die("audio-defaults: %s" % exc)
+    if a.json:
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
+        return
+    print("audio defaults: %s" % payload["path"])
+    print("compact: 7.1 %d, 3.0-6.1 %d, 1.0-2.0 DEE %d" % (
+        payload["tiers"]["compact"]["main_7_1"], payload["tiers"]["compact"]["main_3_0_6_1"],
+        payload["tiers"]["compact"]["main_1_0_2_0"]))
+    print("transparent: 7.1 %d, 3.0-6.1 %d, 1.0-2.0 DEE %d" % (
+        payload["tiers"]["transparent"]["main_7_1"], payload["tiers"]["transparent"]["main_3_0_6_1"],
+        payload["tiers"]["transparent"]["main_1_0_2_0"]))
+    print("Main 1.0/2.0: %s | Main >2.0: %s | Atmos/DTS:X: %s" % (
+        payload["main_stereo_engine"], payload["main_surround_engine"], payload["object_audio"]))
+    print("Commentary AAC: %d" % payload["commentary_aac"])
+
+
+def audio_plan(a, all_aud, tier="transparent", defaults=None):
+    """Recommended plan for one audio track (ported from rules.ps1 Get-AudioPlan)."""
+    if tier not in ("compact", "transparent"):
+        tier = "transparent"
+    if defaults is None:
+        defaults = load_audio_defaults()
+    ch = int(a.get("channels") or 0)
+    label = ch_label(a)
+    lang = a_tags(a).get("language") or "und"
+    src = get_src_name(a)
+    objects = get_objects(a)
+    codec = str(a.get("codec_name") or "")
+    wide_br = defaults["tiers"][tier]["main_7_1"]
+    surround_br = defaults["tiers"][tier]["main_3_0_6_1"]
+    stereo_br = defaults["tiers"][tier].get(
+        "main_1_0_2_0", AUDIO_DEFAULTS_BUILTIN["tiers"][tier]["main_1_0_2_0"])
+    main_stereo_engine = defaults.get("main_stereo_engine", "flac")
+    main_surround_engine = defaults.get("main_surround_engine", "dee")
+    object_audio_mode = defaults.get("object_audio", "atmos")
+    commentary_br = defaults["commentary_aac"]
+
+    def plan(action, engine, fmt="", bitrate=0, extra=None, downmix="", suffix="", mkv_name="", desc=""):
+        return {"action": action, "engine": engine, "fmt": fmt, "bitrate": bitrate,
+                "extra": extra or [], "downmix": downmix, "suffix": suffix,
+                "mkv_name": mkv_name, "desc": desc}
+
+    if is_commentary(a):
+        if ch == 2:
+            return plan('Commentary stereo: AAC 2.0 %d' % commentary_br, "deew", "aac", commentary_br,
+                        mkv_name=commentary_name(a), desc="%s / AAC 2.0 / commentary" % lang)
+        if ch == 1:
+            return plan('Commentary mono: DD+ 1.0 128', "deew", "ddp", 128,
+                        mkv_name=commentary_name(a), desc="%s / DD+ 1.0 / commentary" % lang)
+        if ch in (3, 4):
+            return plan('Commentary 3/4 channels: DD 224 (dee_shim)', "shim", "dd", 224,
+                        mkv_name=commentary_name(a), desc="%s / DD %s / commentary" % (lang, label))
+        return plan('Commentary %s: DD+ %s 1024' % (ch_label(a), ch_label(a)), "deew", "ddp", 1024,
+                    mkv_name=commentary_name(a), desc="%s / DD+ %s / commentary" % (lang, ch_label(a)))
+
+    # compatibility AC3 in the same language as a TrueHD -> not muxed
+    if codec == "ac3":
+        tlang = a_tags(a).get("language")
+        if any(x.get("codec_name") == "truehd" and (a_tags(x).get("language") == tlang) for x in all_aud):
+            return plan('Compatibility track for TrueHD (%s): remove it' % lang, "skip")
+
+    if codec in LOSSY or (codec == "dts" and src == "DTS"):
+        tag = {"ac3": "DD", "eac3": "DDP", "dts": "DTS", "aac": "AAC", "opus": "OPUS"}.get(codec, codec.upper())
+        name = audio_display_name(a, all_aud)
+        return plan("Lossy: copy", "copy", suffix="%s%s" % (tag, label),
+                    mkv_name=name, desc="%s / %s %s / %s" % (lang, src, label, name))
+
+    # DTS-HD HR is lossy but follows the configured main-audio conversion.
+    # DTS:X and TrueHD Atmos follow the same channel-group conversion first;
+    # object audio is preserved only when that group stays on DEE.
+    if is_lossless(a) or src == "DTS-HD HR":
+        name = audio_display_name(a, all_aud)
+        if ch <= 2:
+            if main_stereo_engine == "copy":
+                return plan("Main: copy (%s)" % src, "copy", suffix=copy_audio_suffix(a),
+                            mkv_name=name,
+                            desc="%s / %s %s / %s" % (lang, src, label, name))
+            if main_stereo_engine == "dee":
+                return plan("DD+ %s %d (DEE 1.0/2.0)" % (label, stereo_br), "deew", "ddp", stereo_br,
+                            suffix="DDP%s" % label, mkv_name=name,
+                            desc="%s / DD+ %s / %s (from %s %s)" % (lang, label, name, src, label))
+            bits = get_bits(a)
+            dither = 'FLAC 16-bit with dither (source is 24-bit)' if bits > 16 else 'FLAC 16-bit, no dither (source is 16-bit)'
+            return plan(dither, "flac", "flac", 0, suffix="FLAC%s" % label, mkv_name=name,
+                        desc="%s / FLAC %s / %s (from %s %s)" % (lang, label, name, src, label))
+        from_txt = "%s %s" % (src, label)
+        if main_surround_engine == "copy":
+            return plan("Main: copy (%s)" % src, "copy", suffix=copy_audio_suffix(a),
+                        mkv_name=name,
+                        desc="%s / %s %s / %s" % (lang, src, label, name))
+        if main_surround_engine == "flac" and ch <= 8:
+            bits = get_bits(a)
+            dither = 'with dither (source is 24-bit)' if bits > 16 else 'no dither (source is 16-bit)'
+            action = "FLAC %s 16-bit %s" % (label, dither)
+            if objects:
+                action += ' · no Atmos/DTS:X'
+            return plan(action, "flac", "flac", 0, suffix="FLAC%s" % label, mkv_name=name,
+                        desc="%s / FLAC %s / %s (from %s)" % (lang, label, name, from_txt))
+        object_audio = objects in ("Atmos", "DTS:X") and object_audio_mode == "atmos"
+        if ch >= 8:
+            if object_audio:
+                return plan("DD+ 7.1 Atmos %d (bluray)" % wide_br, "deew", "ddp-atmos", wide_br,
+                            extra=["--ddp-atmos-mode", "bluray"], suffix="DDP7.1.Atmos",
+                            mkv_name=name,
+                            desc="%s / DD+ 7.1 Atmos / %s (from %s)" % (lang, name, from_txt))
+            return plan("DD+ 7.1 %d (bluray)" % wide_br, "deew", "ddp", wide_br, extra=["--ddp-mode", "bluray"],
+                        suffix="DDP7.1", mkv_name=name,
+                        desc="%s / DD+ 7.1 / %s (from %s)" % (lang, name, from_txt))
+        if ch == 7 and label == "7.0":
+            return plan("DD+ 7.0 %d (bluray)" % wide_br, "deew", "ddp", wide_br, extra=["--ddp-mode", "bluray"],
+                        suffix="DDP7.0", mkv_name=name,
+                        desc="%s / DD+ 7.0 / %s (from %s)" % (lang, name, from_txt))
+        if ch == 7:         # deew has no 6.1
+            return plan("DD+ 6.1 %d (dee_shim, native layout)" % wide_br, "shim", "ddp", wide_br,
+                        suffix="DDP6.1", mkv_name=name,
+                        desc="%s / DD+ 6.1 / %s (from %s)" % (lang, name, from_txt))
+        if ch >= 5:
+            out_label = label if ch == 5 else "5.1"
+            if object_audio and ch == 6:
+                return plan("DD+ 5.1 Atmos %d" % surround_br, "deew", "ddp-atmos", surround_br,
+                            extra=["--ddp-atmos-mode", "streaming"], suffix="DDP5.1.Atmos",
+                            mkv_name=name,
+                            desc="%s / DD+ 5.1 Atmos / %s (from %s)" % (lang, name, from_txt))
+            return plan("DD+ %s %d" % (out_label, surround_br), "deew", "ddp", surround_br,
+                        suffix="DDP%s" % out_label, mkv_name=name,
+                        desc="%s / DD+ %s / %s (from %s)" % (lang, out_label, name, from_txt))
+        br = surround_br
+        return plan("DD+ %s %d (dee_shim, native layout)" % (label, br), "shim", "ddp", br,
+                    suffix="DDP%s" % label, mkv_name=name,
+                    desc="%s / DD+ %s / %s (from %s)" % (lang, label, name, from_txt))
+
+    return plan('Unknown codec (%s), check manually' % codec, "manual")
+
+
+def build_audio_entries(aud, tier="transparent", defaults=None):
+    if defaults is None:
+        defaults = load_audio_defaults()
+    pi = primary_index(aud)
+    entries = []
+    for i, s in enumerate(aud):
+        pl = audio_plan(s, aud, tier, defaults)
+        e = {
+            "track": i,
+            "stream": s.get("index"),
+            "lang": a_tags(s).get("language") or "und",
+            "title": a_tags(s).get("title") or "",
+            "src": get_src_name(s),
+            "label": ch_label(s),
+            "channels": s.get("channels"),
+            "commentary": is_commentary(s),
+            "default": (i == pi),
+            "bits": get_bits(s),
+        }
+        e.update(pl)
+        entries.append(e)
+    return entries, pi
+
+
+TRUEHDD_NEEDED = (0, 8, 0)      # deew 5.9 and later stop with an older truehdd
+
+
+def tool_problems(cfg):
+    """Atmos goes through a tool that is updated apart from deew: say it before the encode, not hours later."""
+    if not any(e.get("fmt") == "ddp-atmos" and e.get("engine") == "deew" and not e.get("done") and e.get("src") == "TrueHD Atmos"
+               for e in cfg.get("audio") or []):
+        return []
+    tool = Path(paths.DEEW).with_name("truehdd.exe" if paths.IS_WINDOWS else "truehdd")
+    try:
+        found = re.search(r"truehdd (\d+)\.(\d+)\.(\d+)", run([tool, "--version"]).stdout or "")
+    except OSError:
+        found = None
+    if found and tuple(int(x) for x in found.groups()) >= TRUEHDD_NEEDED:
+        return []
+    return ["TrueHD Atmos needs truehdd 0.8.0 or newer next to deew (%s): update it in Settings > Dependencies" % (
+        "found %s" % ".".join(found.groups()) if found else "not found")]
+
+
+def dee_problems(cfg):
+    """DD+, DD and AAC need the user's own copy of DEE: say it before the encode, with the place it belongs."""
+    todo = [e for e in cfg.get("audio") or [] if e.get("engine") in ("deew", "shim") and not e.get("done")]
+    if not todo or paths.DEE_DDP_ENC.is_file():
+        return []
+    return ["%s needs DEE (Dolby Encoding Engine 6.7%s), which is not in %s. Put its folder there, choose it in Settings > "
+            "Dependencies, or use FLAC or Copy" % (", ".join("audio track %d" % (e["track"] + 1) for e in todo),
+                                                   "" if paths.IS_WINDOWS else " for Linux", paths.DEE_DDP_ENC.parent)]
+
+
+def layout_problems(cfg):
+    """Tracks for dee_shim whose channel arrangement nobody knows yet: ask before the encode, not after it."""
+    src, out = Path(cfg.get("source") or ""), []
+    if not src.is_file():
+        return out
+    for e in cfg.get("audio") or []:
+        if e.get("engine") == "shim" and not e.get("done"):
+            try:
+                _shim_layout(src, e["track"], e.get("channels"), e.get("layout") or "")
+            except TrackError as exc:
+                out.append("audio track %d: %s" % (e["track"] + 1, exc))
+    return out
+
+
+def extra_dubs(entries):
+    """Tracks beyond the usual set: the original language (any number of mixes), one English dub, commentaries.
+
+    The original is the language of the default track. Unknown and no-language tracks are not judged."""
+    kept = [e for e in entries or [] if e.get("engine") != "skip" and not e.get("commentary")]
+    if not kept:
+        return []
+    main = next((e for e in kept if e.get("default")), kept[0])
+    original = language_base_code(main.get("lang") or "")
+    if original in ("", "und", "zxx", "mis"):
+        return []
+    extra, dubs = [], 0
+    for e in kept:
+        lang = language_base_code(e.get("lang") or "")
+        if lang in ("", "und", "zxx", "mis", original):
+            continue
+        dubs += lang == "eng"
+        if lang != "eng" or dubs > 1:
+            extra.append(e)
+    return extra
+
+
+# ---------------------------------------------------------------- audio
+SHIM_LAYOUTS = {"4.0": "4.0", "quad": "4.0-quad", "quad(side)": "4.0-quad", "3.1": "3.1",
+                "3.0": "3.0", "3.0(back)": "3.0-back", "2.1": "2.1", "6.1": "6.1", "6.1(back)": "6.1"}
+SHIM_CHANNELS = {"2.1": 3, "3.0": 3, "3.0-back": 3, "3.1": 4, "4.0": 4, "4.0-quad": 4, "6.1": 7}
+SHIM_DD_RATES = (224, 256, 320, 384, 448, 512, 576, 640)
+
+
+def _shim_layout(src, track, channels, chosen=""):
+    """(--layout for dee_shim, the source's own layout name): from the source, or what the user chose.
+
+    Three or four channels can be arranged in several ways. A guess would put a surround in the centre without
+    any message, so an unknown arrangement stops here."""
+    raw, ch = "", int(channels or 0)
+    try:
+        r = run([paths.FFPROBE, "-v", "error", "-select_streams", "a:%d" % track, "-show_entries",
+                 "stream=channels,channel_layout", "-of", "json", str(src)])
+        st = (json.loads(r.stdout or "{}").get("streams") or [{}])[0]
+        ch = int(st.get("channels") or ch)
+        raw = str(st.get("channel_layout") or "").strip()
+    except Exception:
+        pass
+    if chosen:
+        if SHIM_CHANNELS.get(chosen) != ch:
+            raise TrackError("the layout %s does not have the %d channels of the source" % (chosen, ch))
+        return chosen, raw
+    layout = SHIM_LAYOUTS.get(raw)
+    if not layout:
+        raise TrackError("the source does not say how its %d channels are arranged%s: choose the layout under Details "
+                         "on the Audio page (film audio-set N layout=%s)" % (
+                             ch, " (%s)" % raw if raw else "", "|".join(k for k, n in SHIM_CHANNELS.items() if n == ch)))
+    return layout, raw
+
+
+def _probe_media(path, stream_sel=None):
+    """(first audio stream: codec_name/channels, format duration) of a file."""
+    cmd = [paths.FFPROBE, "-v", "error"]
+    if stream_sel:
+        cmd += ["-select_streams", stream_sel]
+    cmd += ["-show_entries", "stream=codec_name,profile,channels,channel_layout,bit_rate:format=duration",
+            "-of", "json", str(path)]
+    r = run(cmd)
+    try:
+        j = json.loads(r.stdout or "{}")
+    except Exception:
+        j = {}
+    st = (j.get("streams") or [{}])[0]
+    try:
+        dur = float((j.get("format") or {}).get("duration") or 0)
+    except (TypeError, ValueError):
+        dur = 0.0
+    return st, dur
+
+
+def _source_track(src, index):
+    """(stream info, length in seconds) of one audio track of the source; a late start does not count."""
+    r = run([paths.FFPROBE, "-v", "error", "-select_streams", "a:%d" % index, "-show_entries",
+             "stream=codec_name,channels,channel_layout,start_time,duration:stream_tags:format=duration", "-of", "json",
+             str(src)])
+    try:
+        j = json.loads(r.stdout or "{}")
+    except ValueError:
+        j = {}
+    st = (j.get("streams") or [{}])[0]
+    tags = {k.upper(): str(v) for k, v in (st.get("tags") or {}).items()}
+    m = re.match(r"(\d+):(\d+):([\d.]+)", tags.get("DURATION") or tags.get("DURATION-ENG") or "")
+    if m:
+        end = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
+    else:
+        end = _seconds(st.get("duration")) or _seconds((j.get("format") or {}).get("duration"))
+    return st, max(0.0, end - max(0.0, _seconds(st.get("start_time"))))
+
+
+def _seconds(value):
+    try:
+        return float(value or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+class TrackError(RuntimeError):
+    """One audio track could not be converted."""
+
+
+def _tool(label, cmd):
+    rc = run_prog(label, cmd, check=False)
+    if rc:
+        raise TrackError("%s failed (exit code %d)" % (label, rc))
+
+
+def _track_commands(e, src, tmp):
+    """(description, [(label, command)...], output file or None = whatever appears in tmp) for a track."""
+    ti, eng = e["track"], e.get("engine")
+    base = "%02d" % (ti + 1)
+    if eng == "copy":
+        out = tmp / (base + ".mka")
+        return "copy " + out.name, [("copy", [
+            paths.FFMPEG, "-v", "error", "-y", "-i", src, "-map", "0:a:%d" % ti, "-c", "copy", "-map_metadata", "-1",
+            "-map_chapters", "-1", out])], out
+    if eng == "flac":
+        wav, out = tmp / (base + ".wav"), tmp / (base + ".flac")
+        cmd = [paths.FFMPEG, "-hide_banner", "-loglevel", "error", "-stats", "-y", "-i", src, "-map", "0:a:%d" % ti,
+               "-map_metadata", "-1"]
+        if (e.get("bits") or 0) > 16:       # dither only above 16 bits
+            cmd += ["-af", "aresample=osf=s16:dither_method=triangular"]
+        cmd += ["-c:a", "pcm_s16le", "-fflags", "+bitexact", wav]
+        return "FLAC 16 " + out.name, [("ffmpeg -> wav 16", cmd),
+                                       ("flac -8", [paths.FLAC, "-8", "-V", "-f", "-o", out, wav])], out
+    if eng == "deew":
+        cmd = [paths.DEEW, "-np", "-f", e["fmt"], "-b", str(e["bitrate"])] + list(e.get("extra") or [])
+        if e.get("downmix"):
+            cmd += ["-dm", str(e["downmix"])]
+        cmd += ["-o", tmp, "-on", base, "-ti", str(ti), "-i", src]
+        label = "deew %s %d" % (e["fmt"], e["bitrate"])
+        return label, [(label, cmd)], None
+    if eng == "shim":
+        # 3.0 / 4.0: deew has no such layouts. 24-bit RF64 WAV -> dee_shim (DEE) -> .ec3 (DD+) or .ac3 (DD)
+        want_dd = e.get("fmt") == "dd"
+        mode, ext = ("dd", "ac3") if want_dd else ("ddp", "ec3")
+        channels = int(e.get("channels") or 0)
+        bitrate = int(e.get("bitrate") or 0)
+        if bitrate <= 0:
+            bitrate = 224 if want_dd else (1024 if channels >= 4 else 768)
+        if want_dd and bitrate not in SHIM_DD_RATES:
+            raise TrackError('dee_shim: DD accepts only %s kbps (requested %d)' % (
+                ", ".join(str(x) for x in SHIM_DD_RATES), bitrate))
+        layout, raw = _shim_layout(src, ti, channels, e.get("layout") or "")
+        extended = layout == "6.1"      # AC-3 core plus E-AC-3, like 7.1 from deew
+        if extended and want_dd:
+            raise TrackError("DD has no 6.1; choose DD+")
+        # ffmpeg writes 6.1 with the back centre before the sides (Microsoft order), 6.1(back) after them
+        order = "--microsoft-order" if extended and raw != "6.1(back)" else "--unpadded"
+        profile = "bluray" if extended else mode
+        wav, out = tmp / (base + ".rf64.wav"), tmp / (base + "." + ext)
+        # same settings as deew: no normalisation (+2 dB), no DRC, the 256 sample delay removed
+        label = "dee_shim %s %s %d" % (mode, layout, bitrate)
+        return label, [
+            ("wav 24-bit RF64", [paths.FFMPEG, "-hide_banner", "-loglevel", "error", "-y", "-i", src, "-map",
+                                 "0:a:%d" % ti, "-c:a", "pcm_s24le", "-ar", "48000", "-rf64", "always", wav]),
+            (label, [paths.DEE_SHIM, "ddp_encoder", "--binary", paths.DEE_DDP_ENC, "--layout", layout, order,
+                     "--bitrate", str(bitrate), "--", "-e", "%s:drc_profile=none" % profile, "--loudness-management",
+                     "measure_only", "--start", "0.005333", "--overwrite", "1", "--input-format", "wav", "-i", wav,
+                     "-o", out])], out
+    raise TrackError("unknown engine: %s" % eng)
+
+
+FMT_CODEC = {"ddp": "eac3", "ddp-atmos": "eac3", "dd": "ac3", "aac": "aac", "flac": "flac"}
+
+
+def _check_track(e, src, out):
+    """The converted file must have the planned codec and channels, and the length of the source track."""
+    st, seconds = _probe_media(out)
+    source, expected = _source_track(src, e["track"])
+    codec = source.get("codec_name") if e.get("engine") == "copy" else FMT_CODEC.get(e.get("fmt") or "")
+    if not st.get("codec_name") or (codec and st["codec_name"] != codec):
+        raise TrackError("the result is %s instead of %s" % (st.get("codec_name") or "unreadable", codec))
+    if e.get("fmt") == "ddp-atmos" and "Atmos" not in str(st.get("profile") or ""):
+        raise TrackError("the result has no Atmos")
+    channels = int(source.get("channels") or e.get("channels") or 0)
+    if e.get("downmix"):
+        channels = min(channels or 99, int(e["downmix"]))
+    got = int(st.get("channels") or 0)
+    # a 5.0 source may come back as 5.1; a 7.1 E-AC-3 may be reported by its 5.1 core
+    if channels and got and (channels, got) in ((5, 6), (8, 6)):
+        print("   note: %d channels planned, ffprobe reports %d" % (channels, got))
+    elif channels and got != channels:
+        raise TrackError("the result has %d channels instead of %d" % (got, channels))
+    slack = min(5.0, max(1.0, expected * 0.1))
+    if expected and seconds and abs(seconds - expected) > slack:
+        raise TrackError("the result lasts %.1f s, the source track %.1f s" % (seconds, expected))
+
+
+def _convert_track(e, src, adir):
+    """Convert one track in its own temporary folder; the old file is replaced only by a checked result."""
+    tmp = adir / ("_tmp%02d" % (e["track"] + 1))
+    shutil.rmtree(tmp, ignore_errors=True)
+    tmp.mkdir(parents=True)
+    try:
+        _what, commands, out = _track_commands(e, src, tmp)
+        for label, cmd in commands:
+            _tool(label, cmd)
+        found = [out] if out is not None else [p for p in tmp.iterdir() if p.is_file()]
+        if len(found) != 1 or not found[0].is_file() or not found[0].stat().st_size:
+            raise TrackError("expected one output file, found %s" % (
+                ", ".join(p.name for p in found if p.is_file()) or "none"))
+        _check_track(e, src, found[0])
+        final = adir / found[0].name
+        os.replace(found[0], final)
+        return final
+    except OSError as exc:
+        raise TrackError(str(exc)) from exc
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+CONVERSION_KEYS = ("engine", "fmt", "bitrate", "downmix", "extra", "layout")
+
+
+def _save_track(d, e, **values):
+    """Store a finished track in film.json as it is now. False when its settings changed meanwhile."""
+    saved = []
+
+    def change(cfg):
+        for cur in cfg.get("audio") or []:
+            if cur.get("track") == e["track"]:
+                if any((cur.get(k) or None) != (e.get(k) or None) for k in CONVERSION_KEYS):
+                    return False
+                cur.update(values)
+                saved.append(cur)
+                return None
+        return False
+    update_film(d, change)
+    return bool(saved)
+
+
+def _ask_commentary_names(cfg, d):
+    asked = False
+    for e in cfg["audio"]:
+        if not e.get("commentary") or not e.get("mkv_name"):
+            continue
+        if e.get("done") and e.get("file") and (d / e["file"]).is_file():
+            continue
+        if not asked:
+            print('commentary track names (Enter = name from source; you can type another):')
+            asked = True
+        name = ask('  [%d] commentary' % (e["track"] + 1), e["mkv_name"])
+        if name != e["mkv_name"]:
+            e["mkv_name"] = name
+            _save_track(d, e, mkv_name=name)
+
+
+def cmd_audio(a):
+    """Convert the audio tracks as planned. Each one is saved when it is ready; any failure is the exit code."""
+    cfg, d = load_film(a.dir)
+    adir, src = d / "audio", cfg["source"]
+    adir.mkdir(exist_ok=True)
+    if not a.dry and not getattr(a, "no_ask", False) and (sys.stdin.isatty() or os.environ.get("FILM_ASK") == "1"):
+        _ask_commentary_names(cfg, d)
+    failed = []
+    for e in cfg.get("audio") or []:
+        tag = "[%d] %s %s %s" % (e["track"] + 1, e.get("src"), e.get("label"), e.get("lang"))
+        if e.get("done") and e.get("file") and (d / e["file"]).is_file():
+            print(tag, '-> already done:', e["file"])
+            continue
+        if e.get("engine") == "skip":
+            print(tag, "-> skip:", e.get("action", ""))
+            continue
+        if e.get("engine") == "manual":
+            print(tag, "-> MANUAL:", e.get("action", ""))
+            continue
+        try:
+            what, commands, _out = _track_commands(e, src, adir)
+            print(tag, "->", what, flush=True)
+            if a.dry:
+                for _label, cmd in commands:
+                    print("   ", " ".join(str(c) for c in cmd))
+                continue
+            out = _convert_track(e, src, adir)
+        except TrackError as exc:
+            print("   ERROR: %s" % exc)
+            failed.append("%s: %s" % (tag, exc))
+            continue
+        e.update(file="audio/" + out.name, done=True)
+        if _save_track(d, e, file=e["file"], done=True):
+            print("   -> %s" % out.name)
+        else:
+            e["done"] = False
+            failed.append("%s: its settings changed during the conversion; run film audio again" % tag)
+    print('audio done: %d/%d tracks' % (sum(1 for e in cfg["audio"] if e.get("done")), len(cfg["audio"])))
+    if failed:
+        die("audio failed for %d track%s: %s" % (len(failed), "" if len(failed) == 1 else "s", "; ".join(failed)))
+
+
+AUDIO_ENGINES = ("copy", "flac", "deew", "skip", "manual", "shim")
+
+
+def _apply_audio_field(e, key, value):
+    """Apply one field to an audio track; return (line, invalidates_output)."""
+    if key == "engine":
+        if value not in AUDIO_ENGINES:
+            die('unknown engine: %s (have: %s)' % (value, ", ".join(AUDIO_ENGINES)))
+        invalidate = e.get("engine") != value
+        e["engine"] = value
+        return "engine=%s" % value, invalidate
+    if key == "fmt":
+        invalidate = value != (e.get("fmt") or "")
+        e["fmt"] = value
+        return "fmt=%s" % value, invalidate
+    if key == "bitrate":
+        try:
+            bitrate = int(float(value))
+        except ValueError:
+            die('bitrate wants an integer')
+        if bitrate < 0:
+            die('bitrate wants >= 0')
+        invalidate = int(e.get("bitrate") or 0) != bitrate
+        e["bitrate"] = bitrate
+        return "bitrate=%d" % bitrate, invalidate
+    if key == "downmix":
+        invalidate = value != (e.get("downmix") or "")
+        e["downmix"] = value
+        return "downmix=%s" % (value or 'empty'), invalidate
+    if key == "layout":
+        if value and value not in SHIM_CHANNELS:
+            die('unknown layout: %s (have: %s)' % (value, ", ".join(SHIM_CHANNELS)))
+        invalidate = value != (e.get("layout") or "")
+        e["layout"] = value
+        return "layout=%s" % (value or 'from the source'), invalidate
+    if key == "mkv_name":
+        e["mkv_name"] = value
+        return "mkv_name=%s" % value, False
+    if key == "desc":
+        e["desc"] = value
+        return "desc=%s" % (value or 'empty'), False
+    if key == "action":
+        e["action"] = value
+        return "action=%s" % value, False
+    if key == "lang":
+        if not value:
+            die("lang can't be empty")
+        e["lang"] = value
+        return "lang=%s" % value, False
+    if key in ("default", "commentary", "done"):
+        flag = _set_bool(value, key)
+        e[key] = flag
+        return "%s=%s" % (key, "true" if flag else "false"), False
+    if key == "file":
+        e["file"] = value
+        return "file=%s" % (value or 'empty'), False
+    die('unknown audio key: %s (engine, fmt, bitrate, downmix, mkv_name, desc, action, lang, default, commentary, done, file)' % key)
+
+
+def _validate_audio_entry(e):
+    if e.get("engine") == "deew":
+        if not e.get("fmt"):
+            die('engine=deew requires fmt (e.g. fmt=ddp)')
+        if int(e.get("bitrate") or 0) <= 0:
+            die('engine=deew requires bitrate > 0')
+    if e.get("engine") == "shim":
+        if e.get("fmt") not in ("dd", "ddp"):
+            die('engine=shim requires fmt=dd or ddp')
+        if int(e.get("bitrate") or 0) <= 0:
+            die('engine=shim requires bitrate > 0')
+
+
+@edits_film
+def cmd_audio_set(a):
+    """Edit one audio track in film.json (does not start the audio step)."""
+    cfg, d = load_film(a.dir)
+    audio = cfg.get("audio") or []
+    if a.index < 0 or a.index >= len(audio):
+        die('audio index %d invalid (track 0..%d)' % (a.index, len(audio) - 1))
+    e = audio[a.index]
+    changed = []
+    invalidate = False
+    for kv in a.set:
+        if "=" not in kv:
+            die('write key=value (e.g. lang=eng bitrate=640 default=false)')
+        key, value = kv.split("=", 1)
+        line, inv = _apply_audio_field(e, key.strip(), value.strip())
+        changed.append(line)
+        invalidate = invalidate or inv
+    _validate_audio_entry(e)
+    if invalidate:
+        e["done"] = False
+        e["file"] = ""
+    save_film(cfg, d)
+    print('audio[%d] track %s updated:' % (a.index, e.get("track", a.index)))
+    for line in changed:
+        print("  " + line)
+    if invalidate:
+        print('WARNING: engine/fmt/bitrate/downmix changed -> done=false, file=empty; run film audio --no-ask')
+    else:
+        print('run film mux --no-ask after the track is done')

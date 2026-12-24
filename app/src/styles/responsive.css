@@ -1,0 +1,77 @@
+/* ---------- responsive ---------- */
+@media (max-width: 1400px) {
+  .sidebar {
+    width: 296px;
+    flex-basis: 296px;
+  }
+
+  .screen {
+    padding: 16px 24px;
+  }
+
+  .film-screen {
+    padding-top: 10px;
+  }
+
+  .testbar {
+    gap: 6px;
+    margin: 12px 0 10px;
+  }
+
+  .tablecard th,
+  .tablecard td {
+    padding: 9px 10px;
+  }
+
+  .tablecard th:first-child,
+  .tablecard td:first-child {
+    padding-left: 14px;
+  }
+
+  .tablecard th:last-child,
+  .tablecard td:last-child {
+    padding-right: 14px;
+  }
+
+  .card {
+    padding: 14px;
+  }
+
+  .btn {
+    padding: 7px 11px;
+  }
+
+  .btn.sm {
+    padding: 5px 9px;
+  }
+
+  .modal {
+    margin-top: 32px;
+  }
+}
+
+@media (max-width: 1180px) {
+  .sidebar {
+    width: 280px;
+    flex-basis: 280px;
+  }
+
+  .screen {
+    padding: 14px 20px;
+  }
+
+  .film-screen {
+    padding-top: 10px;
+  }
+
+  .videogrid,
+  .finaldetails,
+  .finaladvgrid,
+  .muxgrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .modal {
+    width: calc(100% - 32px);
+  }
+}

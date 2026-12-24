@@ -1,0 +1,1469 @@
+[
+ {
+  "folder": "ep1.mkv.1080p.BluRay.FLAC2.0.x264-Clear",
+  "source": "D:\\films\\_sources\\mine\\Road to Harbin\\ep1.mkv",
+  "codec": "x264",
+  "tier": "transparent",
+  "video": {
+   "crf": 16.3,
+   "rc": "crf",
+   "width": 1916,
+   "height": 816,
+   "preset": "veryslow",
+   "tune": {
+    "aq-mode": 3,
+    "aq-strength": 0.8,
+    "psy-rd": "1.0:0.0",
+    "ipratio": 1.3,
+    "pbratio": 1.2,
+    "bframes": 8,
+    "ref": 4
+   }
+  },
+  "frames": 116761,
+  "encode": {
+   "rc": "crf",
+   "crf": 16.3,
+   "preset": "veryslow",
+   "tune": {
+    "aq-mode": 3,
+    "aq-strength": 0.8,
+    "psy-rd": "1.0:0.0",
+    "ipratio": 1.3,
+    "pbratio": 1.2,
+    "bframes": 8,
+    "ref": 4
+   },
+   "extra": "",
+   "finished": "2026-12-22 04:23"
+  },
+  "log": [
+   "vpy  [INFO]: 1916x816 1:1 @ 24000/1001 fps (cfr)",
+   "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.00:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=25 lookahead_threads=4 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=16.3 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+   "x264 [INFO]: frame I:588   Avg QP:14.14  size:159623",
+   "x264 [INFO]: frame P:20342 Avg QP:15.30  size:108709",
+   "x264 [INFO]: frame B:95831 Avg QP:16.56  size: 70485",
+   "encoded 116761 frames, 26.01 fps, 14883.02 kb/s, duration 1:14:49.36"
+  ],
+  "tests": {
+   "crf_16.5": [
+    "vpy  [INFO]: 1916x816 1:1 @ 24000/1001 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.00:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=25 lookahead_threads=4 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=16.5 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:58    Avg QP:14.51  size:159102",
+    "x264 [INFO]: frame P:1346  Avg QP:15.48  size:104643",
+    "x264 [INFO]: frame B:6448  Avg QP:16.77  size: 67236",
+    "encoded 7852 frames, 23.06 fps, 14256.46 kb/s, duration 0:05:40.46"
+   ],
+   "crf_18": [
+    "vpy  [INFO]: 1916x816 1:1 @ 24000/1001 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.00:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=25 lookahead_threads=4 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=18.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:58    Avg QP:16.09  size:131202",
+    "x264 [INFO]: frame P:1346  Avg QP:17.12  size: 81721",
+    "x264 [INFO]: frame B:6448  Avg QP:18.51  size: 49476",
+    "encoded 7852 frames, 27.73 fps, 10665.95 kb/s, duration 0:04:43.11"
+   ],
+   "crf_19": [
+    "vpy  [INFO]: 1916x816 1:1 @ 24000/1001 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.00:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=25 lookahead_threads=4 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=19.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:58    Avg QP:17.17  size:115424",
+    "x264 [INFO]: frame P:1346  Avg QP:18.25  size: 69010",
+    "x264 [INFO]: frame B:6448  Avg QP:19.75  size: 39763",
+    "encoded 7852 frames, 29.51 fps, 8695.75 kb/s, duration 0:04:26.10"
+   ],
+   "crf_20": [
+    "vpy  [INFO]: 1916x816 1:1 @ 24000/1001 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.00:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=25 lookahead_threads=4 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=20.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:58    Avg QP:18.29  size:101770",
+    "x264 [INFO]: frame P:1346  Avg QP:19.49  size: 57928",
+    "x264 [INFO]: frame B:6448  Avg QP:21.10  size: 31404",
+    "encoded 7852 frames, 34.60 fps, 6995.39 kb/s, duration 0:03:46.95"
+   ]
+  },
+  "variants": {
+   "crf_18": [],
+   "crf_19": [],
+   "crf_20": [],
+   "crf_16.5": []
+  },
+  "points": {
+   "codec": "x264",
+   "date": "2026-12-22",
+   "src_kbps": 27534,
+   "geometry": "1916x816",
+   "points": [
+    [
+     16.5,
+     14256.46,
+     16.77
+    ],
+    [
+     18.0,
+     10665.95,
+     18.51
+    ],
+    [
+     19.0,
+     8695.75,
+     19.75
+    ],
+    [
+     20.0,
+     6995.39,
+     21.1
+    ]
+   ]
+  }
+ },
+ {
+  "folder": "ep2.mkv.1080p.BluRay.FLAC2.0.x264-Clear",
+  "source": "D:\\films\\_sources\\mine\\Road to Harbin\\ep2.mkv",
+  "codec": "x264",
+  "tier": "transparent",
+  "video": {
+   "crf": 16.5,
+   "rc": "crf",
+   "width": 1916,
+   "height": 816,
+   "preset": "veryslow",
+   "tune": {
+    "aq-mode": 3,
+    "aq-strength": 0.8,
+    "psy-rd": "1.0:0.0",
+    "ipratio": 1.3,
+    "pbratio": 1.2,
+    "bframes": 8,
+    "ref": 4
+   }
+  },
+  "frames": 132529,
+  "encode": {
+   "rc": "crf",
+   "crf": 16.5,
+   "preset": "veryslow",
+   "tune": {
+    "aq-mode": 3,
+    "aq-strength": 0.8,
+    "psy-rd": "1.0:0.0",
+    "ipratio": 1.3,
+    "pbratio": 1.2,
+    "bframes": 8,
+    "ref": 4
+   },
+   "extra": "",
+   "finished": "2026-12-22 13:07"
+  },
+  "log": [
+   "vpy  [INFO]: 1916x816 1:1 @ 24000/1001 fps (cfr)",
+   "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.00:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=25 lookahead_threads=4 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=16.5 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+   "x264 [INFO]: frame I:663   Avg QP:14.38  size:166318",
+   "x264 [INFO]: frame P:23523 Avg QP:15.56  size:111334",
+   "x264 [INFO]: frame B:108343 Avg QP:16.82  size: 71434",
+   "encoded 132529 frames, 23.45 fps, 15151.08 kb/s, duration 1:34:12.70"
+  ],
+  "tests": {
+   "crf_16.5": [
+    "vpy  [INFO]: 1916x816 1:1 @ 24000/1001 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.00:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=25 lookahead_threads=4 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=16.5 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:54    Avg QP:14.62  size:172132",
+    "x264 [INFO]: frame P:1370  Avg QP:15.52  size:111810",
+    "x264 [INFO]: frame B:6632  Avg QP:16.86  size: 71714",
+    "encoded 8056 frames, 24.50 fps, 15192.39 kb/s, duration 0:05:28.80"
+   ],
+   "crf_18": [
+    "vpy  [INFO]: 1916x816 1:1 @ 24000/1001 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.00:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=25 lookahead_threads=4 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=18.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:54    Avg QP:16.22  size:139692",
+    "x264 [INFO]: frame P:1370  Avg QP:17.15  size: 86309",
+    "x264 [INFO]: frame B:6632  Avg QP:18.53  size: 52236",
+    "encoded 8056 frames, 29.66 fps, 11243.11 kb/s, duration 0:04:31.60"
+   ],
+   "crf_19": [
+    "vpy  [INFO]: 1916x816 1:1 @ 24000/1001 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.00:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=25 lookahead_threads=4 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=19.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:54    Avg QP:17.30  size:121959",
+    "x264 [INFO]: frame P:1370  Avg QP:18.29  size: 72167",
+    "x264 [INFO]: frame B:6632  Avg QP:19.72  size: 41632",
+    "encoded 8056 frames, 32.70 fps, 9084.72 kb/s, duration 0:04:06.37"
+   ],
+   "crf_20": [
+    "vpy  [INFO]: 1916x816 1:1 @ 24000/1001 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.00:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=25 lookahead_threads=4 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=20.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:54    Avg QP:18.44  size:106458",
+    "x264 [INFO]: frame P:1370  Avg QP:19.49  size: 60047",
+    "x264 [INFO]: frame B:6632  Avg QP:21.02  size: 32581",
+    "encoded 8056 frames, 31.32 fps, 7240.21 kb/s, duration 0:04:17.24"
+   ]
+  },
+  "variants": {
+   "crf_18": [],
+   "crf_19": [],
+   "crf_20": [],
+   "crf_16.5": []
+  },
+  "points": {
+   "codec": "x264",
+   "date": "2026-12-22",
+   "src_kbps": 27044,
+   "geometry": "1916x816",
+   "points": [
+    [
+     16.5,
+     15192.39,
+     16.86
+    ],
+    [
+     18.0,
+     11243.11,
+     18.53
+    ],
+    [
+     19.0,
+     9084.72,
+     19.72
+    ],
+    [
+     20.0,
+     7240.21,
+     21.02
+    ]
+   ]
+  }
+ },
+ {
+  "folder": "ep3.mkv.1080p.BluRay.FLAC2.0.x264-Clear",
+  "source": "D:\\films\\_sources\\mine\\Road to Harbin\\ep3.mkv",
+  "codec": "x264",
+  "tier": "transparent",
+  "video": {
+   "crf": 16.6,
+   "rc": "crf",
+   "width": 1916,
+   "height": 816,
+   "preset": "veryslow",
+   "tune": {
+    "aq-mode": 3,
+    "aq-strength": 0.8,
+    "psy-rd": "1.0:0.0",
+    "ipratio": 1.3,
+    "pbratio": 1.2,
+    "bframes": 8,
+    "ref": 4
+   }
+  },
+  "frames": 124537,
+  "encode": {
+   "rc": "crf",
+   "crf": 16.6,
+   "preset": "veryslow",
+   "tune": {
+    "aq-mode": 3,
+    "aq-strength": 0.8,
+    "psy-rd": "1.0:0.0",
+    "ipratio": 1.3,
+    "pbratio": 1.2,
+    "bframes": 8,
+    "ref": 4
+   },
+   "extra": "",
+   "finished": "2026-12-22 14:32"
+  },
+  "log": [
+   "vpy  [INFO]: 1916x816 1:1 @ 24000/1001 fps (cfr)",
+   "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.00:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=25 lookahead_threads=4 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=16.6 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+   "x264 [INFO]: frame I:623   Avg QP:15.22  size:168917",
+   "x264 [INFO]: frame P:22288 Avg QP:16.43  size:115713",
+   "x264 [INFO]: frame B:101626 Avg QP:17.61  size: 75155",
+   "encoded 124537 frames, 24.64 fps, 15897.54 kb/s, duration 1:24:14.52"
+  ],
+  "tests": {
+   "crf_16.5": [
+    "vpy  [INFO]: 1916x816 1:1 @ 24000/1001 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.00:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=25 lookahead_threads=4 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=16.5 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:58    Avg QP:15.36  size:177933",
+    "x264 [INFO]: frame P:1386  Avg QP:16.43  size:119229",
+    "x264 [INFO]: frame B:6418  Avg QP:17.65  size: 76728",
+    "encoded 7862 frames, 25.21 fps, 16297.44 kb/s, duration 0:05:11.91"
+   ],
+   "crf_18": [
+    "vpy  [INFO]: 1916x816 1:1 @ 24000/1001 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.00:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=25 lookahead_threads=4 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=18.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:58    Avg QP:16.95  size:145957",
+    "x264 [INFO]: frame P:1386  Avg QP:18.05  size: 93053",
+    "x264 [INFO]: frame B:6418  Avg QP:19.26  size: 56523",
+    "encoded 7862 frames, 25.63 fps, 12203.42 kb/s, duration 0:05:06.69"
+   ],
+   "crf_19": [
+    "vpy  [INFO]: 1916x816 1:1 @ 24000/1001 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.00:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=25 lookahead_threads=4 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=19.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:58    Avg QP:18.03  size:128322",
+    "x264 [INFO]: frame P:1386  Avg QP:19.17  size: 78279",
+    "x264 [INFO]: frame B:6418  Avg QP:20.42  size: 45153",
+    "encoded 7862 frames, 30.71 fps, 9898.48 kb/s, duration 0:04:16.04"
+   ],
+   "crf_20": [
+    "vpy  [INFO]: 1916x816 1:1 @ 24000/1001 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.00:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=25 lookahead_threads=4 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=20.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:58    Avg QP:19.15  size:112882",
+    "x264 [INFO]: frame P:1386  Avg QP:20.36  size: 65435",
+    "x264 [INFO]: frame B:6418  Avg QP:21.65  size: 35442",
+    "encoded 7862 frames, 34.16 fps, 7921.87 kb/s, duration 0:03:50.12"
+   ]
+  },
+  "variants": {
+   "crf_18": [],
+   "crf_19": [],
+   "crf_20": [],
+   "crf_16.5": []
+  },
+  "points": {
+   "codec": "x264",
+   "date": "2026-12-22",
+   "src_kbps": 27561,
+   "geometry": "1916x816",
+   "points": [
+    [
+     16.5,
+     16297.44,
+     17.65
+    ],
+    [
+     18.0,
+     12203.42,
+     19.26
+    ],
+    [
+     19.0,
+     9898.48,
+     20.42
+    ],
+    [
+     20.0,
+     7921.87,
+     21.65
+    ]
+   ]
+  }
+ },
+ {
+  "folder": "ep4.mkv.1080p.BluRay.FLAC2.0.x264-Clear",
+  "source": "D:\\films\\_sources\\mine\\Road to Harbin\\ep4.mkv",
+  "codec": "x264",
+  "tier": "transparent",
+  "video": {
+   "crf": 16.8,
+   "rc": "crf",
+   "width": 1920,
+   "height": 816,
+   "preset": "veryslow",
+   "tune": {
+    "aq-mode": 3,
+    "aq-strength": 0.8,
+    "psy-rd": "1.0:0.0",
+    "ipratio": 1.3,
+    "pbratio": 1.2,
+    "bframes": 8,
+    "ref": 4
+   }
+  },
+  "frames": 133417,
+  "encode": {
+   "rc": "crf",
+   "crf": 16.8,
+   "preset": "veryslow",
+   "tune": {
+    "aq-mode": 3,
+    "aq-strength": 0.8,
+    "psy-rd": "1.0:0.0",
+    "ipratio": 1.3,
+    "pbratio": 1.2,
+    "bframes": 8,
+    "ref": 4
+   },
+   "extra": "",
+   "finished": "2026-12-22 16:05"
+  },
+  "log": [
+   "vpy  [INFO]: 1920x816 1:1 @ 24000/1001 fps (cfr)",
+   "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.00:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=25 lookahead_threads=4 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=16.8 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+   "x264 [INFO]: frame I:645   Avg QP:15.77  size:171250",
+   "x264 [INFO]: frame P:24010 Avg QP:16.91  size:119070",
+   "x264 [INFO]: frame B:108762 Avg QP:18.12  size: 79637",
+   "encoded 133417 frames, 24.18 fps, 16721.13 kb/s, duration 1:31:58.26"
+  ],
+  "tests": {
+   "crf_17": [
+    "vpy  [INFO]: 1920x816 1:1 @ 24000/1001 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.00:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=25 lookahead_threads=4 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=17.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:55    Avg QP:15.99  size:166880",
+    "x264 [INFO]: frame P:1463  Avg QP:17.06  size:113115",
+    "x264 [INFO]: frame B:6504  Avg QP:18.28  size: 74731",
+    "encoded 8022 frames, 24.30 fps, 15797.96 kb/s, duration 0:05:30.10"
+   ],
+   "crf_18": [
+    "vpy  [INFO]: 1920x816 1:1 @ 24000/1001 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.00:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=25 lookahead_threads=4 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=18.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:55    Avg QP:17.06  size:147103",
+    "x264 [INFO]: frame P:1463  Avg QP:18.14  size: 96369",
+    "x264 [INFO]: frame B:6504  Avg QP:19.36  size: 61301",
+    "encoded 8022 frames, 23.74 fps, 13097.60 kb/s, duration 0:05:37.95"
+   ],
+   "crf_19": [
+    "vpy  [INFO]: 1920x816 1:1 @ 24000/1001 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.00:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=25 lookahead_threads=4 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=19.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:55    Avg QP:18.15  size:129531",
+    "x264 [INFO]: frame P:1463  Avg QP:19.25  size: 81652",
+    "x264 [INFO]: frame B:6504  Avg QP:20.49  size: 49570",
+    "encoded 8022 frames, 28.06 fps, 10735.29 kb/s, duration 0:04:45.85"
+   ],
+   "crf_20": [
+    "vpy  [INFO]: 1920x816 1:1 @ 24000/1001 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.00:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=25 lookahead_threads=4 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=20.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:55    Avg QP:19.27  size:114024",
+    "x264 [INFO]: frame P:1463  Avg QP:20.40  size: 68717",
+    "x264 [INFO]: frame B:6504  Avg QP:21.72  size: 39320",
+    "encoded 8022 frames, 31.41 fps, 8668.51 kb/s, duration 0:04:15.40"
+   ]
+  },
+  "variants": {
+   "crf_18": [],
+   "crf_19": [],
+   "crf_20": [],
+   "crf_17": []
+  },
+  "points": {
+   "codec": "x264",
+   "date": "2026-12-22",
+   "src_kbps": 27010,
+   "geometry": "1920x816",
+   "points": [
+    [
+     17.0,
+     15797.96,
+     18.28
+    ],
+    [
+     18.0,
+     13097.6,
+     19.36
+    ],
+    [
+     19.0,
+     10735.29,
+     20.49
+    ],
+    [
+     20.0,
+     8668.51,
+     21.72
+    ]
+   ]
+  }
+ },
+ {
+  "folder": "Frost.1970.1080p.BluRay.FLAC2.0.x264-Clear",
+  "source": "F:\\Downloads\\Frost.1970.1080p.BluRay.REMUX.AVC.FLAC.2.0-GRPA.mkv",
+  "codec": "x264",
+  "tier": "transparent",
+  "video": {
+   "crf": 22.5,
+   "rc": "crf",
+   "width": 1440,
+   "height": 1080,
+   "preset": "veryslow",
+   "tune": {
+    "aq-mode": 3,
+    "aq-strength": 0.7,
+    "psy-rd": "1.1:0.0",
+    "ipratio": 1.3,
+    "pbratio": 1.2,
+    "bframes": 8,
+    "ref": 4
+   }
+  },
+  "frames": 191685,
+  "encode": {
+   "rc": "crf",
+   "crf": 22.5,
+   "preset": "veryslow",
+   "tune": {
+    "aq-mode": 3,
+    "aq-strength": 0.7,
+    "psy-rd": "1.1:0.0",
+    "ipratio": 1.3,
+    "pbratio": 1.2,
+    "bframes": 8,
+    "ref": 4
+   },
+   "extra": "",
+   "finished": "2026-12-21 13:56"
+  },
+  "log": [
+   "vpy  [INFO]: 1440x1080 1:1 @ 24/1 fps (cfr)",
+   "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.10:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=34 lookahead_threads=5 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=22.5 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.70:1.00",
+   "x264 [INFO]: frame I:813   Avg QP:24.55  size:125760",
+   "x264 [INFO]: frame P:30144 Avg QP:25.46  size:107523",
+   "x264 [INFO]: frame B:160728 Avg QP:26.79  size: 81953",
+   "encoded 191685 frames, 22.72 fps, 16542.66 kb/s, duration 2:20:35.34"
+  ],
+  "tests": {
+   "crf_18": [
+    "raw  [INFO]: 1440x1080 0:0 @ 24/1 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.10:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=34 lookahead_threads=5 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=18.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:37    Avg QP:20.03  size:187503",
+    "x264 [INFO]: frame P:1317  Avg QP:21.32  size:150723",
+    "x264 [INFO]: frame B:6694  Avg QP:22.16  size:133430",
+    "encoded 8048 frames, 17.77 fps, 26209.62 kb/s, duration 0:07:32.79"
+   ],
+   "crf_19": [
+    "raw  [INFO]: 1440x1080 0:0 @ 24/1 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.10:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=34 lookahead_threads=5 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=19.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:37    Avg QP:21.08  size:173141",
+    "x264 [INFO]: frame P:1317  Avg QP:22.17  size:139343",
+    "x264 [INFO]: frame B:6694  Avg QP:22.94  size:122224",
+    "encoded 8048 frames, 17.26 fps, 24049.80 kb/s, duration 0:07:46.23"
+   ],
+   "crf_20": [
+    "raw  [INFO]: 1440x1080 0:0 @ 24/1 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.10:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=34 lookahead_threads=5 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=20.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:37    Avg QP:21.99  size:160164",
+    "x264 [INFO]: frame P:1317  Avg QP:22.90  size:128450",
+    "x264 [INFO]: frame B:6694  Avg QP:23.71  size:111444",
+    "encoded 8048 frames, 18.90 fps, 21974.64 kb/s, duration 0:07:05.85"
+   ],
+   "crf_22.5_aq07crf22": [
+    "raw  [INFO]: 1440x1080 0:0 @ 24/1 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.10:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=34 lookahead_threads=5 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=22.5 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.70:1.00",
+    "x264 [INFO]: frame I:37    Avg QP:24.22  size:129502",
+    "x264 [INFO]: frame P:1317  Avg QP:25.07  size:100964",
+    "x264 [INFO]: frame B:6694  Avg QP:26.22  size: 76654",
+    "encoded 8048 frames, 24.44 fps, 15527.99 kb/s, duration 0:05:29.30"
+   ],
+   "crf_22_aq07crf22": [
+    "raw  [INFO]: 1440x1080 0:0 @ 24/1 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.10:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=34 lookahead_threads=5 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=22.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.70:1.00",
+    "x264 [INFO]: frame I:37    Avg QP:23.77  size:135245",
+    "x264 [INFO]: frame P:1317  Avg QP:24.62  size:106482",
+    "x264 [INFO]: frame B:6694  Avg QP:25.71  size: 84122",
+    "encoded 8048 frames, 23.83 fps, 16899.08 kb/s, duration 0:05:37.76"
+   ],
+   "crf_24": [
+    "raw  [INFO]: 1440x1080 0:0 @ 24/1 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.10:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=34 lookahead_threads=5 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=24.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:37    Avg QP:25.40  size:113620",
+    "x264 [INFO]: frame P:1317  Avg QP:26.40  size: 83534",
+    "x264 [INFO]: frame B:6694  Avg QP:27.61  size: 55714",
+    "encoded 8048 frames, 28.24 fps, 11622.22 kb/s, duration 0:04:45.00"
+   ]
+  },
+  "variants": {
+   "crf_18": [],
+   "crf_19": [],
+   "crf_20": [],
+   "crf_24": [],
+   "crf_22_aq07crf22": [
+    "aq-strength=0.7"
+   ],
+   "crf_22.5_aq07crf22": [
+    "aq-strength=0.7"
+   ]
+  },
+  "points": {
+   "codec": "x264",
+   "date": "2026-12-20",
+   "src_kbps": 22461,
+   "geometry": "1440x1080",
+   "points": [
+    [
+     18.0,
+     26209.62,
+     22.16
+    ],
+    [
+     19.0,
+     24049.8,
+     22.94
+    ],
+    [
+     20.0,
+     21974.64,
+     23.71
+    ],
+    [
+     24.0,
+     11622.22,
+     27.61
+    ]
+   ]
+  }
+ },
+ {
+  "folder": "Amalia.1968.1080p.BluRay.FLAC1.0.x264-Clear",
+  "source": "F:\\Downloads\\Amalia.1968.1080p.Blu-ray.Remux.AVC.FLAC-GRPB.mkv",
+  "codec": "x264",
+  "tier": "transparent",
+  "video": {
+   "crf": 20.0,
+   "rc": "crf",
+   "width": 1788,
+   "height": 1080,
+   "preset": "veryslow",
+   "tune": {
+    "aq-mode": 3,
+    "aq-strength": 0.7,
+    "psy-rd": "1.15:0.0",
+    "ipratio": 1.2,
+    "pbratio": 1.1,
+    "bframes": 8,
+    "ref": 4
+   }
+  },
+  "frames": 232172,
+  "encode": {
+   "rc": "crf",
+   "crf": 20.0,
+   "preset": "veryslow",
+   "tune": {
+    "aq-mode": 3,
+    "aq-strength": 0.7,
+    "psy-rd": "1.15:0.0",
+    "ipratio": 1.2,
+    "pbratio": 1.1,
+    "bframes": 8,
+    "ref": 4
+   },
+   "extra": "",
+   "finished": "2026-12-21 16:50"
+  },
+  "log": [
+   "vpy  [INFO]: 1788x1080 1:1 @ 24000/1001 fps (cfr)",
+   "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.15:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=34 lookahead_threads=5 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=20.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.20 pb_ratio=1.10 aq=3:0.70:1.00",
+   "x264 [INFO]: frame I:1157  Avg QP:20.05  size:126544",
+   "x264 [INFO]: frame P:56930 Avg QP:20.90  size: 88425",
+   "x264 [INFO]: frame B:174085 Avg QP:22.08  size: 66561",
+   "encoded 232172 frames, 22.82 fps, 13852.56 kb/s, duration 2:49:35.15"
+  ],
+  "tests": {
+   "crf_18": [
+    "vpy  [INFO]: 1788x1080 1:1 @ 24000/1001 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.00:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=34 lookahead_threads=5 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=18.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:40    Avg QP:16.54  size:145433",
+    "x264 [INFO]: frame P:1958  Avg QP:18.08  size:109255",
+    "x264 [INFO]: frame B:5421  Avg QP:19.71  size: 81527",
+    "encoded 7419 frames, 20.79 fps, 17107.25 kb/s, duration 0:05:56.88"
+   ],
+   "crf_19": [
+    "vpy  [INFO]: 1788x1080 1:1 @ 24000/1001 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.00:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=34 lookahead_threads=5 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=19.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:40    Avg QP:17.65  size:131348",
+    "x264 [INFO]: frame P:1958  Avg QP:19.20  size: 96876",
+    "x264 [INFO]: frame B:5421  Avg QP:20.91  size: 69625",
+    "encoded 7419 frames, 22.57 fps, 14797.94 kb/s, duration 0:05:28.74"
+   ],
+   "crf_20": [
+    "vpy  [INFO]: 1788x1080 1:1 @ 24000/1001 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.00:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=34 lookahead_threads=5 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=20.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:40    Avg QP:18.79  size:118370",
+    "x264 [INFO]: frame P:1958  Avg QP:20.33  size: 85488",
+    "x264 [INFO]: frame B:5421  Avg QP:22.09  size: 58731",
+    "encoded 7419 frames, 24.92 fps, 12681.20 kb/s, duration 0:04:57.66"
+   ],
+   "crf_20_aq07": [
+    "vpy  [INFO]: 1788x1080 1:1 @ 24000/1001 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.00:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=34 lookahead_threads=5 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=20.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.70:1.00",
+    "x264 [INFO]: frame I:40    Avg QP:19.13  size:116903",
+    "x264 [INFO]: frame P:1958  Avg QP:20.70  size: 83825",
+    "x264 [INFO]: frame B:5421  Avg QP:22.47  size: 57240",
+    "encoded 7419 frames, 23.78 fps, 12386.65 kb/s, duration 0:05:11.96"
+   ],
+   "crf_20_aq07psy115": [
+    "vpy  [INFO]: 1788x1080 1:1 @ 24000/1001 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.15:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=34 lookahead_threads=5 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=20.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.70:1.00",
+    "x264 [INFO]: frame I:40    Avg QP:19.11  size:118153",
+    "x264 [INFO]: frame P:1958  Avg QP:20.63  size: 84944",
+    "x264 [INFO]: frame B:5421  Avg QP:22.40  size: 57960",
+    "encoded 7419 frames, 25.86 fps, 12545.42 kb/s, duration 0:04:46.86"
+   ],
+   "crf_20_aq07psy115ippb": [
+    "vpy  [INFO]: 1788x1080 1:1 @ 24000/1001 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.15:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=34 lookahead_threads=5 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=20.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.20 pb_ratio=1.10 aq=3:0.70:1.00",
+    "x264 [INFO]: frame I:40    Avg QP:19.32  size:115609",
+    "x264 [INFO]: frame P:1958  Avg QP:20.63  size: 84957",
+    "x264 [INFO]: frame B:5421  Avg QP:21.61  size: 65109",
+    "encoded 7419 frames, 27.18 fps, 13545.43 kb/s, duration 0:04:32.99"
+   ]
+  },
+  "variants": {
+   "crf_18": [],
+   "crf_19": [],
+   "crf_20": [],
+   "crf_20_aq07": [
+    "aq-strength=0.7"
+   ],
+   "crf_20_aq07psy115": [
+    "aq-strength=0.7",
+    "psy-rd=1.15:0.0"
+   ],
+   "crf_20_aq07psy115ippb": [
+    "aq-strength=0.7",
+    "psy-rd=1.15:0.0",
+    "ipratio=1.2",
+    "pbratio=1.1"
+   ]
+  },
+  "points": {
+   "codec": "x264",
+   "date": "2026-12-21",
+   "src_kbps": 18976,
+   "geometry": "1788x1080",
+   "points": [
+    [
+     18.0,
+     17107.25,
+     19.71
+    ],
+    [
+     19.0,
+     14797.94,
+     20.91
+    ],
+    [
+     20.0,
+     12681.2,
+     22.09
+    ]
+   ]
+  }
+ },
+ {
+  "folder": "Morning.Sailor.1969.1080p.UHD.BluRay.DV.HDR10.FLAC1.0.x265-Clear",
+  "source": "F:\\Downloads\\Morning.Sailor.1969.2160p.UHD.Blu-ray.REMUX.DV.HDR.HEVC.FLAC.1.0-GRPA.mkv",
+  "codec": "x265",
+  "tier": "transparent",
+  "video": {
+   "crf": 18.2,
+   "rc": "crf",
+   "width": 1920,
+   "height": 1038,
+   "preset": "veryslow",
+   "tune": {
+    "aq-mode": 5,
+    "aq-strength": 0.85,
+    "psy-rd": 1.5,
+    "psy-rdoq": 1.2,
+    "ipratio": 1.3,
+    "pbratio": 1.2,
+    "bframes": 12,
+    "ref": 5
+   }
+  },
+  "frames": 162737,
+  "encode": {
+   "rc": "crf",
+   "crf": 18.2,
+   "preset": "veryslow",
+   "tune": {
+    "aq-mode": 5,
+    "aq-strength": 0.85,
+    "psy-rd": 1.5,
+    "psy-rdoq": 1.2,
+    "ipratio": 1.3,
+    "pbratio": 1.2,
+    "bframes": 12,
+    "ref": 5
+   },
+   "extra": "",
+   "finished": "2026-12-17 17:53"
+  },
+  "log": [
+   "yuv  [INFO]: 1920x1038 fps 24000/1001 i420p10 unknown frame count",
+   "x265 [INFO]: References / ref-limit  cu / depth      : 5 / off / off",
+   "x265 [INFO]: AQ: mode / str / qg-size / cu-tree      : 5 / 0.8 / 32 / 0",
+   "x265 [INFO]: Rate Control / qCompress                : CRF-18.2 / 0.60",
+   "x265 [INFO]: tools: rd=4 psy-rd=1.50 rdoq=2 psy-rdoq=1.20 signhide tmvp b-intra",
+   "x265 [INFO]: tools: deblock(tC=-3:B=-3) dhdr10-info",
+   "x265 [INFO]: frame I:    984, Avg QP:19.34  kb/s: 33992.56",
+   "x265 [INFO]: frame P:  20665, Avg QP:20.22  kb/s: 27696.23",
+   "x265 [INFO]: frame B: 141088, Avg QP:21.85  kb/s: 23085.33",
+   "encoded 162737 frames in 55624.48s (2.93 fps), 23736.79 kb/s, Avg QP:21.63"
+  ],
+  "tests": {},
+  "variants": {},
+  "points": {}
+ },
+ {
+  "folder": "Clara.May.1979.1080p.BluRay.FLAC2.0.x264-Clear",
+  "source": "F:\\Downloads\\Clara.May.1979.BluRay.1080p.FLAC.2.0.AVC.HYBRID.REMUX-GRPA.mkv",
+  "codec": "x264",
+  "tier": "transparent",
+  "video": {
+   "crf": 18.9,
+   "rc": "crf",
+   "width": 1918,
+   "height": 802,
+   "preset": "veryslow",
+   "tune": {
+    "aq-mode": 3,
+    "aq-strength": 0.8,
+    "psy-rd": "1.1:0.0",
+    "ipratio": 1.3,
+    "pbratio": 1.2,
+    "bframes": 8,
+    "ref": 4
+   }
+  },
+  "frames": 164896,
+  "encode": {
+   "rc": "crf",
+   "crf": 19.4,
+   "preset": "veryslow",
+   "tune": {
+    "aq-mode": 3,
+    "aq-strength": 0.8,
+    "psy-rd": "1.1:0.0",
+    "ipratio": 1.3,
+    "pbratio": 1.2,
+    "bframes": 8,
+    "ref": 4
+   },
+   "extra": "",
+   "finished": "2026-12-18 16:07"
+  },
+  "log": [
+   "raw  [INFO]: 1918x802 0:0 @ 24000/1001 fps (cfr)",
+   "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.10:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=25 lookahead_threads=4 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=19.4 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+   "x264 [INFO]: frame I:855   Avg QP:19.35  size:239632",
+   "x264 [INFO]: frame P:29198 Avg QP:20.59  size:143313",
+   "x264 [INFO]: frame B:134843 Avg QP:22.17  size:105979",
+   "encoded 164896 frames, 16.54 fps, 21728.61 kb/s, duration 2:46:08.00"
+  ],
+  "tests": {
+   "crf_18": [
+    "raw  [INFO]: 1918x802 0:0 @ 24000/1001 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.00:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=25 lookahead_threads=4 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=18.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:47    Avg QP:16.15  size:387793",
+    "x264 [INFO]: frame P:1364  Avg QP:17.67  size:162715",
+    "x264 [INFO]: frame B:6741  Avg QP:18.09  size:109153",
+    "encoded 8152 frames, 22.48 fps, 22963.65 kb/s, duration 0:06:02.59"
+   ],
+   "crf_19": [
+    "raw  [INFO]: 1918x802 0:0 @ 24000/1001 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.00:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=25 lookahead_threads=4 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=19.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:47    Avg QP:17.19  size:350218",
+    "x264 [INFO]: frame P:1364  Avg QP:18.79  size:136152",
+    "x264 [INFO]: frame B:6741  Avg QP:19.15  size: 87138",
+    "encoded 8152 frames, 25.59 fps, 18577.73 kb/s, duration 0:05:18.50"
+   ],
+   "crf_20": [
+    "raw  [INFO]: 1918x802 0:0 @ 24000/1001 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.00:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=25 lookahead_threads=4 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=20.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:47    Avg QP:18.22  size:313989",
+    "x264 [INFO]: frame P:1364  Avg QP:19.92  size:111562",
+    "x264 [INFO]: frame B:6741  Avg QP:20.23  size: 67121",
+    "encoded 8152 frames, 27.18 fps, 14573.58 kb/s, duration 0:04:59.91"
+   ]
+  },
+  "variants": {
+   "crf_18": [],
+   "crf_19": [],
+   "crf_20": []
+  },
+  "points": {
+   "codec": "x264",
+   "date": "2026-12-18",
+   "src_kbps": 35556,
+   "geometry": "1918x802",
+   "points": [
+    [
+     18.0,
+     22963.65,
+     18.09
+    ],
+    [
+     19.0,
+     18577.73,
+     19.15
+    ],
+    [
+     20.0,
+     14573.58,
+     20.23
+    ]
+   ]
+  }
+ },
+ {
+  "folder": "Vozvrashchenie.Dolgaya.doroga.1970.1080p.BluRay.DD2.0.x264-Clear",
+  "source": "F:\\Downloads\\Homecoming.Part.I.The.Long.Road.1970.AKA.Vozvrashchenie.Dolgaya.doroga.1080p.BluRay.Remux.AVC.DD.2.0-GRPA.mkv",
+  "codec": "x264",
+  "tier": "transparent",
+  "video": {
+   "crf": 16.3,
+   "rc": "crf",
+   "width": 1920,
+   "height": 816,
+   "preset": "veryslow",
+   "tune": {
+    "aq-mode": 3,
+    "aq-strength": 0.7,
+    "psy-rd": "1.1:0.0",
+    "ipratio": 1.3,
+    "pbratio": 1.2,
+    "bframes": 8,
+    "ref": 4
+   }
+  },
+  "frames": 131864,
+  "encode": {
+   "rc": "crf",
+   "crf": 16.3,
+   "preset": "veryslow",
+   "tune": {
+    "aq-mode": 3,
+    "aq-strength": 0.7,
+    "psy-rd": "1.1:0.0",
+    "ipratio": 1.3,
+    "pbratio": 1.2,
+    "bframes": 8,
+    "ref": 4
+   },
+   "extra": "",
+   "finished": "2026-12-22 23:24"
+  },
+  "log": [
+   "vpy  [INFO]: 1920x816 1:1 @ 24/1 fps (cfr)",
+   "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.10:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=25 lookahead_threads=4 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=16.3 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.70:1.00",
+   "x264 [INFO]: frame I:622   Avg QP:16.01  size:165427",
+   "x264 [INFO]: frame P:24214 Avg QP:16.93  size:118870",
+   "x264 [INFO]: frame B:107028 Avg QP:18.39  size: 89109",
+   "encoded 131864 frames, 21.13 fps, 18227.39 kb/s, duration 1:44:02.01"
+  ],
+  "tests": {
+   "crf_16.5": [
+    "vpy  [INFO]: 1920x816 1:1 @ 24/1 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.10:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=25 lookahead_threads=4 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=16.5 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.70:1.00",
+    "x264 [INFO]: frame I:53    Avg QP:16.45  size:167002",
+    "x264 [INFO]: frame P:1550  Avg QP:17.11  size:114774",
+    "x264 [INFO]: frame B:6410  Avg QP:18.77  size: 86220",
+    "encoded 8013 frames, 23.94 fps, 17717.27 kb/s, duration 0:05:34.65"
+   ],
+   "crf_17": [
+    "vpy  [INFO]: 1920x816 1:1 @ 24/1 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.10:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=25 lookahead_threads=4 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=17.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.70:1.00",
+    "x264 [INFO]: frame I:53    Avg QP:16.97  size:157946",
+    "x264 [INFO]: frame P:1550  Avg QP:17.63  size:107543",
+    "x264 [INFO]: frame B:6410  Avg QP:19.30  size: 79640",
+    "encoded 8013 frames, 22.52 fps, 16426.56 kb/s, duration 0:05:55.82"
+   ],
+   "crf_18": [
+    "vpy  [INFO]: 1920x816 1:1 @ 24/1 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.10:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=25 lookahead_threads=4 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=18.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.70:1.00",
+    "x264 [INFO]: frame I:53    Avg QP:18.03  size:140683",
+    "x264 [INFO]: frame P:1550  Avg QP:18.70  size: 93965",
+    "x264 [INFO]: frame B:6410  Avg QP:20.37  size: 67277",
+    "encoded 8013 frames, 24.99 fps, 14001.62 kb/s, duration 0:05:20.62"
+   ],
+   "crf_19": [
+    "vpy  [INFO]: 1920x816 1:1 @ 24/1 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.10:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=25 lookahead_threads=4 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=19.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.70:1.00",
+    "x264 [INFO]: frame I:53    Avg QP:19.10  size:125092",
+    "x264 [INFO]: frame P:1550  Avg QP:19.78  size: 81670",
+    "x264 [INFO]: frame B:6410  Avg QP:21.48  size: 56116",
+    "encoded 8013 frames, 28.04 fps, 11810.96 kb/s, duration 0:04:45.75"
+   ]
+  },
+  "variants": {
+   "crf_17": [],
+   "crf_18": [],
+   "crf_19": [],
+   "crf_16.5": []
+  },
+  "points": {
+   "codec": "x264",
+   "date": "2026-12-22",
+   "src_kbps": 30226,
+   "geometry": "1920x816",
+   "points": [
+    [
+     16.5,
+     17717.27,
+     18.77
+    ],
+    [
+     17.0,
+     16426.56,
+     19.3
+    ],
+    [
+     18.0,
+     14001.62,
+     20.37
+    ],
+    [
+     19.0,
+     11810.96,
+     21.48
+    ]
+   ]
+  }
+ },
+ {
+  "folder": "Vozvrashchenie.Rassvet.1970.1080p.BluRay.DD2.0.x264-Clear",
+  "source": "F:\\Downloads\\Homecoming.Part.II.Daybreak.1970.AKA.Vozvrashchenie.Rassvet.1080p.BluRay.Remux.AVC.DD.2.0-GRPA.mkv",
+  "codec": "x264",
+  "tier": "transparent",
+  "video": {
+   "crf": 16.0,
+   "rc": "crf",
+   "width": 1920,
+   "height": 816,
+   "preset": "veryslow",
+   "tune": {
+    "aq-mode": 3,
+    "aq-strength": 0.7,
+    "psy-rd": "1.1:0.0",
+    "ipratio": 1.3,
+    "pbratio": 1.2,
+    "bframes": 8,
+    "ref": 4
+   }
+  },
+  "frames": 127609,
+  "encode": {
+   "rc": "crf",
+   "crf": 16.0,
+   "preset": "veryslow",
+   "tune": {
+    "aq-mode": 3,
+    "aq-strength": 0.7,
+    "psy-rd": "1.1:0.0",
+    "ipratio": 1.3,
+    "pbratio": 1.2,
+    "bframes": 8,
+    "ref": 4
+   },
+   "extra": "",
+   "finished": "2026-12-23 01:02"
+  },
+  "log": [
+   "vpy  [INFO]: 1920x816 1:1 @ 24/1 fps (cfr)",
+   "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.10:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=25 lookahead_threads=4 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=16.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.70:1.00",
+   "x264 [INFO]: frame I:605   Avg QP:15.87  size:165778",
+   "x264 [INFO]: frame P:23657 Avg QP:16.94  size:119244",
+   "x264 [INFO]: frame B:103347 Avg QP:18.25  size: 89081",
+   "encoded 127609 frames, 22.49 fps, 18246.98 kb/s, duration 1:34:34.23"
+  ],
+  "tests": {
+   "crf_16": [
+    "vpy  [INFO]: 1920x816 1:1 @ 24/1 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.10:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=25 lookahead_threads=4 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=16.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.70:1.00",
+    "x264 [INFO]: frame I:50    Avg QP:16.33  size:170866",
+    "x264 [INFO]: frame P:1457  Avg QP:17.04  size:119059",
+    "x264 [INFO]: frame B:6190  Avg QP:18.39  size: 87139",
+    "encoded 7697 frames, 23.77 fps, 17995.19 kb/s, duration 0:05:23.87"
+   ],
+   "crf_17": [
+    "vpy  [INFO]: 1920x816 1:1 @ 24/1 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.10:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=25 lookahead_threads=4 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=17.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.70:1.00",
+    "x264 [INFO]: frame I:50    Avg QP:17.35  size:152715",
+    "x264 [INFO]: frame P:1457  Avg QP:18.07  size:104288",
+    "x264 [INFO]: frame B:6190  Avg QP:19.43  size: 73889",
+    "encoded 7697 frames, 26.16 fps, 15389.82 kb/s, duration 0:04:54.18"
+   ],
+   "crf_18": [
+    "vpy  [INFO]: 1920x816 1:1 @ 24/1 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.10:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=25 lookahead_threads=4 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=18.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.70:1.00",
+    "x264 [INFO]: frame I:50    Avg QP:18.40  size:136390",
+    "x264 [INFO]: frame P:1457  Avg QP:19.14  size: 90733",
+    "x264 [INFO]: frame B:6190  Avg QP:20.50  size: 61832",
+    "encoded 7697 frames, 27.38 fps, 13015.21 kb/s, duration 0:04:41.15"
+   ],
+   "crf_19": [
+    "vpy  [INFO]: 1920x816 1:1 @ 24/1 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.10:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=25 lookahead_threads=4 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=19.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.70:1.00",
+    "x264 [INFO]: frame I:50    Avg QP:19.50  size:121578",
+    "x264 [INFO]: frame P:1457  Avg QP:20.22  size: 78555",
+    "x264 [INFO]: frame B:6190  Avg QP:21.62  size: 50892",
+    "encoded 7697 frames, 29.15 fps, 10864.79 kb/s, duration 0:04:24.04"
+   ]
+  },
+  "variants": {
+   "crf_17": [],
+   "crf_18": [],
+   "crf_19": [],
+   "crf_16": []
+  },
+  "points": {
+   "codec": "x264",
+   "date": "2026-12-22",
+   "src_kbps": 30431,
+   "geometry": "1920x816",
+   "points": [
+    [
+     16.0,
+     17995.19,
+     18.39
+    ],
+    [
+     17.0,
+     15389.82,
+     19.43
+    ],
+    [
+     18.0,
+     13015.21,
+     20.5
+    ],
+    [
+     19.0,
+     10864.79,
+     21.62
+    ]
+   ]
+  }
+ },
+ {
+  "folder": "The.Glass.Harbour.Girl.1990.1080p.BluRay.FLAC1.0.x264-Clear",
+  "source": "F:\\Downloads\\The.Glass.Harbour.Girl.1990.BluRay.REMUX.1080p.AVC.DTS-HD.MA.1.0-LHD\\The.Glass.Harbour.Girl.1990.BluRay.REMUX.1080p.AVC.DTS-HD.MA.1.0-LHD.mkv",
+  "codec": "x264",
+  "tier": "transparent",
+  "video": {
+   "crf": 19.5,
+   "rc": "crf",
+   "width": 1918,
+   "height": 1036,
+   "preset": "veryslow",
+   "tune": {
+    "aq-mode": 3,
+    "aq-strength": 0.8,
+    "psy-rd": "1.1:0.0",
+    "ipratio": 1.2,
+    "pbratio": 1.1,
+    "bframes": 8,
+    "ref": 4
+   }
+  },
+  "frames": 98952,
+  "encode": {
+   "rc": "crf",
+   "crf": 19.5,
+   "preset": "veryslow",
+   "tune": {
+    "aq-mode": 3,
+    "aq-strength": 0.8,
+    "psy-rd": "1.1:0.0",
+    "ipratio": 1.2,
+    "pbratio": 1.1,
+    "bframes": 8,
+    "ref": 4
+   },
+   "extra": "",
+   "finished": "2026-12-21 21:26"
+  },
+  "log": [
+   "vpy  [INFO]: 1918x1036 1:1 @ 24000/1001 fps (cfr)",
+   "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.10:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=32 lookahead_threads=5 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=19.5 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.20 pb_ratio=1.10 aq=3:0.80:1.00",
+   "x264 [INFO]: frame I:504   Avg QP:19.39  size:207769",
+   "x264 [INFO]: frame P:17835 Avg QP:20.69  size:138934",
+   "x264 [INFO]: frame B:80613 Avg QP:21.56  size:106366",
+   "encoded 98952 frames, 18.27 fps, 21626.91 kb/s, duration 1:30:16.80"
+  ],
+  "tests": {
+   "crf_18": [
+    "raw  [INFO]: 1918x1036 0:0 @ 24000/1001 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.10:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=32 lookahead_threads=5 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=18.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:54    Avg QP:17.87  size:254059",
+    "x264 [INFO]: frame P:1476  Avg QP:19.10  size:182601",
+    "x264 [INFO]: frame B:6552  Avg QP:20.66  size:126547",
+    "encoded 8082 frames, 15.83 fps, 26399.77 kb/s, duration 0:08:30.63"
+   ],
+   "crf_19.5_ip12pb11": [
+    "raw  [INFO]: 1918x1036 0:0 @ 24000/1001 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.10:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=32 lookahead_threads=5 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=19.5 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.20 pb_ratio=1.10 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:54    Avg QP:19.57  size:207493",
+    "x264 [INFO]: frame P:1476  Avg QP:20.71  size:143024",
+    "x264 [INFO]: frame B:6552  Avg QP:21.51  size:108408",
+    "encoded 8082 frames, 17.53 fps, 22133.03 kb/s, duration 0:07:40.91"
+   ],
+   "crf_19.5_ip14pb13": [
+    "raw  [INFO]: 1918x1036 0:0 @ 24000/1001 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.10:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=32 lookahead_threads=5 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=19.5 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.40 pb_ratio=1.30 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:54    Avg QP:19.32  size:214781",
+    "x264 [INFO]: frame P:1476  Avg QP:20.71  size:143000",
+    "x264 [INFO]: frame B:6552  Avg QP:22.81  size: 82016",
+    "encoded 8082 frames, 19.21 fps, 18037.79 kb/s, duration 0:07:00.75"
+   ],
+   "crf_19": [
+    "raw  [INFO]: 1918x1036 0:0 @ 24000/1001 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.10:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=32 lookahead_threads=5 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=19.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:54    Avg QP:18.92  size:224855",
+    "x264 [INFO]: frame P:1476  Avg QP:20.16  size:155708",
+    "x264 [INFO]: frame B:6552  Avg QP:21.68  size:104336",
+    "encoded 8082 frames, 17.41 fps, 21966.51 kb/s, duration 0:07:44.08"
+   ],
+   "crf_20": [
+    "raw  [INFO]: 1918x1036 0:0 @ 24000/1001 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.10:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=32 lookahead_threads=5 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=20.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:54    Avg QP:20.02  size:198419",
+    "x264 [INFO]: frame P:1476  Avg QP:21.27  size:131264",
+    "x264 [INFO]: frame B:6552  Avg QP:22.70  size: 84438",
+    "encoded 8082 frames, 18.81 fps, 17982.18 kb/s, duration 0:07:09.69"
+   ]
+  },
+  "variants": {
+   "crf_18": [],
+   "crf_19": [],
+   "crf_20": [],
+   "crf_18.9": [],
+   "crf_19.5_ip14pb13": [
+    "ipratio=1.4",
+    "pbratio=1.3"
+   ],
+   "crf_19.5_ip12pb11": [
+    "ipratio=1.2",
+    "pbratio=1.1"
+   ]
+  },
+  "points": {
+   "codec": "x264",
+   "date": "2026-12-20",
+   "src_kbps": 35480,
+   "geometry": "1918x1036",
+   "points": [
+    [
+     18.0,
+     26399.77,
+     20.66
+    ],
+    [
+     19.0,
+     21966.51,
+     21.68
+    ],
+    [
+     20.0,
+     17982.18,
+     22.7
+    ]
+   ]
+  }
+ },
+ {
+  "folder": "Grannarna.99.2023.1080p.BluRay.DDP5.1.x264-Clear",
+  "source": "F:\\Downloads\\Neighbours 99 AKA Grannarna 99 2023 1080p BluRay REMUX AVC DTS-HD MA 5.1.mkv",
+  "codec": "x264",
+  "tier": "transparent",
+  "video": {
+   "crf": 17.2,
+   "rc": "crf",
+   "width": 1920,
+   "height": 1036,
+   "preset": "veryslow",
+   "tune": {
+    "aq-mode": 3,
+    "aq-strength": 0.8,
+    "psy-rd": "1.0:0.0",
+    "ipratio": 1.3,
+    "pbratio": 1.2,
+    "bframes": 8,
+    "ref": 4
+   }
+  },
+  "frames": 164889,
+  "encode": {
+   "rc": "crf",
+   "crf": 17.2,
+   "preset": "veryslow",
+   "tune": {
+    "aq-mode": 3,
+    "aq-strength": 0.8,
+    "psy-rd": "1.0:0.0",
+    "ipratio": 1.3,
+    "pbratio": 1.2,
+    "bframes": 8,
+    "ref": 4
+   },
+   "extra": "",
+   "finished": "2026-12-20 06:29"
+  },
+  "log": [
+   "raw  [INFO]: 1920x1036 0:0 @ 24/1 fps (cfr)",
+   "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.00:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=32 lookahead_threads=5 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=17.2 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+   "x264 [INFO]: frame I:785   Avg QP:13.62  size:220096",
+   "x264 [INFO]: frame P:34017 Avg QP:15.55  size:143329",
+   "x264 [INFO]: frame B:130087 Avg QP:16.66  size: 68871",
+   "encoded 164889 frames, 22.12 fps, 16310.79 kb/s, duration 2:04:15.36"
+  ],
+  "tests": {
+   "crf_17.2": [
+    "raw  [INFO]: 1920x1038 0:0 @ 24/1 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.00:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=32 lookahead_threads=5 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=17.2 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:52    Avg QP:14.61  size:229944",
+    "x264 [INFO]: frame P:1712  Avg QP:16.00  size:145675",
+    "x264 [INFO]: frame B:6075  Avg QP:16.92  size: 68825",
+    "encoded 7839 frames, 22.02 fps, 16642.02 kb/s, duration 0:05:55.95"
+   ],
+   "crf_17.3": [
+    "raw  [INFO]: 1920x1036 0:0 @ 24/1 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.00:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=32 lookahead_threads=5 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=17.3 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:52    Avg QP:14.67  size:226619",
+    "x264 [INFO]: frame P:1712  Avg QP:16.09  size:142836",
+    "x264 [INFO]: frame B:6075  Avg QP:17.00  size: 67570",
+    "encoded 7839 frames, 21.44 fps, 16332.10 kb/s, duration 0:06:05.54"
+   ],
+   "crf_17.5": [
+    "raw  [INFO]: 1920x1038 0:0 @ 24/1 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.00:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=32 lookahead_threads=5 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=17.5 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:52    Avg QP:14.92  size:220165",
+    "x264 [INFO]: frame P:1712  Avg QP:16.33  size:137632",
+    "x264 [INFO]: frame B:6075  Avg QP:17.23  size: 63928",
+    "encoded 7839 frames, 22.33 fps, 15563.75 kb/s, duration 0:05:51.12"
+   ],
+   "crf_19": [
+    "raw  [INFO]: 1920x1038 0:0 @ 24/1 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.00:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=32 lookahead_threads=5 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=19.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:52    Avg QP:16.55  size:176662",
+    "x264 [INFO]: frame P:1712  Avg QP:18.01  size:103096",
+    "x264 [INFO]: frame B:6075  Avg QP:18.87  size: 43350",
+    "encoded 7839 frames, 24.56 fps, 10998.29 kb/s, duration 0:05:19.12"
+   ],
+   "crf_20": [
+    "raw  [INFO]: 1920x1038 0:0 @ 24/1 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.00:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=32 lookahead_threads=5 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=20.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:52    Avg QP:17.68  size:152744",
+    "x264 [INFO]: frame P:1712  Avg QP:19.20  size: 84652",
+    "x264 [INFO]: frame B:6075  Avg QP:20.09  size: 32518",
+    "encoded 7839 frames, 27.43 fps, 8582.69 kb/s, duration 0:04:45.73"
+   ],
+   "crf_21": [
+    "raw  [INFO]: 1920x1038 0:0 @ 24/1 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.00:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=32 lookahead_threads=5 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=21.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:52    Avg QP:18.90  size:131973",
+    "x264 [INFO]: frame P:1712  Avg QP:20.45  size: 69270",
+    "x264 [INFO]: frame B:6075  Avg QP:21.38  size: 23949",
+    "encoded 7839 frames, 26.63 fps, 6636.14 kb/s, duration 0:04:54.41"
+   ]
+  },
+  "variants": {
+   "crf_19": [],
+   "crf_20": [],
+   "crf_21": [],
+   "crf_17.5": [],
+   "crf_17.2": [],
+   "crf_17.3": []
+  },
+  "points": {
+   "codec": "x264",
+   "date": "2026-12-20",
+   "src_kbps": 24705,
+   "geometry": "1920x1036",
+   "points": [
+    [
+     17.3,
+     16332.1,
+     17.0
+    ]
+   ]
+  }
+ },
+ {
+  "folder": "Neighbours.2000.1080p.BluRay.DDP5.1.x264-Clear",
+  "source": "F:\\Downloads\\Neighbours.2000.USA.BluRay.Remux.1080p.AVC.DTS-HD.MA.5.1-ZQ.mkv",
+  "codec": "x264",
+  "tier": "transparent",
+  "video": {
+   "crf": 19.9,
+   "rc": "crf",
+   "width": 1792,
+   "height": 1080,
+   "preset": "veryslow",
+   "tune": {
+    "aq-mode": 3,
+    "aq-strength": 0.8,
+    "psy-rd": "1.0:0.0",
+    "ipratio": 1.3,
+    "pbratio": 1.2,
+    "bframes": 8,
+    "ref": 4
+   }
+  },
+  "frames": 152913,
+  "encode": {
+   "rc": "crf",
+   "crf": 19.9,
+   "preset": "veryslow",
+   "tune": {
+    "aq-mode": 3,
+    "aq-strength": 0.8,
+    "psy-rd": "1.0:0.0",
+    "ipratio": 1.3,
+    "pbratio": 1.2,
+    "bframes": 8,
+    "ref": 4
+   },
+   "extra": "",
+   "finished": "2026-12-19 04:36"
+  },
+  "log": [
+   "raw  [INFO]: 1792x1080 0:0 @ 24000/1001 fps (cfr)",
+   "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.00:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=34 lookahead_threads=5 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=19.9 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+   "x264 [INFO]: frame I:753   Avg QP:19.51  size:207591",
+   "x264 [INFO]: frame P:31296 Avg QP:20.47  size:154676",
+   "x264 [INFO]: frame B:120864 Avg QP:21.67  size:102851",
+   "encoded 152913 frames, 17.76 fps, 21861.09 kb/s, duration 2:23:29.15"
+  ],
+  "tests": {
+   "crf_18": [
+    "raw  [INFO]: 1792x1080 0:0 @ 24000/1001 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.00:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=34 lookahead_threads=5 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=18.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:39    Avg QP:17.42  size:249150",
+    "x264 [INFO]: frame P:1637  Avg QP:18.98  size:192875",
+    "x264 [INFO]: frame B:6121  Avg QP:20.24  size:132114",
+    "encoded 7797 frames, 16.64 fps, 27899.78 kb/s, duration 0:07:48.56"
+   ],
+   "crf_19": [
+    "raw  [INFO]: 1792x1080 0:0 @ 24000/1001 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.00:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=34 lookahead_threads=5 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=19.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:39    Avg QP:18.48  size:224437",
+    "x264 [INFO]: frame P:1637  Avg QP:19.92  size:170992",
+    "x264 [INFO]: frame B:6121  Avg QP:21.04  size:115703",
+    "encoded 7797 frames, 18.29 fps, 24523.62 kb/s, duration 0:07:06.18"
+   ],
+   "crf_20": [
+    "raw  [INFO]: 1792x1080 0:0 @ 24000/1001 fps (cfr)",
+    "x264 [INFO]: cabac=1 ref=4 deblock=1:-3:-3 analyse=0x3:0x133 me=umh subme=10 psy=1 psy_rd=1.00:0.00 mixed_ref=1 me_range=32 chroma_me=1 trellis=2 8x8dct=1 cqm=0 deadzone=21,11 fast_pskip=0 chroma_qp_offset=-2 threads=34 lookahead_threads=5 sliced_threads=0 nr=0 decimate=0 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=8 b_pyramid=2 b_adapt=2 b_bias=0 direct=3 weightb=1 open_gop=0 weightp=2 keyint=250 keyint_min=24 scenecut=40 intra_refresh=0 rc_lookahead=60 rc=crf mbtree=0 crf=20.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 vbv_maxrate=62500 vbv_bufsize=78125 crf_max=0.0 nal_hrd=none filler=0 ip_ratio=1.30 pb_ratio=1.20 aq=3:0.80:1.00",
+    "x264 [INFO]: frame I:39    Avg QP:19.54  size:199977",
+    "x264 [INFO]: frame P:1637  Avg QP:20.79  size:150870",
+    "x264 [INFO]: frame B:6121  Avg QP:21.91  size: 98848",
+    "encoded 7797 frames, 18.55 fps, 21151.90 kb/s, duration 0:07:00.36"
+   ]
+  },
+  "variants": {
+   "crf_18": [],
+   "crf_19": [],
+   "crf_20": []
+  },
+  "points": {
+   "codec": "x264",
+   "date": "2026-12-18",
+   "src_kbps": 34842,
+   "geometry": "1792x1080",
+   "points": [
+    [
+     18.0,
+     27899.78,
+     20.24
+    ],
+    [
+     19.0,
+     24523.62,
+     21.04
+    ],
+    [
+     20.0,
+     21151.9,
+     21.91
+    ]
+   ]
+  }
+ }
+]

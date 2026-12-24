@@ -1,0 +1,35 @@
+# Allow list: only the scripts are in git. Programs, large tools and backups stay out.
+/*
+!/.gitignore
+!/.gitattributes
+!/*.py
+!/*.ps1
+!/*.bat
+!/*.cmd
+!/*.md
+!/*.txt
+!/LICENSE
+!/*.xml
+
+!/_engines/
+!/engine/
+!/scripts/
+!/tests/
+!/docs/
+!/app/
+!/.github/
+
+!/vs/
+!/linux/
+!/tests/
+!/tests/*.py
+!/audio/
+/audio/*
+!/audio/config.toml
+
+__pycache__/
+*.pyc
+*.bak*
+*.bak-*
+# Yours, not for the repository
+*.local.*

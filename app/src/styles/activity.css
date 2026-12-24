@@ -1,0 +1,223 @@
+/* ---------- activity strip ---------- */
+.activity {
+  flex: 0 0 auto;
+  height: 0;
+  overflow: hidden;
+  background: rgba(127, 157, 255, 0.05);
+  transition: height var(--dur) var(--ease);
+}
+
+/* Visible, so the menu can hang out of the strip. */
+.activity.open {
+  height: 36px;
+  overflow: visible;
+}
+
+.activityrow {
+  display: flex;
+  height: 36px;
+  border-bottom: 1px solid var(--line);
+}
+
+.activityseg {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 0 10px 0 18px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.activityseg.compact {
+  flex: 0 1 auto;
+  max-width: 38%;
+  padding-left: 14px;
+  border-left: 1px solid var(--line);
+}
+
+.activityseg .btn {
+  flex: 0 0 auto;
+}
+
+.activitydot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--amber);
+}
+
+.is-paused .activitydot,
+.is-idle .activitydot {
+  background: var(--dim);
+}
+
+.activityaction {
+  flex: 0 0 auto;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.activitytitle {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+button.activitytitle:hover {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.activitynum {
+  flex: 0 0 auto;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.activityphase {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.activityplace {
+  flex: 0 0 auto;
+}
+
+.activitypaused {
+  flex: 0 0 auto;
+  color: var(--amber);
+  font-weight: 600;
+}
+
+.activityspace {
+  flex: 1 1 0;
+}
+
+.activityline {
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.activityline > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width var(--dur) var(--ease);
+}
+
+.is-paused .activityline > span {
+  background: var(--dim);
+}
+
+.activityline.is-indeterminate > span {
+  width: 34%;
+  transition: none;
+  animation: activity-sweep 1.6s var(--ease) infinite;
+}
+
+@keyframes activity-sweep {
+  from {
+    transform: translateX(-120%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .activityline.is-indeterminate > span {
+    width: 100%;
+    animation: none;
+    opacity: 0.45;
+  }
+}
+
+/* ---------- icon button and menu ---------- */
+.iconbtn {
+  display: grid;
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-xs);
+  color: var(--dim);
+  transition:
+    background var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+  place-items: center;
+}
+
+.iconbtn:hover,
+.iconbtn[aria-expanded="true"] {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+}
+
+.iconbtn.done {
+  color: var(--green);
+}
+
+.menu {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.menulist {
+  position: absolute;
+  top: calc(100% + 5px);
+  right: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  padding: 5px;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-md);
+  background: var(--panel2);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
+}
+
+.menulist > button {
+  padding: 7px 9px;
+  border-radius: var(--radius-xs);
+  color: var(--text);
+  font-size: 12px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.menulist > button:hover:not(:disabled),
+.menulist > button:focus-visible {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.menulist > button:focus-visible {
+  outline-offset: -2px;
+}
+
+.menulist > button:disabled {
+  color: var(--dim);
+}
+
+.menulist > button.danger {
+  color: var(--red);
+}

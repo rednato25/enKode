@@ -1,0 +1,65 @@
+name: Linux package
+
+# Builds enKode-<version>-linux-x64.tar.gz. Ubuntu 24.04 keeps it usable on every newer distribution.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+    branches: [dev]
+    paths: ["linux/**", "app/package.json", ".github/workflows/linux-package.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake nasm libayatana-appindicator3-dev librsvg2-dev libssl-dev \
+            libwebkit2gtk-4.1-dev libxdo-dev patchelf pkg-config
+
+      - name: Cache the encoders
+        id: encoders
+        uses: actions/cache@v4
+        with:
+          path: encoders
+          key: encoders-${{ hashFiles('linux/build-encoders.sh') }}
+
+      - name: Build x264 and x265
+        if: steps.encoders.outputs.cache-hit != 'true'
+        run: bash linux/build-encoders.sh encoders
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.100.1"
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "app/src-tauri -> target"
+
+      - name: Build the app
+        working-directory: app
+        run: |
+          npm ci
+          npm run tauri build -- --no-bundle
+
+      - name: Put the package together
+        run: bash linux/package.sh app/src-tauri/target/release/enkode encoders dist-linux
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: enKode-linux-x64
+          path: dist-linux/*
+          if-no-files-found: error

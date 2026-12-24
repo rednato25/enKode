@@ -1,0 +1,221 @@
+"""film mux: planned audio, safe replacement of the final file, mkvmerge and verifier results."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import sys
+import tempfile
+import types
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from engine import config, mux, paths  # noqa: E402
+
+NAME = "Film.2020.1080p.BluRay.DDP5.1.x264-Clear"
+
+
+class Mux(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.d = Path(tmp.name) / NAME
+        (self.d / "audio").mkdir(parents=True)
+        self.final = self.d / (NAME + ".mkv")
+        (self.d / "video.264").write_bytes(b"video")
+        (self.d / "audio" / "01.ec3").write_bytes(b"audio")
+        self.rc, self.log, self.verify_rc, self.frames = 0, "", 0, None
+        self.args = None
+        for name, new in (("run_mux_progress", self.mkvmerge), ("run_final_verify", self.verify),
+                          ("source_mkv_meta", lambda p: ("", [])), ("hdr_plots", lambda c, d: []),
+                          ("refresh_description", lambda d: None), ("hdr10plus_inject", lambda c, d, v: False),
+                          ("muxed_frames", lambda p: self.frames), ("probe_chapters_count", lambda p: 0)):
+            p = mock.patch.object(mux, name, new)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def save(self, *audio, **kw):
+        cfg = {"name": NAME, "codec": "x264", "tier": "transparent", "source": str(self.d / "src.mkv"),
+               "video": {"hdr": False}, "info": {"fps": "24000/1001", "frames": 1000}, "subs": [],
+               "audio": list(audio) or [self.track(0)]}
+        cfg.update(kw)
+        config.save_film(cfg, self.d)
+        return cfg
+
+    @staticmethod
+    def track(i, **kw):
+        e = {"track": i, "engine": "deew", "src": "DTS-HD MA", "label": "5.1", "lang": "eng", "action": "DD+ 5.1 1024",
+             "file": "audio/%02d.ec3" % (i + 1), "done": True, "default": i == 0}
+        e.update(kw)
+        return e
+
+    def mkvmerge(self, args):
+        self.args = [str(x) for x in args]
+        out = Path(self.args[self.args.index("-o") + 1])
+        self.target = out.name
+        if self.rc < 2:
+            out.write_bytes(b"new final")
+        else:
+            out.write_bytes(b"half")
+        return self.rc, self.log
+
+    def verify(self, cfg, d, out):
+        self.assertEqual(out, self.final)
+        return self.verify_rc, "", {"errors": self.verify_rc}
+
+    def mux(self, **kw):
+        a = dict(dir=str(self.d), title=None, clean=False, no_ask=True, pgs=None, no_verify=False, force_name=False,
+                 allow_missing_audio=False)
+        a.update(kw)
+        out, code = io.StringIO(), 0
+        with contextlib.redirect_stdout(out), mock.patch.dict("os.environ", {"FILM_NO_VERIFY": ""}):
+            try:
+                mux.cmd_mux(types.SimpleNamespace(**a))
+            except SystemExit as exc:
+                code = exc.code or 0
+        self.out = out.getvalue()
+        return code
+
+    def test_success(self):
+        self.save()
+        self.assertEqual(self.mux(), 0, self.out)
+        self.assertEqual(self.final.read_bytes(), b"new final")
+        self.assertEqual(self.target, NAME + ".muxing.mkv")
+        self.assertFalse(list(self.d.glob("*.muxing.mkv")))
+
+    def test_planned_audio_without_a_file_stops_the_mux(self):
+        cases = {
+            "never converted": self.track(1, file="", done=False),
+            "file deleted": self.track(1),
+            "settings changed": self.track(1, file="audio/01.ec3", done=False),
+        }
+        for label, second in cases.items():
+            with self.subTest(label):
+                self.args = None
+                self.save(self.track(0), second)
+                self.assertEqual(self.mux(), 1)
+                self.assertIsNone(self.args)
+                self.assertIn("[2] DTS-HD MA 5.1 eng", self.out)
+                self.assertIn("film audio", self.out)
+                self.assertFalse(self.final.exists())
+
+    def test_a_manual_track_needs_a_file_or_a_decision(self):
+        self.save(self.track(0), self.track(1, engine="manual", file="", done=False))
+        self.assertEqual(self.mux(), 1)
+        self.assertRegex(self.out, r"manual.*audio-set 1 .*engine=skip")
+        self.save(self.track(0), self.track(1, engine="manual", file="audio/01.ec3", done=False))
+        self.assertEqual(self.mux(), 0, self.out)
+
+    def test_missing_audio_can_be_allowed(self):
+        self.save(self.track(0), self.track(1, file="", done=False))
+        self.assertEqual(self.mux(allow_missing_audio=True), 0, self.out)
+        self.assertEqual(sum(1 for x in self.args if x.endswith(".ec3")), 1)
+        self.assertIn("WARNING", self.out)
+
+    def test_skipped_tracks_are_not_missing(self):
+        self.save(self.track(0), self.track(1, engine="skip", file="", done=False))
+        self.assertEqual(self.mux(), 0, self.out)
+
+    def test_mkvmerge_warnings_do_not_stop(self):
+        self.save()
+        self.rc, self.log = 1, "#GUI#progress 50%\n#GUI#warning The timestamps jump.\nMultiplexing took 1 second."
+        self.assertEqual(self.mux(), 0, self.out)
+        self.assertIn("The timestamps jump.", self.out)
+        self.assertNotIn("#GUI#", self.out)
+        self.assertTrue(self.final.is_file())
+
+    def test_a_failed_mux_keeps_the_old_final(self):
+        self.save()
+        self.final.write_bytes(b"old final")
+        self.rc, self.log = 2, "#GUI#error The disk is full."
+        self.assertEqual(self.mux(), 1)
+        self.assertEqual(self.final.read_bytes(), b"old final")
+        self.assertIn("The disk is full.", self.out)
+        self.assertFalse(list(self.d.glob("*.muxing.mkv")))
+
+    def test_a_locked_final_keeps_the_new_file(self):
+        self.save()
+        self.final.write_bytes(b"old final")
+        with mock.patch.object(mux, "_retry_busy", side_effect=PermissionError("in use")):
+            self.assertEqual(self.mux(), 1)
+        self.assertEqual(self.final.read_bytes(), b"old final")
+        self.assertTrue((self.d / (NAME + ".muxing.mkv")).is_file())
+        self.assertIn(".muxing.mkv", self.out)
+
+    def test_verifier_errors_are_the_exit_code_and_the_final_stays(self):
+        self.save()
+        self.verify_rc = 1
+        self.assertEqual(self.mux(clean=True), 3)
+        self.assertTrue(self.final.is_file())
+        self.assertTrue((self.d / "video.264").is_file())       # nothing is cleaned after a bad verification
+
+    def test_clean_only_after_a_clean_verification(self):
+        self.save()
+        self.assertEqual(self.mux(clean=True, no_verify=True), 0)
+        self.assertTrue((self.d / "video.264").is_file())
+        self.assertEqual(self.mux(clean=True), 0)
+        self.assertFalse((self.d / "video.264").exists())
+        self.assertFalse((self.d / "audio" / "01.ec3").exists())
+
+    def test_a_stream_with_the_wrong_length_does_not_become_the_final(self):
+        self.save()
+        (self.d / "encode.json").write_text(json.dumps({"finished": "x", "output": "video.264", "stats": {
+            "frames": 1000, "kbps": 15000.0}}), encoding="utf-8")
+        self.frames = 640
+        self.assertEqual(self.mux(), 1)
+        self.assertFalse(self.final.exists())
+        self.assertIn("640", self.out)
+
+    def test_a_tag_problem_is_a_warning(self):
+        self.save(tags={"imdb": "tt0064665", "tmdb": "movie/3116"})
+        with mock.patch.object(mux, "run", return_value=types.SimpleNamespace(returncode=2, stdout="{}", stderr="boom")):
+            self.assertEqual(self.mux(), 0, self.out)
+        self.assertRegex(self.out, "(?i)warning.*tags")
+
+    def test_a_new_encode_makes_the_mux_stale(self):
+        cfg = self.save()
+        self.mux()
+        cfg = config.read_film(self.d)
+        (self.d / "encode.json").write_text('{"build_key": "new"}', encoding="utf-8")
+        mux.write_mux_manifest(cfg, self.d)
+        self.assertFalse(mux.final_freshness(cfg, self.d)["mux_stale"])
+        (self.d / "encode.json").write_text('{"build_key": "newer"}', encoding="utf-8")
+        self.assertTrue(mux.final_freshness(cfg, self.d)["mux_stale"])
+
+
+class Hdr10Plus(Mux):
+    def test_a_name_that_promises_hdr10plus_needs_it(self):
+        name = "Film.2020.1080p.UHD.BluRay.HDR10+.DDP5.1.x265-Clear"
+        self.final = self.d / (name + ".mkv")
+        (self.d / "video.hevc").write_bytes(b"v")
+        self.save(name=name, codec="x265", video={"hdr": True}, info={"fps": "24/1", "frames": 10, "hdr10plus": True})
+        self.assertEqual(self.mux(), 1)
+        self.assertIn("HDR10+", self.out)
+        with mock.patch.object(mux, "hdr10plus_inject", lambda c, d, v: True):
+            self.assertEqual(self.mux(), 0, self.out)
+        self.assertEqual(self.args[self.args.index("--color-transfer-characteristics") + 1], "0:16")
+
+
+class VerifyCommand(unittest.TestCase):
+    def test_the_verifier_always_gets_the_configured_work_root(self):
+        with tempfile.TemporaryDirectory() as td:
+            seen = []
+
+            def run(cmd, **kw):
+                seen.append([str(x) for x in cmd])
+                return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+            for windows, flag in ((True, "-WorkRoot"), (False, "--work-root")):
+                with mock.patch.object(mux, "run", run), mock.patch.object(paths, "WORKROOT", Path(td)), \
+                        mock.patch.object(paths, "IS_WINDOWS", windows), contextlib.redirect_stdout(io.StringIO()):
+                    mux.run_final_verify({}, Path(td), Path(td) / "x.mkv")
+                self.assertEqual(seen[-1][seen[-1].index(flag) + 1], str(Path(td)))
+
+
+if __name__ == "__main__":
+    unittest.main()

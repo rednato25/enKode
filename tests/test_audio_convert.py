@@ -1,0 +1,198 @@
+"""film audio: every track is written to a temporary folder, checked, then put in place and saved at once."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import sys
+import tempfile
+import types
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from engine import audio, config  # noqa: E402
+
+
+def track(index, engine="deew", **kw):
+    e = {"track": index, "lang": "eng", "title": "", "src": "DTS-HD MA", "label": "5.1", "channels": 6, "bits": 24,
+         "engine": engine, "fmt": "ddp", "bitrate": 1024, "extra": [], "downmix": "", "action": "", "mkv_name": "",
+         "commentary": False, "default": index == 0}
+    e.update(kw)
+    return e
+
+
+class AudioRun(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.d = Path(tmp.name)
+        (self.d / "audio").mkdir()
+        self.outputs = {"deew": [("%s.ec3", b"new")]}
+        self.rc = 0
+        self.probed = {"codec_name": "eac3", "channels": 6}
+        self.duration = 3600.0
+        self.on_run = None
+        self.commands = []
+        for name, new in (("run_prog", self.tool), ("_probe_media", self.probe), ("_source_track", self.source)):
+            p = mock.patch.object(audio, name, new)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def save(self, *tracks):
+        config.save_film({"name": "F-Clear", "codec": "x264", "source": str(self.d / "src.mkv"), "video": {},
+                          "info": {}, "audio": list(tracks)}, self.d)
+
+    def tool(self, label, cmd, check=True):
+        cmd = [str(x) for x in cmd]
+        self.commands.append(cmd)
+        if self.on_run:
+            self.on_run(cmd)
+        if self.rc:
+            return self.rc
+        if "-on" in cmd:
+            folder, name = Path(cmd[cmd.index("-o") + 1]), cmd[cmd.index("-on") + 1]
+            for pattern, data in self.outputs["deew"]:
+                (folder / (pattern % name if "%" in pattern else pattern)).write_bytes(data)
+        elif "-o" in cmd:
+            Path(cmd[cmd.index("-o") + 1]).write_bytes(b"flac")
+        else:
+            Path(cmd[-1]).write_bytes(b"out")
+        return 0
+
+    def probe(self, path, stream_sel=None):
+        return dict(self.probed), self.duration
+
+    def source(self, src, index):
+        return {"codec_name": "dts", "channels": self.tracks()[index]["channels"]}, 3600.0
+
+    def run_audio(self, dry=False):
+        out, code = io.StringIO(), 0
+        with contextlib.redirect_stdout(out):
+            try:
+                audio.cmd_audio(types.SimpleNamespace(dir=str(self.d), dry=dry, no_ask=True))
+            except SystemExit as exc:
+                code = exc.code
+        self.out = out.getvalue()
+        return code
+
+    def tracks(self):
+        return config.read_film(self.d)["audio"]
+
+    def test_a_bitrate_change_replaces_the_existing_file(self):
+        # 01.ec3 from the first run used to hide the new file: "wrote nothing", not done, exit 0
+        (self.d / "audio" / "01.ec3").write_bytes(b"old 640")
+        self.save(track(0))
+        self.assertEqual(self.run_audio(), 0)
+        self.assertEqual((self.d / "audio" / "01.ec3").read_bytes(), b"new")
+        self.assertEqual((self.tracks()[0]["file"], self.tracks()[0]["done"]), ("audio/01.ec3", True))
+        self.assertEqual([p.name for p in (self.d / "audio").iterdir()], ["01.ec3"])
+
+    def test_a_failed_tool_fails_the_command_and_keeps_the_old_file(self):
+        (self.d / "audio" / "01.ec3").write_bytes(b"old")
+        self.save(track(0))
+        self.rc = 1
+        self.assertEqual(self.run_audio(), 1)
+        self.assertEqual((self.d / "audio" / "01.ec3").read_bytes(), b"old")
+        self.assertFalse(self.tracks()[0].get("done"))
+        self.assertIn("[1]", self.out.splitlines()[-1])
+
+    def test_no_output_or_several_outputs_are_failures(self):
+        for files in ([], [("%s.ec3", b"a"), ("%s.eb3", b"b")]):
+            with self.subTest(files=len(files)):
+                self.outputs["deew"] = files
+                self.save(track(0))
+                self.assertEqual(self.run_audio(), 1)
+                self.assertFalse(self.tracks()[0].get("done"))
+
+    def test_the_result_is_probed(self):
+        for label, probed, duration in (("codec", {"codec_name": "ac3", "channels": 6}, 3600.0),
+                                        ("channels", {"codec_name": "eac3", "channels": 2}, 3600.0),
+                                        ("duration", {"codec_name": "eac3", "channels": 6}, 1800.0),
+                                        ("unreadable", {}, 0.0)):
+            with self.subTest(label):
+                self.probed, self.duration = probed, duration
+                self.save(track(0))
+                self.assertEqual(self.run_audio(), 1)
+                self.assertFalse((self.d / "audio" / "01.ec3").exists())
+
+    def test_downmix_and_atmos_expectations(self):
+        for e, channels in ((track(0, channels=7, downmix="6"), 6), (track(0, channels=8, fmt="ddp-atmos"), 8),
+                            (track(0, channels=1, fmt="ddp"), 1)):
+            with self.subTest(e=e["fmt"], channels=channels):
+                self.probed = {"codec_name": "eac3", "channels": channels, "profile": "Dolby Digital Plus + Dolby Atmos"}
+                self.save(e)
+                self.assertEqual(self.run_audio(), 0, self.out)
+
+    def test_one_bad_track_does_not_lose_the_good_ones(self):
+        self.save(track(0), track(1), track(2))
+
+        def fail_second(cmd):
+            self.rc = 1 if cmd[cmd.index("-on") + 1] == "02" else 0
+        self.on_run = fail_second
+        self.assertEqual(self.run_audio(), 1)
+        self.assertEqual([bool(e.get("done")) for e in self.tracks()], [True, False, True])
+        self.assertIn("[2]", self.out.splitlines()[-1])
+        self.assertNotIn("[1]", self.out.splitlines()[-1])
+
+    def test_each_track_is_saved_as_soon_as_it_is_done(self):
+        self.save(track(0), track(1))
+        seen = []
+        self.on_run = lambda cmd: seen.append([bool(e.get("done")) for e in self.tracks()])
+        self.run_audio()
+        self.assertEqual(seen, [[False, False], [True, False]])
+
+    def test_edits_made_during_the_conversion_survive(self):
+        self.save(track(0))
+        self.on_run = lambda cmd: config.update_film(self.d, lambda c: (
+            c.update(title="New title"), c["audio"][0].update(mkv_name="Renamed")))
+        self.assertEqual(self.run_audio(), 0)
+        cfg = config.read_film(self.d)
+        self.assertEqual((cfg["title"], cfg["audio"][0]["mkv_name"], cfg["audio"][0]["done"]), ("New title", "Renamed", True))
+
+    def test_a_setting_changed_during_the_conversion_is_not_marked_done(self):
+        self.save(track(0))
+        self.on_run = lambda cmd: config.update_film(self.d, lambda c: c["audio"][0].update(bitrate=640))
+        self.run_audio()
+        self.assertFalse(self.tracks()[0].get("done"))
+
+    def test_done_skip_and_manual_tracks_run_nothing(self):
+        (self.d / "audio" / "01.ec3").write_bytes(b"done")
+        self.save(track(0, file="audio/01.ec3", done=True), track(1, "skip"), track(2, "manual"))
+        self.assertEqual(self.run_audio(), 0)
+        self.assertEqual(self.commands, [])
+
+    def test_flac_and_copy(self):
+        self.probed = {"codec_name": "flac", "channels": 6}
+        self.save(track(0, "flac", fmt="flac", bitrate=0))
+        self.assertEqual(self.run_audio(), 0, self.out)
+        self.assertEqual([p.name for p in (self.d / "audio").iterdir()], ["01.flac"])
+        self.assertIn("aresample=osf=s16:dither_method=triangular", self.commands[0])
+        self.probed = {"codec_name": "dts", "channels": 6}
+        self.save(track(0, "copy", fmt="", bitrate=0))
+        self.assertEqual(self.run_audio(), 0, self.out)
+        self.assertEqual(self.tracks()[0]["file"], "audio/01.mka")
+
+    def test_a_dry_run_changes_nothing(self):
+        self.save(track(0), track(1, "flac", fmt="flac"))
+        self.assertEqual(self.run_audio(dry=True), 0)
+        self.assertEqual(self.commands, [])
+        self.assertEqual(list((self.d / "audio").iterdir()), [])
+
+
+class SourceTrack(unittest.TestCase):
+    def test_a_late_track_is_measured_from_its_own_start(self):
+        payload = {"streams": [{"codec_name": "dts", "channels": 6, "start_time": "12.000000",
+                                "tags": {"DURATION": "01:00:12.000000000"}}], "format": {"duration": "3700.0"}}
+        with mock.patch.object(audio, "run", return_value=types.SimpleNamespace(stdout=json.dumps(payload))):
+            st, seconds = audio._source_track("src.mkv", 1)
+        self.assertEqual((st["codec_name"], seconds), ("dts", 3600.0))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,245 @@
+import { useMemo } from "react";
+import type { Film, TestRowData } from "../data/types";
+import {
+  IS_DESKTOP,
+  openFolder,
+} from "../lib/bridge";
+import { cropPreviewArgs, sourceViewArgs } from "../lib/cropPreview";
+import { normalizePath } from "../lib/engine";
+import { errorText } from "../lib/errors";
+import { joinPath } from "../lib/platform";
+import type { SampleRequest } from "../lib/queue";
+import type { BridgeSettings } from "../lib/settings";
+import { testSettingsForEncode } from "../lib/testSettings";
+import { updateTrackerDescription } from "../lib/tracker";
+import { changeTracker } from "../lib/trackerSync";
+import type { Crop } from "../lib/videoGeometry";
+import type { FinalActionKey, FinalRunOptions } from "../screens/FinalScreen";
+import {
+  audioArgs,
+  discoverSubtitlesArgs,
+  edgesArgs,
+  encodeArgs,
+  type EncodeOptions,
+  finalCommand,
+  importSourceSubtitlesArgs,
+  muxArgs,
+  removeSubtitlesArgs,
+  renameArgs,
+  runTestsArgs,
+  setArgs,
+  setVideoArgs,
+} from "./filmCommands";
+import type { ActionKind } from "./types";
+import type { VsviewController } from "./useVsviewLoad";
+import type { StartAction, StartOptions } from "./useJobRunner";
+import type { RequestMuxPreflight } from "./useMuxPreflight";
+
+interface FilmActionsOptions {
+  film: Film | undefined;
+  films: readonly Film[];
+  paths: BridgeSettings;
+  startAction: StartAction;
+  startCompare: (film: Film, args: string[]) => Promise<boolean>;
+  requestPreflight: RequestMuxPreflight;
+  /** Leave the "encode again" form once an encode starts. */
+  closeReencode: () => void;
+  pushToast: (message: string) => void;
+  openVsView: VsviewController["open"];
+  refreshWorkspace: () => Promise<void>;
+}
+
+let seriesRefresh: number | undefined;
+
+export type FilmActions = ReturnType<typeof useFilmActions>;
+
+/** Everything the tabs can do with the selected film. */
+export function useFilmActions({
+  film,
+  films,
+  paths: { vsview, workDir },
+  startAction,
+  startCompare,
+  requestPreflight,
+  closeReencode,
+  pushToast,
+  openVsView,
+  refreshWorkspace,
+}: FilmActionsOptions) {
+  return useMemo(() => {
+    const dir = film?.path;
+
+    const start = (
+      label: string,
+      kind: ActionKind,
+      args: (dir: string) => string[],
+      options?: StartOptions,
+    ) => {
+      if (dir) void startAction(label, kind, args(dir), options);
+    };
+    /**
+     * Resolves once film.py has written the values and the film shows them.
+     * An editor that is released earlier would send its changes a second time.
+     */
+    const save = async (label: string, args: (dir: string) => string[]): Promise<boolean> => {
+      if (!dir || !(await startAction(label, "write", args(dir), { waitForExit: true }))) return false;
+      await refreshWorkspace();
+      return true;
+    };
+
+    const openScript = (...script: string[]) => {
+      if (!IS_DESKTOP || !dir) {
+        pushToast("VSView only opens in the desktop app.");
+        return;
+      }
+      void openVsView(vsview, joinPath(dir, ...script)).catch((caught: unknown) => {
+        pushToast(`Could not open VSView: ${errorText(caught)}`);
+      });
+    };
+
+    const openCompareScript = () => {
+      const files = new Set((film?.testFiles ?? []).map((file) => file.toLowerCase()));
+      if (files.has("compare_files.vpy")) openScript("tests", "compare_files.vpy");
+      else openScript("video.vpy");
+    };
+
+    const mux = (pgs: boolean | null) => {
+      if (!dir) return;
+      requestPreflight("mux", () => {
+        void startAction("Run mux", "final", muxArgs(dir, pgs), { log: true });
+      });
+    };
+
+    const runFinal = (action: FinalActionKey, options?: FinalRunOptions) => {
+      const command = film ? finalCommand(film, action, options) : null;
+      if (!film || !command) return;
+      if (action === "compare") void startCompare(film, command.args);
+      else void startAction(command.label, "final", command.args, { log: true });
+    };
+
+    const openFolderAt = (path: string | undefined) => {
+      if (!IS_DESKTOP || !path) {
+        pushToast("The folder only opens in the desktop app.");
+        return;
+      }
+      void openFolder(path).catch((caught: unknown) => {
+        pushToast(`Could not open the folder: ${errorText(caught)}`);
+      });
+    };
+
+    return {
+      openFolder: () => openFolderAt(dir),
+      openFolderAt,
+      rename: (name?: string) => save("Rename release", (path) => renameArgs(path, name)),
+      openVideoScript: () => openScript("video.vpy"),
+      openCompareScript,
+
+      // Video
+      saveVideo: (pairs: string[]) => save("Save video", (path) => setVideoArgs(path, pairs)),
+      runEdges: () => start("Run edges", "final", (path) => edgesArgs(path), { log: true }),
+      clearEdges: () =>
+        start("Clear edges", "final", (path) => edgesArgs(path, "--clear"), { log: true }),
+      viewEdges: () =>
+        start("View edges before/after", "final", (path) => edgesArgs(path, "--view"), { log: true }),
+      viewSource: () => start("View uncropped source", "final", sourceViewArgs),
+      previewCrop: (crop: Crop, width: number, height: number, resize: string) =>
+        start("Preview crop before/after", "final", (path) =>
+          cropPreviewArgs(path, crop, width, height, resize),
+        ),
+
+      // Tests
+      runTests: (value: string, variants: string[], mode: "crf" | "bitrate" = "crf", sample?: SampleRequest) =>
+        start("Run tests", "test", (path) => runTestsArgs(path, value, variants, mode, sample), { log: true }),
+      applyCrf: (crf: string) => save(`Use CRF ${crf}`, (path) => setArgs(path, [`crf=${crf}`])),
+      applyTestSettings: (row: TestRowData): Promise<boolean> => {
+        if (!film?.videoConfig) return Promise.resolve(false);
+        const pairs = testSettingsForEncode(
+          row.settings,
+          row.crf,
+          row.bitrate,
+          film.videoConfig.rc,
+          film.videoConfig.x265_extra,
+        );
+        return pairs.length
+          ? save("Use test settings", (path) => setVideoArgs(path, pairs))
+          : Promise.resolve(true);
+      },
+
+      // Encode
+      startEncode: (options: EncodeOptions) => {
+        if (!dir) return;
+        const run = () => {
+          closeReencode();
+          void startAction("Start encode", "encode", encodeArgs(dir, options));
+        };
+        if (options.noMux) {
+          run();
+          return;
+        }
+        requestPreflight("encode", run, {
+          resume: options.resume,
+          encodeCrf:
+            options.crf !== null && Number.isFinite(Number(options.crf)) ? Number(options.crf) : null,
+        });
+      },
+
+      // Audio
+      saveAudio: (pairs: string[]) => save("Save audio", (path) => setArgs(path, pairs)),
+      runAudio: () => start("Run audio", "final", audioArgs, { log: true }),
+
+      // Subtitles
+      saveSubtitles: (pairs: string[]) => save("Save subtitles", (path) => setArgs(path, pairs)),
+      discoverSubtitles: () => start("Discover subtitles", "write", discoverSubtitlesArgs),
+      importSourceSubtitles: () => start("Import from source", "write", importSourceSubtitlesArgs),
+      removeSubtitles: (indexes: number[]) => {
+        if (!indexes.length) return;
+        start("Remove selected subtitles", "write", (path) => removeSubtitlesArgs(path, indexes));
+      },
+
+      // Mux
+      saveMux: (pairs: string[]) => save("Save mux", (path) => setArgs(path, pairs)),
+      runMux: () => mux(null),
+      /** Mux with a PGS choice for this run only; null keeps the saved policy. */
+      muxWithPgs: mux,
+
+      // Final
+      runFinal,
+      saveTags: (pairs: string[]) => {
+        if (dir && !pairs.length) return Promise.resolve(true);
+        return save("Save IDs", (path) => setArgs(path, pairs));
+      },
+      /** The form or the text editor wrote descriere.txt: the tracker keeps the same text. */
+      descriptionSaved: (filmDirs: string[], text: string) => {
+        // The app only follows the selected film on its own; the other episodes changed too.
+        if (filmDirs.length > 1) {
+          window.clearTimeout(seriesRefresh);
+          seriesRefresh = window.setTimeout(() => void refreshWorkspace(), 1500);
+        }
+        const written = new Set(filmDirs.map(normalizePath));
+        const ids = films.filter((item) => written.has(normalizePath(item.path))).map((item) => item.release ?? item.id);
+        void changeTracker(workDir, (database) => {
+          const now = new Date().toISOString();
+          return ids.reduce((next, id) => updateTrackerDescription(next, id, text, now), database);
+        }).catch((caught: unknown) => {
+          pushToast(`The description is saved, but not its copy in the tracker: ${errorText(caught)}`);
+        });
+      },
+
+
+      /** Create film outside the desktop app: there is nothing to open. */
+      runLabel: (label: string) => pushToast(`${label}: only available in the desktop app.`),
+    };
+  }, [
+    closeReencode,
+    film,
+    films,
+    pushToast,
+    openVsView,
+    refreshWorkspace,
+    requestPreflight,
+    startAction,
+    startCompare,
+    vsview,
+    workDir,
+  ]);
+}

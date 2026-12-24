@@ -1,0 +1,355 @@
+import type { TestSample } from "../lib/bridge";
+import type { CrfModel } from "../lib/crfModel";
+
+export type TabKey =
+  | "overview"
+  | "video"
+  | "tests"
+  | "audio"
+  | "subtitles"
+  | "mux"
+  | "encode"
+  | "final";
+
+export type StepState = "done" | "active" | "pending" | "optional";
+export type BadgeTone = "default" | "blue" | "amber";
+export type PillTone = "ok" | "run" | "neutral";
+export type ValueTone = "default" | "ok" | "accent" | "warn";
+export type LogTone = "info" | "hi" | "dim" | "default";
+
+export interface FilmBadge {
+  label: string;
+  tone?: BadgeTone;
+}
+
+export interface HeaderStatus {
+  label: string;
+  tone: PillTone;
+}
+
+export interface FilmChecklistItem {
+  key: string;
+  done: boolean;
+  detail: string;
+}
+
+export interface FinalFreshness {
+  final_exists: boolean;
+  video_key: string;
+  encoded_key?: string | null;
+  video_stale?: boolean | null;
+  mux_key: string;
+  mux_key_saved?: string | null;
+  mux_stale?: boolean | null;
+  mux_at?: string | null;
+  verify_present: boolean;
+  verify_ok?: boolean | null;
+  verify_errors?: number | null;
+  verify_warnings?: number | null;
+  verify_stale?: boolean | null;
+  vmaf_present?: boolean;
+  vmaf_stale?: boolean | null;
+}
+
+export interface FinalVerifyData {
+  ok: boolean;
+  errors: number;
+  warnings: number;
+  output: string;
+  at?: string;
+  final?: string;
+}
+
+export interface FinalVmafData {
+  mean: number;
+  median: number;
+  p5: number;
+  min: number;
+  frames: number;
+  sec?: number;
+  worst?: [number, number][];
+}
+
+export interface WorkflowItem {
+  key: TabKey;
+  label: string;
+  state: StepState;
+  detail: string;
+}
+
+export interface VideoConfig {
+  crop: number[];
+  width: number;
+  height: number;
+  resize: string;
+  rc: "crf" | "2pass";
+  bitrate: number | null;
+  crf: number | null;
+  preset: string;
+  bake: boolean;
+  max_cll: string;
+  /** Where max_cll comes from, as the engine writes it: measured, rpu_full, rpu_10s, ffprobe, source, missing. */
+  max_cll_from?: string;
+  dither: string;
+  measure_cll: boolean;
+  cll_mode: "full" | "source" | "off";
+  x265_extra: string;
+  edges: string[];
+  tune: Record<string, string | number>;
+}
+
+export interface AudioTrackData {
+  index: number;
+  track: number;
+  stream?: number;
+  src: string;
+  label: string;
+  title: string;
+  lang: string;
+  channels?: number;
+  bits?: number;
+  commentary: boolean;
+  default: boolean;
+  action: string;
+  engine: string;
+  fmt: string;
+  bitrate: number;
+  downmix: string;
+  /** Chosen by the user when the source does not name its layout. */
+  layout: string;
+  suffix: string;
+  mkvName: string;
+  desc: string;
+  file: string;
+  done: boolean;
+  shimLog?: string;
+}
+
+export interface SubtitleTrackData {
+  index: number;
+  file: string;
+  lang: string;
+  name: string;
+  default: boolean;
+  forced: boolean;
+  enabled: boolean;
+  codec?: string;
+  srcId?: number;
+}
+
+/** What a finished encode was made with and what came out. */
+export interface EncodeResult {
+  crf: number | null;
+  bitrate: number | null;
+  preset?: string;
+  frames: number;
+  fps: number;
+  kbps: number;
+  qpB: number | null;
+  /** Wall clock, seconds; null when a time is missing. */
+  elapsed: number | null;
+}
+
+export interface SourceInfo {
+  width: number;
+  height: number;
+  fps?: string;
+  frames?: number;
+  dvProfile?: number | null;
+  dvEl?: string | null;
+  hdr10plus?: boolean;
+  /** Transfer curve, when the engine stores it: smpte2084, arib-std-b67 (HLG), bt709. */
+  transfer?: string;
+  /** Length of the film. */
+  seconds?: number | null;
+}
+
+/** Where a running film test stands. */
+export interface TestProgress {
+  kind: "sample" | "encode" | "vmaf";
+  /** The test that runs, for example crf_18. */
+  tag: string;
+  index: number;
+  count: number;
+  /** Of all tests together; null while the first one starts. */
+  percent: number | null;
+  secondsLeft: number | null;
+  fps: number | null;
+}
+
+export interface Film {
+  id: string;
+  path?: string;
+  modified?: number;
+  jobPhase?: "encode" | "test" | "audio" | "mux" | "cll" | "queue";
+  testFiles?: string[];
+  hasFinal?: boolean;
+  finalName?: string;
+  /** The final MKV was renamed outside enKode: its name now. */
+  movedFinal?: string;
+  createdAt?: string | null;
+  encodeFinishedAt?: string | null;
+  hasTests?: boolean;
+  testCrfInput?: string;
+  hasHdr?: boolean;
+  finalFreshness?: FinalFreshness;
+  finalVerify?: FinalVerifyData;
+  finalVmaf?: FinalVmafData;
+  progressLog?: string | null;
+  testsVmafFiles?: string[];
+  encodeRc?: "crf" | "2pass";
+  encodeCrf?: number | null;
+  encodeBitrate?: number | null;
+  tier?: "compact" | "transparent";
+  group?: string;
+  containerTitle?: string;
+  chapters?: boolean;
+  hasChaptersFile?: boolean;
+  subsPolicyPgs?: boolean;
+  subsAuto?: boolean;
+  encodeKbps?: number;
+  /** Set while tests run. */
+  testProgress?: TestProgress;
+  testSample?: TestSample;
+  /** Curve of the base CRF tests; same tests, same object. */
+  crfModel?: CrfModel | null;
+  /** When the CRF or bitrate was last chosen, "YYYY-MM-DD HH:MM:SS"; null before the engine recorded it. */
+  rateSet?: string | null;
+  /** When the newest test ran, same format. */
+  testsAt?: string | null;
+  /** The finished encode, as its log reports it. */
+  encodeResult?: EncodeResult;
+  isP7Fel?: boolean;
+  sourcePath?: string;
+  videoConfig?: VideoConfig;
+  sourceInfo?: SourceInfo;
+  audio?: AudioTrackData[];
+  subs?: SubtitleTrackData[];
+  subtitleFiles?: string[];
+  tags?: { imdb?: string; tmdb?: string; tvdb?: string };
+  checklist?: FilmChecklistItem[];
+  workflow?: WorkflowItem[];
+  nextAction?: string;
+  nextKey?: string;
+  nextTab?: TabKey;
+  nextLabel?: string;
+  audioIncludedCount?: number;
+  subtitleEnabledCount?: number;
+  videoReady?: boolean;
+  audioNeeded?: number;
+  audioDone?: number;
+  audioFiles?: string[];
+  planTxt?: string;
+  descriptionTxt?: string;
+  descriptionPrevTxt?: string;
+  slowPicsLinks?: string[];
+  plotFiles?: string[];
+  title: string;
+  year: string;
+  codec: "x264" | "x265";
+  subtitle: string;
+  status: string;
+  statusTone: PillTone;
+  section: "working" | "finished";
+  steps: StepState[];
+  release?: string;
+  badges: FilmBadge[];
+  headerStatus: HeaderStatus;
+  audioCount?: number;
+  subtitleCount?: number;
+  defaultTab: TabKey;
+  tests?: TestData;
+  encode?: EncodeData;
+  /** Last explicitly saved Final compare inputs (not the generated script). */
+  compare?: CompareConfig;
+  /** Applied comparison input sets remembered for this film, newest first. */
+  compareHistory?: CompareHistoryEntry[];
+}
+
+export interface CompareConfig {
+  baked: boolean;
+  /** Raw editor lines: path|Name|offset. Order is the tab/clip order. */
+  extra: string[];
+  labels?: boolean;
+}
+
+/** One applied comparison input set from film.json → compare_history. */
+export interface CompareHistoryEntry extends CompareConfig {
+  /** Local ISO timestamp of the last time this input set was applied. */
+  at?: string;
+}
+
+export interface TestRowData {
+  id: string;
+  test: string;
+  variant?: boolean;
+  /** Measured at another picture size or on another sample. */
+  stale?: boolean;
+  settings?: string[];
+  crf?: number | null;
+  bitrate?: number | null;
+  /** The CRF the tests recommend, or the measured one nearest to it. */
+  mark: "recommended" | "closest" | null;
+  kbps: string;
+  qpI: string;
+  qpP: string;
+  qpB: string;
+  ratio: string;
+  vmaf: string;
+  low5: string;
+}
+
+export interface KeyValueData {
+  label: string;
+  value: string;
+  mono?: boolean;
+  tone?: ValueTone;
+}
+
+export interface TestData {
+  crfInput: string;
+  applyCrf?: string;
+  bitrate?: {
+    sourceKbps: number | null;
+    targetKbps: number | null;
+    capKbps: number | null;
+  };
+  rows: TestRowData[];
+  /** Encoded samples in tests\\, for VSView. */
+  files: string[];
+}
+
+export interface EncodeStepData {
+  label: string;
+  sub: string;
+  state: StepState;
+}
+
+export interface EncodeLogLine {
+  text: string;
+  tone?: LogTone;
+}
+
+export interface EncodeData {
+  running: boolean;
+  /** Started without finishing, and no encoder process exists. */
+  interrupted: boolean;
+  steps: EncodeStepData[];
+  progress: {
+    percent: number;
+    /** Of a running 2-pass encode. */
+    pass: 1 | 2 | null;
+    frames: number;
+    totalFrames: number;
+    fps: number;
+    /** Average so far, or of the finished encode; 0 before the first frame. */
+    kbps: number;
+    /** Video so far, MiB. */
+    sizeMb: number | null;
+    elapsed: number | null;
+    secondsLeft: number | null;
+    log: EncodeLogLine[];
+  };
+  /** What the encode was started with, which can differ from film.json now. */
+  rate: { crf: number | null; bitrate: number | null };
+}

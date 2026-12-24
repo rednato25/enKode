@@ -1,0 +1,462 @@
+/* ---------- queue ---------- */
+.queuebody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.queuehead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.queueheading {
+  min-width: 0;
+}
+
+.queuetitleline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.queuetitle {
+  margin: 0;
+  color: var(--text);
+  font-size: 21px;
+  font-weight: 640;
+  letter-spacing: -0.012em;
+  line-height: 1.25;
+}
+
+.queuesummary {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.queueactions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.qcardhead {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.qcardhead h2 {
+  margin: 0;
+}
+
+/* ---------- queue: jobs ---------- */
+.qlist {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qcolumns {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 8px 6px;
+  color: var(--dim);
+  font-size: 11.5px;
+}
+
+.qcolfilm {
+  flex: 1;
+}
+
+.qcolumns .qfinish {
+  margin-right: 134px;
+}
+
+.qitem {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 4px 8px;
+  border-top: 1px solid var(--line);
+}
+
+.qitem.now {
+  background: rgba(127, 157, 255, 0.06);
+}
+
+.qitem.dragged {
+  z-index: 1;
+  border-radius: var(--radius-sm);
+  background: var(--raised);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+}
+
+.qlist.dragging {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.qgrip {
+  display: grid;
+  flex: 0 0 auto;
+  width: 18px;
+  height: 30px;
+  margin: 0 -6px 0 -4px;
+  color: var(--dim);
+  cursor: grab;
+  touch-action: none;
+  place-items: center;
+}
+
+.qgrip:hover {
+  color: var(--text);
+}
+
+.qgrip.off {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.qnum {
+  flex: 0 0 auto;
+  width: 20px;
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: 12px;
+  text-align: right;
+}
+
+.qmeta {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 0;
+}
+
+.qtitle {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qtitlebtn:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.qsub {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qsub.bad {
+  color: var(--red);
+}
+
+.qstate {
+  flex: 0 0 auto;
+  color: var(--amber);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.qtime,
+.qfinish {
+  flex: 0 0 auto;
+  width: 112px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.qfinish {
+  width: 78px;
+  color: var(--text);
+}
+
+.qcolumns .qtime,
+.qcolumns .qfinish {
+  color: inherit;
+  font-size: inherit;
+}
+
+.qcontrols {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.qitem .qcontrols {
+  width: 122px;
+}
+
+.qcontrols .btn.ghost {
+  border-color: transparent;
+}
+
+.qcontrols .qicon {
+  padding-right: 5px;
+  padding-left: 5px;
+}
+
+.qline {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.qline > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.qestimatenote {
+  margin: 8px 0 0;
+}
+
+/* ---------- queue: failures ---------- */
+.qfail {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.qfail .qcontrols {
+  gap: 6px;
+}
+
+.qreason {
+  color: var(--red);
+  font-size: 12.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- queue: add films ---------- */
+.qadd .qcardhead {
+  align-items: center;
+}
+
+.qaddsearch {
+  width: 220px;
+  padding: 6px 10px;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-field);
+  background: rgba(0, 0, 0, 0.2);
+  font-size: 12.5px;
+}
+
+.qadd input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+}
+
+.qaddtoggle {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.qadd .qcardhead .qaddtoggle {
+  margin-left: auto;
+}
+
+.qaddlist {
+  max-height: 264px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+
+.qaddfilm {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) minmax(0, 190px) 92px;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: var(--radius-xs);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.qaddfilm:hover {
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.qaddname,
+.qaddstage {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qaddyear {
+  color: var(--dim);
+}
+
+.qaddstage {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.qaddstage.wait {
+  color: var(--amber);
+}
+
+.qaddrate {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.qaddfoot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.qaddfoot .note {
+  flex: 1;
+  margin: 0;
+  text-align: right;
+}
+
+/* ---------- queue: activity and help ---------- */
+.qprogress {
+  max-height: 170px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.qprogress li {
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr);
+  gap: 8px;
+  padding: 3px 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.qprogress time {
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.qprogress li[data-tone="bad"] {
+  color: var(--red);
+}
+
+.qemptyline {
+  padding: 10px 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.qdisclosure {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.qdisclosure > summary {
+  width: fit-content;
+  padding: 4px 0;
+  cursor: pointer;
+}
+
+.qdisclosure > summary:hover {
+  color: var(--text);
+}
+
+.qraw {
+  margin-top: 6px;
+}
+
+.qlog {
+  max-height: 220px;
+  margin: 5px 0 8px;
+  padding: 10px 12px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-field);
+  background: rgba(0, 0, 0, 0.18);
+  color: #b9c3d6;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.qhelpgrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 24px;
+  padding: 6px 0 12px;
+}
+
+.qhelpgrid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  line-height: 1.5;
+}
+
+.qhelpgrid b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.qpath {
+  overflow: hidden;
+  font-family: var(--mono);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

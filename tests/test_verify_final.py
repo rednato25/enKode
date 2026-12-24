@@ -1,0 +1,728 @@
+"""Tests for the cross-platform 08-verify port (stdlib only, no real media)."""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from datetime import date
+from pathlib import Path
+from unittest import mock
+
+
+ROOT = Path(__file__).resolve().parents[1]
+ENGINE_DIR = ROOT / "_engines"
+if str(ENGINE_DIR) not in sys.path:
+    sys.path.insert(0, str(ENGINE_DIR))
+
+import verify_final as vf  # noqa: E402
+
+
+FAKE_FFPROBE = "fake-ffprobe"
+FAKE_MKVMERGE = "fake-mkvmerge"
+FAKE_MKVEXTRACT = "fake-mkvextract"
+FAKE_MKVPROPEDIT = "fake-mkvpropedit"
+
+
+class FakeRun:
+    """In-process replacement for subprocess-backed tool calls."""
+
+    def __init__(self) -> None:
+        self.commands: list[list[str]] = []
+        self.duration_text = "60.000000\n"
+        self.video = {
+            "codec_name": "h264",
+            "profile": "High",
+            "level": 41,
+            "width": 1920,
+            "height": 1080,
+            "pix_fmt": "yuv420p",
+            "r_frame_rate": "24000/1001",
+            "nb_frames": "1440",
+        }
+        self.side_data: list[dict] = []
+        self.audio = [
+            {
+                "codec_name": "ac3",
+                "profile": "Dolby Digital",
+                "channels": 6,
+                "bit_rate": "384000",
+                "tags": {"language": "eng"},
+                "disposition": {"default": 1},
+            }
+        ]
+        self.track_streams = [
+            {
+                "index": 1,
+                "codec_type": "audio",
+                "codec_name": "ac3",
+                "tags": {"DURATION": "00:01:00.000", "language": "eng"},
+            },
+            {
+                "index": 2,
+                "codec_type": "subtitle",
+                "codec_name": "subrip",
+                "tags": {"DURATION": "00:01:00.000", "language": "eng"},
+            },
+        ]
+        self.subtitles = [
+            {
+                "codec_name": "subrip",
+                "tags": {"language": "eng"},
+                "disposition": {"default": 0, "forced": 0},
+            }
+        ]
+        self.chapters = [{"id": 0, "start_time": "0.000000", "end_time": "60.000000"}]
+        self.mkv_tracks: list[dict] = []
+        self.attachments: list[dict] = []
+        self.source_title = "10667 kbps\n"
+        self.frames: list[dict] = []
+        self.tags_xml = (
+            "<Tags><Tag><Simple><Name>IMDB</Name><String>tt1234567</String></Simple>"
+            "<Simple><Name>TMDB</Name><String>movie/123</String></Simple></Tag></Tags>\n"
+        )
+
+    def __call__(self, args: list[str]) -> vf.ToolResult:
+        args = [str(part) for part in args]
+        self.commands.append(args)
+        tool = Path(args[0]).name.lower()
+        if tool == FAKE_FFPROBE:
+            return self._ffprobe(args)
+        if tool == FAKE_MKVMERGE:
+            return vf.ToolResult(
+                0,
+                json.dumps(
+                    {"tracks": self.mkv_tracks, "attachments": self.attachments}
+                ),
+            )
+        if tool == FAKE_MKVEXTRACT:
+            return vf.ToolResult(0, self.tags_xml)
+        if tool == FAKE_MKVPROPEDIT and "--delete-attachment" in args:
+            wanted = args[args.index("--delete-attachment") + 1]
+            self.attachments = [
+                attachment
+                for attachment in self.attachments
+                if str(attachment.get("id")) != str(wanted)
+            ]
+            return vf.ToolResult(0)
+        return vf.ToolResult(1, "", f"unexpected tool invocation: {args}")
+
+    def _ffprobe(self, args: list[str]) -> vf.ToolResult:
+        if "-show_frames" in args:
+            return vf.ToolResult(0, json.dumps({"frames": self.frames}))
+        if "-show_chapters" in args:
+            return vf.ToolResult(0, json.dumps({"chapters": self.chapters}))
+        if "-show_entries" in args:
+            entries = args[args.index("-show_entries") + 1]
+            if entries == "stream_side_data":
+                return vf.ToolResult(
+                    0,
+                    json.dumps(
+                        {"streams": [{"side_data_list": self.side_data}]}
+                    ),
+                )
+            if entries == "format=duration":
+                return vf.ToolResult(0, self.duration_text)
+            if entries.startswith("stream=index,codec_type,codec_name"):
+                return vf.ToolResult(
+                    0, json.dumps({"streams": self.track_streams})
+                )
+            if entries == "stream_tags=title":
+                return vf.ToolResult(0, self.source_title)
+        if "-select_streams" in args:
+            selector = args[args.index("-select_streams") + 1]
+            if selector == "v:0":
+                return vf.ToolResult(0, json.dumps({"streams": [self.video]}))
+            if selector == "a":
+                return vf.ToolResult(0, json.dumps({"streams": self.audio}))
+            if selector == "s":
+                return vf.ToolResult(0, json.dumps({"streams": self.subtitles}))
+        return vf.ToolResult(
+            1, "", "unexpected ffprobe invocation: " + " ".join(args)
+        )
+
+
+def make_fixture(root: Path, *, attachments: list[dict] | None = None) -> tuple[Path, FakeRun, Path]:
+    work = root / "work"
+    film_dir = work / "Film.2020.1080p.BluRay.DD5.1.x264-Small"
+    film_dir.mkdir(parents=True)
+    final = film_dir / "Film.2020.1080p.BluRay.DD5.1.x264-Small.mkv"
+    final.write_bytes(b"not-real-media")
+    source = root / "source.mkv"
+    source.write_bytes(b"not-real-media")
+    source_title = "10667 kbps"
+    (film_dir / "film.json").write_text(
+        json.dumps(
+            {"name": final.stem, "codec": "x264", "crf": 20, "source": str(source)}
+        ),
+        encoding="utf-8",
+    )
+    (film_dir / "encode.json").write_text(
+        json.dumps({"rc": "crf", "crf": 20}), encoding="utf-8"
+    )
+    log = "\n".join(
+        [
+            "x264 [info]: frame I:60    Avg QP:18.00  size:100000",
+            "x264 [info]: frame P:480   Avg QP:20.00  size: 50000",
+            "x264 [info]: frame B:900   Avg QP:9.00   size: 30000",
+            "x264 [info]: consecutive B-frames: 5.0% 10.0% 85.0%",
+            "encoded 1440 frames, 24.00 fps, 8000.00 kb/s, duration 0:01:00.00",
+        ]
+    ) + "\n"
+    (film_dir / "x264.log").write_text(log, encoding="utf-8")
+    (film_dir / "plan.txt").write_text(
+        "before\n[CRF result]\n  CRF used: 19\n  old line\n[after]\nkeep me\n",
+        encoding="utf-8",
+    )
+    (work / "_releases.csv").write_text(vf.CSV_HEADER + "\n", encoding="utf-8")
+    fake = FakeRun()
+    fake.source_title = source_title + "\n"
+    if attachments:
+        fake.attachments = [dict(attachment) for attachment in attachments]
+    return final, fake, source
+
+
+def cli_args(final: Path, *extra: str) -> list[str]:
+    # always name the work root: the default one is the real folder with the real _releases.csv
+    return [
+        "--file",
+        str(final),
+        "--work-root",
+        str(final.parent.parent),
+        "--ffprobe",
+        FAKE_FFPROBE,
+        "--mkvmerge",
+        FAKE_MKVMERGE,
+        "--mkvextract",
+        FAKE_MKVEXTRACT,
+        "--mkvpropedit",
+        FAKE_MKVPROPEDIT,
+        *extra,
+    ]
+
+
+class PureHelperTests(unittest.TestCase):
+    def test_duration_fraction_and_number_helpers(self) -> None:
+        self.assertAlmostEqual(vf.parse_fraction("24000/1001"), 23.976023976, places=6)
+        self.assertEqual(vf.parse_fraction("bad"), 0.0)
+        self.assertEqual(vf.parse_fraction("1/0"), 0.0)
+        self.assertEqual(vf.parse_duration_tag("01:02:03.5"), 3723.5)
+        self.assertIsNone(vf.parse_duration_tag("n/a"))
+        self.assertEqual(vf.format_clock(3723.5), "01:02:03")
+        self.assertEqual(vf.format_trimmed(23.976, 3), "23.976")
+        self.assertEqual(vf.format_trimmed(24.0, 3), "24")
+        self.assertEqual(vf.ps_int(2.5), 2)
+        self.assertEqual(vf.ps_int(3.5), 4)
+        self.assertEqual(vf.ps_int("8000.6"), 8001)
+        self.assertEqual(vf.format_scalar(18.0), "18")
+
+    def test_name_claims_and_dv_compatibility(self) -> None:
+        self.assertEqual(
+            vf.claimed_codec_from_name("Film.2019.1080p.BluRay.x265-Clear"), "x265"
+        )
+        self.assertEqual(vf.claimed_codec_from_name("Film.avc-Small"), "avc")
+        self.assertIsNone(vf.claimed_codec_from_name("Film.2019-Small"))
+        self.assertEqual(vf.claimed_resolution_from_name("Film.2160p-Small"), 2160)
+        self.assertEqual(vf.claimed_resolution_from_name("Film.720p-Small"), 720)
+        self.assertIsNone(vf.claimed_resolution_from_name("Film-Small"))
+        self.assertEqual(vf.dv_compat_kind(1), "DV + HDR10 compatible")
+        self.assertEqual(vf.dv_compat_kind(4), "DV + HLG compatible")
+        self.assertEqual(vf.dv_compat_kind("0"), "DV without compatibility layer")
+
+    def test_audio_name_tag_and_flac_signatures(self) -> None:
+        self.assertEqual(vf.audio_name_tag("eac3", 6), "ddp5.1")
+        self.assertEqual(vf.audio_name_tag("AC3", "2"), "dd2.0")
+        self.assertEqual(vf.audio_name_tag("flac", 8), "flac7.1")
+        self.assertEqual(vf.audio_name_tag("ac3", 5), "dd5.0")
+        self.assertIsNone(vf.audio_name_tag("opus", 2))
+        self.assertEqual(
+            vf.decode_codec_private_data("7265666572656e6365"), "reference"
+        )
+        self.assertEqual(
+            vf.flac_encoder_verdict("reference libFLAC 1.4.3 20230623"),
+            ("ok", "libFLAC 1.4.3"),
+        )
+        self.assertEqual(
+            vf.flac_encoder_verdict("encoder Lavf60.16.100"), ("ffmpeg", "Lavf60.16.100")
+        )
+        self.assertEqual(vf.flac_encoder_verdict(""), ("unknown", None))
+
+    def test_log_statistics_and_summary_parsing(self) -> None:
+        text = (
+            "x265 [info]: frame I: 1, Avg QP:1.00\n"
+            "noise\n"
+            "x265 [info]: frame I: 2, Avg QP:2.00\n"
+            "x265 [info]: frame P: 3\n"
+            "encoded 6 frames in 1.0s (6.0 fps), 100.00 kb/s\n"
+            "x265 [info]: frame I: 9\n"
+            "x265 [info]: frame B: 9\n"
+            "encoded 18 frames in 2.0s (9.0 fps), 200.00 kb/s\n"
+        )
+        self.assertEqual(
+            vf.extract_stat_lines(text),
+            [
+                "x265 [info]: frame I: 9",
+                "x265 [info]: frame B: 9",
+                "encoded 18 frames in 2.0s (9.0 fps), 200.00 kb/s",
+            ],
+        )
+        self.assertEqual(
+            vf.parse_encode_summary("encoded 1440 frames, 24.00 fps, 8000.00 kb/s, duration 1"),
+            (1440, 24.0, 8000.0),
+        )
+        self.assertEqual(
+            vf.parse_encode_summary(
+                "encoded 162737 frames in 55624.48s (2.93 fps), 23736.79 kb/s, Avg QP:21.63"
+            ),
+            (162737, 2.93, 23736.79),
+        )
+        self.assertIsNone(vf.parse_encode_summary("nothing here"))
+        self.assertEqual(vf.last_bqp("frame B: 5, Avg QP:21.85\nframe B: 6 Avg QP:22.5\n"), 22.5)
+
+    def test_starved_targets_and_verdicts(self) -> None:
+        self.assertEqual(vf.starved_targets(9.0, 10.667, "h264"), (8.0, 8.0, 8.0))
+        self.assertEqual(vf.starved_targets(9.0, 10.667, "hevc"), (8.0, 8.0, 9.0))
+        self.assertEqual(vf.starved_targets(5.0, 10.0, "h264"), (7.5, 5.0, 5.0))
+        self.assertIsNone(vf.starved_targets(None, 10.0, "h264"))
+        self.assertIsNone(vf.starved_targets(9.0, None, "h264"))
+        self.assertEqual(vf.verdict_kind(0.5, 8.0), "close")
+        self.assertEqual(vf.verdict_kind(-1.0, 8.0), "under")
+        self.assertEqual(vf.verdict_kind(1.0, 8.0), "over")
+
+    def test_crf_blocks_and_plan_update_helpers(self) -> None:
+        lines = [
+            "before",
+            "[CRF result]",
+            "  old",
+            "[next section]",
+            "keep me",
+        ]
+        self.assertEqual(vf.strip_crf_block(lines), ["before", "[next section]", "keep me"])
+        block = vf.build_crf_block("20", 8000.4, 9.0, 8.0, 8.0)
+        self.assertEqual(
+            block,
+            [
+                "[CRF result]",
+                "  CRF used: 20",
+                "  bitrate: 8000 kbps",
+                "  B Avg QP: 9.00  ->  target 8.0 Mbps",
+                "  verdict: 8.0 Mbps (0.0 vs target)",
+            ],
+        )
+        self.assertEqual(
+            vf.extract_crf_used(
+                "x265 [INFO]: Rate Control / qCompress : CRF-18.2 / 0.60", "20"
+            ),
+            "18.2",
+        )
+        self.assertEqual(vf.extract_crf_used("--crf 19.9", "20"), "19.9")
+        self.assertEqual(vf.extract_crf_used("", "20"), "20")
+        self.assertEqual(vf.release_crf_value("", "2-pass 18000"), "")
+        self.assertEqual(vf.release_crf_value("", "18.2"), "18.2")
+
+    def test_release_row_helpers(self) -> None:
+        self.assertTrue(vf.is_release_name("Film.1080p.x264-Small"))
+        self.assertTrue(vf.is_release_name("Film.1080p.x264-Clearv2"))
+        self.assertTrue(vf.is_release_name("Film.1080p.x264-Small"))
+        self.assertFalse(vf.is_release_name("Film.1080p.x264-NoGroup"))
+        self.assertFalse(vf.is_release_name("Film.1080p.x264-Clear222"))
+        self.assertEqual(
+            vf.release_candidates("Film.1080p.x264-Small"),
+            ["Film.1080p.x264-Small", "Film.1080p.REPACK.x264-Small"],
+        )
+        self.assertEqual(
+            vf.release_candidates("Film.1080p.REPACK.x264-Small"),
+            ["Film.1080p.REPACK.x264-Small", "Film.1080p.x264-Small"],
+        )
+        rows = [
+            vf.CSV_HEADER,
+            "Film.1080p.REPACK.x264-Small,compact,x264,DD5.1,BluRay,REPACK,20,rec,8000,9.00,10667,2026-01-01",
+        ]
+        self.assertEqual(
+            vf.find_release_row(rows, "Film.1080p.x264-Small"),
+            (1, "Film.1080p.REPACK.x264-Small"),
+        )
+        self.assertEqual(vf.find_release_row([vf.CSV_HEADER], "Missing-Small"), (-1, "Missing-Small"))
+
+    def test_tags_and_source_helpers(self) -> None:
+        found = vf.parse_tags_text(
+            "<Tag><Simple><Name>imdb</Name><String> tt123 </String></Simple>"
+            "<Simple><Name>TMDB</Name><String>movie/5</String></Simple>"
+            "<Simple><Name>TVDB2</Name><String>movies/7</String></Simple></Tag>"
+        )
+        self.assertEqual(
+            found, {"IMDB": "tt123", "TMDB": "movie/5", "TVDB2": "movies/7"}
+        )
+        self.assertEqual(vf.parse_tags_text("no tags"), {})
+        raw = '{"source":"D:\\\\films\\\\a.mkv"}'
+        self.assertEqual(
+            vf.source_from_film_json(raw, None), "D:\\films\\a.mkv"
+        )
+        self.assertEqual(
+            vf.source_from_film_json("", {"source": "/home/me/a.mkv"}),
+            "/home/me/a.mkv",
+        )
+        self.assertEqual(vf.source_from_film_json("", None), "")
+
+
+class ToolResolutionTests(unittest.TestCase):
+    def test_tool_paths_and_override_precedence(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ff_dir = root / "ff"
+            mkv_dir = root / "mkv"
+            ff_dir.mkdir()
+            mkv_dir.mkdir()
+            (ff_dir / "ffprobe.exe").write_bytes(b"")
+            (mkv_dir / "mkvmerge.exe").write_bytes(b"")
+            (root / "tool_paths.json").write_text(
+                json.dumps(
+                    {"ffmpeg_bin": str(ff_dir), "mkvtoolnix_bin": str(mkv_dir)}
+                ),
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                vf.load_tool_paths(root),
+                {"ffmpeg_bin": str(ff_dir), "mkvtoolnix_bin": str(mkv_dir)},
+            )
+
+            calls: list[str] = []
+
+            def fake_which(name: str) -> str | None:
+                calls.append(name)
+                if name in {"mkvextract.exe", "mkvpropedit.exe"}:
+                    return "/found/" + name
+                return None
+
+            args = argparse.Namespace(
+                ffprobe=None,
+                mkvmerge="custom-mkvmerge",
+                mkvextract=None,
+                mkvpropedit=None,
+            )
+            tools = vf.resolve_tools(args, root, windows=True, which=fake_which)
+            self.assertEqual(tools.ffprobe, str(ff_dir / "ffprobe.exe"))
+            self.assertEqual(tools.mkvmerge, "custom-mkvmerge")
+            self.assertEqual(tools.mkvextract, "/found/mkvextract.exe")
+            self.assertEqual(tools.mkvpropedit, "/found/mkvpropedit.exe")
+            self.assertNotIn("mkvmerge.exe", calls)
+
+    def test_which_fallback_and_posix_names(self) -> None:
+        seen: list[str] = []
+
+        def fake_which(name: str) -> str | None:
+            seen.append(name)
+            return "/usr/bin/" + name
+
+        self.assertEqual(
+            vf.resolve_tool(None, "/does/not/exist", "ffprobe", windows=False, which=fake_which),
+            "/usr/bin/ffprobe",
+        )
+        self.assertEqual(seen, ["ffprobe"])
+        self.assertEqual(vf.executable_name("ffprobe", windows=False), "ffprobe")
+        self.assertEqual(vf.executable_name("ffprobe", windows=True), "ffprobe.exe")
+        self.assertEqual(
+            vf.resolve_tool("special-probe", None, "ffprobe", windows=False, which=lambda _: None),
+            "special-probe",
+        )
+
+    def test_missing_or_invalid_tool_paths_is_empty(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertEqual(vf.load_tool_paths(root), {})
+            (root / "tool_paths.json").write_text("{not json", encoding="utf-8")
+            self.assertEqual(vf.load_tool_paths(root), {})
+
+
+class CliBasicsTests(unittest.TestCase):
+    def test_missing_file_is_an_error_without_tools(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = Path(tmp) / "missing.mkv"
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                code = vf.main(["--file", str(missing)])
+            text = output.getvalue()
+            self.assertNotEqual(code, 0)
+            self.assertRegex(text, r"(?m)^\s*ERROR\s+File not found:")
+
+    def test_parser_exposes_contract_options(self) -> None:
+        help_text = vf.build_parser().format_help()
+        for option in (
+            "--file",
+            "--no-prompt",
+            "--ffprobe",
+            "--mkvmerge",
+            "--mkvextract",
+            "--mkvpropedit",
+            "--group",
+        ):
+            self.assertIn(option, help_text)
+
+
+class FakeFlowTests(unittest.TestCase):
+    def run_cli(
+        self,
+        final: Path,
+        fake: FakeRun,
+        *extra: str,
+        stdin: object | None = None,
+    ) -> tuple[int, str]:
+        stdout = io.StringIO()
+        patches = [mock.patch.object(vf, "run_tool", new=fake)]
+        if stdin is not None:
+            patches.append(mock.patch.object(sys, "stdin", new=stdin))
+        with contextlib.ExitStack() as stack:
+            for active in patches:
+                stack.enter_context(active)
+            with contextlib.redirect_stdout(stdout):
+                code = vf.main(cli_args(final, *extra))
+        return code, stdout.getvalue()
+
+    def test_happy_path_writes_plan_and_release_row_only(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            final, fake, _source = make_fixture(root)
+            film_dir = final.parent
+            work = film_dir.parent
+            original_final = final.read_bytes()
+
+            code, text = self.run_cli(final, fake, "--no-prompt", stdin=io.StringIO(""))
+
+            self.assertEqual(code, 0, text)
+            self.assertIn("[video]", text)
+            self.assertIn("[name vs stream]", text)
+            self.assertIn("[audio]", text)
+            self.assertIn("[subtitles] 1", text)
+            self.assertIn("[chapters] 1", text)
+            self.assertIn("[log]", text)
+            self.assertIn("[starved]  B QP vs 75% of source", text)
+            self.assertIn("close to target", text)
+            self.assertIn("In plan.txt: [CRF result] written.", text)
+            self.assertIn("[releases.csv] row written:", text)
+            self.assertIn("  IMDB   tt1234567", text)
+            self.assertTrue(text.rstrip().endswith("OK: nothing to fix."))
+
+            self.assertEqual(
+                (film_dir / "plan.txt").read_text(encoding="utf-8").splitlines(),
+                [
+                    "before",
+                    "[after]",
+                    "keep me",
+                    "[CRF result]",
+                    "  CRF used: 20",
+                    "  bitrate: 8000 kbps",
+                    "  B Avg QP: 9.00  ->  target 8.0 Mbps",
+                    "  verdict: 8.0 Mbps (0.0 vs target)",
+                ],
+            )
+            rows = (work / "_releases.csv").read_text(encoding="utf-8").splitlines()
+            self.assertEqual(
+                rows,
+                [
+                    vf.CSV_HEADER,
+                    "Film.2020.1080p.BluRay.DD5.1.x264-Small,compact,x264,DD5.1,"
+                    "BluRay,,20,,8000,9.00,10667,"
+                    + date.today().strftime("%Y-%m-%d"),
+                ],
+            )
+            self.assertEqual(final.read_bytes(), original_final)
+            self.assertFalse((film_dir / "final_verify.json").exists())
+
+    def rows(self, final: Path) -> list[str]:
+        return (final.parent.parent / "_releases.csv").read_text(encoding="utf-8").splitlines()
+
+    def test_only_films_directly_under_the_work_root_are_logged(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            final, fake, _source = make_fixture(root)
+            other = root / "elsewhere"
+            other.mkdir()
+            code, text = self.run_cli(final, fake, "--no-prompt", "--work-root", str(other), stdin=io.StringIO(""))
+            self.assertEqual(code, 0, text)
+            self.assertEqual(self.rows(final), [vf.CSV_HEADER])
+            self.assertIn("[releases.csv] skip: not a film folder of", text)
+
+    def test_test_folders_are_never_logged(self) -> None:
+        self.assertTrue(vf.is_logged_film(Path("/w/Film/Film.mkv"), Path("/w")))
+        for path, root in (
+            ("/w/_x265_tests/Film/Film.mkv", "/w"),
+            ("/w/Film/old_crf19/Film.mkv", "/w"),
+            ("/w/_selftest/Film.mkv", "/w"),
+            ("/films/_tests/work/Film/Film.mkv", "/films/_tests/work"),
+        ):
+            with self.subTest(path):
+                self.assertFalse(vf.is_logged_film(Path(path), Path(root)))
+
+    def test_the_recommended_crf_of_the_tests_is_logged(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            final, fake, _source = make_fixture(Path(tmp))
+            (final.parent / "tests").mkdir()
+            (final.parent / "tests" / "crf_points.json").write_text(
+                json.dumps({"codec": "x264", "points": [[19, 9000, 20]], "recommended": 18.6}), encoding="utf-8")
+            self.run_cli(final, fake, "--no-prompt", stdin=io.StringIO(""))
+            self.assertEqual(self.rows(final)[1].split(",")[6:8], ["20", "18.6"])
+            (final.parent / "tests" / "crf_points.json").unlink()
+            self.run_cli(final, fake, "--no-prompt", stdin=io.StringIO(""))
+            self.assertEqual(self.rows(final)[1].split(",")[7], "18.6")    # known value stays
+
+    def test_wide_pictures_keep_their_resolution_name(self) -> None:
+        # 2.75:1 at 1080p is 1920x698; the height alone said "not 1080p"
+        for claimed, width, height, ok in (
+            (1080, 1920, 1080, True), (1080, 1920, 698, True), (1080, 1440, 1080, True), (1080, 960, 540, False),
+            (1080, 1280, 720, True), (1080, 1280, 536, False), (1080, 3840, 2160, False),
+            (720, 1280, 464, True), (720, 1280, 366, True), (720, 640, 360, False), (720, 1920, 1080, False),
+            (2160, 3840, 1396, True), (2160, 1920, 1080, False),
+        ):
+            with self.subTest(claimed=claimed, size=(width, height)):
+                self.assertEqual(vf.resolution_matches(claimed, width, height), ok)
+
+    def test_source_tag(self) -> None:
+        for name, want in (
+            ("Show.S01E01.1080p.WEBRip.DD5.1.x264-Clear", "WEBRip"),
+            ("Show.S01E01.1080p.WEB-DL.DD5.1.x264-Clear", "WEB-DL"),
+            ("Film.2020.2160p.UHD.WEB-DL.DD5.1.x265-Clear", "WEB-DL"),
+            ("Film.2020.1080p.UHD.BluRay.DD5.1.x265-Clear", "UHD.BluRay"),
+            ("Film.2020.1080p.BluRay.DD5.1.x264-Clear", "BluRay"),
+            ("Charlottes.Web.2006.1080p.BluRay.DD5.1.x264-Clear", "BluRay"),
+        ):
+            with self.subTest(name):
+                self.assertEqual(vf.source_tag(name), want)
+
+    def test_hdr10plus_in_the_name_must_be_in_the_stream(self) -> None:
+        for side, code in (([{"side_data_type": "HDR Dynamic Metadata SMPTE2094-40 (HDR10+)"}], 0), ([], 1)):
+            with self.subTest(side=side), tempfile.TemporaryDirectory() as tmp:
+                final, fake, _source = make_fixture(Path(tmp))
+                named = final.with_name("Film.2020.1080p.UHD.BluRay.HDR10+.DD5.1.x264-Small.mkv")
+                final.rename(named)
+                fake.frames = [{"color_transfer": "smpte2084", "side_data_list": side}]
+                got, text = self.run_cli(named, fake, "--no-prompt", stdin=io.StringIO(""))
+                self.assertEqual(got, code, text)
+
+    def test_no_prompt_and_noninteractive_input_leave_attachments_alone(self) -> None:
+        for extra, stdin in (
+            (("--no-prompt",), io.StringIO("")),
+            ((), io.StringIO("")),
+        ):
+            with self.subTest(extra=extra), tempfile.TemporaryDirectory() as tmp:
+                final, fake, _source = make_fixture(
+                    Path(tmp),
+                    attachments=[
+                        {
+                            "id": 1,
+                            "file_name": "cover.jpg",
+                            "content_type": "image/jpeg",
+                        }
+                    ],
+                )
+                original = final.read_bytes()
+                code, text = self.run_cli(final, fake, *extra, stdin=stdin)
+                self.assertEqual(code, 1, text)
+                self.assertRegex(
+                    text, r"(?m)^\s*ERROR\s+1 attachments in file:$"
+                )
+                self.assertIn("id 1: cover.jpg (image/jpeg)", text)
+                self.assertIn("file not touched", text)
+                self.assertFalse(
+                    any(
+                        Path(command[0]).name.lower() == FAKE_MKVPROPEDIT
+                        for command in fake.commands
+                    )
+                )
+                self.assertEqual(final.read_bytes(), original)
+                self.assertEqual(len(fake.attachments), 1)
+
+    def test_interactive_yes_removes_attachments_and_clears_error(self) -> None:
+        class InteractiveInput(io.StringIO):
+            def isatty(self) -> bool:
+                return True
+
+        with tempfile.TemporaryDirectory() as tmp:
+            final, fake, _source = make_fixture(
+                Path(tmp),
+                attachments=[
+                    {"id": 7, "file_name": "cover.jpg", "content_type": "image/jpeg"}
+                ],
+            )
+            code, text = self.run_cli(
+                final, fake, stdin=InteractiveInput("y\n")
+            )
+            self.assertEqual(code, 0, text)
+            self.assertIn("attachments removed", text)
+            self.assertTrue(text.rstrip().endswith("OK: nothing to fix."))
+            self.assertEqual(fake.attachments, [])
+            delete_calls = [
+                command
+                for command in fake.commands
+                if Path(command[0]).name.lower() == FAKE_MKVPROPEDIT
+            ]
+            self.assertEqual(len(delete_calls), 1)
+            self.assertEqual(delete_calls[0][2:], ["--delete-attachment", "7"])
+
+    def test_missing_log_warns_but_does_not_write_plan_or_crash(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            final, fake, _source = make_fixture(Path(tmp))
+            (final.parent / "x264.log").unlink()
+            old_plan = (final.parent / "plan.txt").read_text(encoding="utf-8")
+            code, text = self.run_cli(final, fake, "--no-prompt", stdin=io.StringIO(""))
+            self.assertEqual(code, 0, text)
+            self.assertRegex(text, r"(?m)^\s*WARNING\s+log not found for ")
+            self.assertIn("Done, with", text)
+            self.assertEqual(
+                (final.parent / "plan.txt").read_text(encoding="utf-8"), old_plan
+            )
+
+
+FFMPEG = Path(shutil.which("ffmpeg") or "ffmpeg.exe")
+
+
+@unittest.skipUnless(os.name == "nt" and FFMPEG.is_file(), "PowerShell verifier")
+class PowerShellVerifierTests(unittest.TestCase):
+    """The same CSV rules in 08-verify.ps1, on a tiny real file. Every call names a temporary work root."""
+
+    def verify(self, final: Path, work_root: Path) -> str:
+        result = subprocess.run(
+            ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ENGINE_DIR / "08-verify.ps1"),
+             "-File", str(final), "-NoPrompt", "-WorkRoot", str(work_root)],
+            capture_output=True, text=True, errors="replace")
+        return result.stdout + result.stderr
+
+    def test_csv_rules(self) -> None:
+        # refuse to run against a script that ignores -WorkRoot: it would write to the real CSV
+        script = (ENGINE_DIR / "08-verify.ps1").read_text(encoding="utf-8")
+        self.assertIn("[string]$WorkRoot", script)
+        self.assertNotRegex(script, r"(?m)^\$csv = '")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            base = "Tiny.Show.S01E01.1080p.WEBRip.AAC1.0.x264-Clear"
+            film_dir = root / "work" / base
+            (film_dir / "tests").mkdir(parents=True)
+            final = film_dir / (base + ".mkv")
+            subprocess.run([str(FFMPEG), "-v", "error", "-f", "lavfi", "-i", "color=s=64x64:d=1", "-f", "lavfi", "-i",
+                            "anullsrc=cl=mono:d=1", "-t", "1", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac",
+                            str(final)], check=True)
+            (film_dir / "tests" / "crf_points.json").write_text('{"points": [], "recommended": 18.6}', encoding="utf-8")
+            csv = root / "work" / "_releases.csv"
+            csv.write_text(vf.CSV_HEADER + "\n", encoding="utf-8")
+            other = root / "other"
+            other.mkdir()
+            (other / "_releases.csv").write_text(vf.CSV_HEADER + "\n", encoding="utf-8")
+
+            text = self.verify(final, other)
+            self.assertIn("[releases.csv] skip: not a film folder of", text)
+            self.assertEqual((other / "_releases.csv").read_text(encoding="utf-8").splitlines(), [vf.CSV_HEADER])
+            self.assertEqual(csv.read_text(encoding="utf-8").splitlines(), [vf.CSV_HEADER])
+
+            text = self.verify(final, root / "work")
+            cells = csv.read_text(encoding="utf-8").splitlines()[1].split(",")
+            self.assertEqual((cells[0], cells[4], cells[7]), (base, "WEBRip", "18.6"), text)
+
+
+if __name__ == "__main__":
+    unittest.main()

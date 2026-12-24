@@ -1,0 +1,256 @@
+/* ---------- encode: choosing the rate ---------- */
+.ratepanel-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.ratefield {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 11px;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-field);
+  background: rgba(0, 0, 0, 0.26);
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.ratefield:focus-within {
+  border-color: rgba(127, 157, 255, 0.55);
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.ratefield:has(input[aria-invalid="true"]) {
+  border-color: rgba(239, 178, 92, 0.5);
+}
+
+.ratefield input {
+  width: 66px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ratefield input:disabled {
+  color: var(--muted);
+}
+
+.ratefield small {
+  color: var(--dim);
+}
+
+.ratepanel .note {
+  margin: 0;
+}
+
+.ratefacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 30px;
+  margin: 12px 0 0;
+}
+
+.ratefacts > div {
+  min-width: 84px;
+}
+
+.ratefacts dt {
+  color: var(--dim);
+  font-size: 11.5px;
+}
+
+.ratefacts dd {
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+
+.ratefacts .ratefacts-note {
+  color: var(--dim);
+  font-size: 11.5px;
+  font-weight: 400;
+}
+
+.ratepanel-note {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.ratepanel-note .linkbutton {
+  font-size: inherit;
+}
+
+.encodeactionsrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.queuednote {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.queuednote b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* ---------- encode: page ---------- */
+.encodebody {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.encodebody h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.encodestart-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 26px;
+  margin-bottom: 6px;
+}
+
+.encodestart-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+}
+
+.encodeplan {
+  margin: 8px 0 10px;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.encodeplan li + li {
+  margin-top: 4px;
+}
+
+.settingslist {
+  margin: 6px 0 0;
+}
+
+.settingslist > div {
+  display: grid;
+  grid-template-columns: 82px minmax(0, 1fr);
+  gap: 10px;
+  padding: 3px 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.settingslist dt {
+  color: var(--dim);
+}
+
+.settingslist dd {
+  margin: 0;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.settingplanned {
+  margin-left: 8px;
+  color: var(--dim);
+  font-size: 11.5px;
+}
+
+.encoderun-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.encoderun-head > div:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.encoderun-head .note {
+  margin: 2px 0 0;
+}
+
+.encoderun-percent {
+  color: var(--text);
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 30px;
+}
+
+.encoderun .bar {
+  height: 7px;
+  margin: 12px 0 0;
+}
+
+.encpaused {
+  margin-left: 8px;
+  color: var(--amber);
+  font-size: 12px;
+}
+
+.resulttable {
+  margin-top: 10px;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.resulttable th,
+.resulttable td {
+  padding: 4px 36px 4px 0;
+  color: var(--text);
+  font-weight: 400;
+  text-align: left;
+}
+
+.resulttable thead th,
+.resulttable tbody th {
+  color: var(--dim);
+}
+
+.resulttable td + td {
+  color: var(--muted);
+}
+
+.encodebody .stepper {
+  padding: 8px 4px 7px;
+}
+
+.encodelog .logbox {
+  min-height: 0;
+  margin-top: 0;
+  padding: 8px 10px;
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre;
+}

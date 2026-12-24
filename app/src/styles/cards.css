@@ -1,0 +1,23 @@
+/* ---------- cards, key/value lists, file chips ---------- */
+.card {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: rgba(255, 255, 255, 0.015);
+}
+
+.card h2 {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+
+.note {
+  margin-top: 9px;
+  color: var(--dim);
+  font-size: 11.5px;
+  line-height: 1.55;
+}

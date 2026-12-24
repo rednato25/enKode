@@ -1,0 +1,220 @@
+import { useState } from "react";
+import type { Film, TestRowData } from "../data/types";
+import { Button } from "../components/Button";
+import { EncodeActions, type EncodeQueueState } from "../components/encode/EncodeActions";
+import { RatePanel } from "../components/encode/RatePanel";
+import { Icon } from "../components/Icon";
+import { TestRunBar, type TestMode } from "../components/tests/TestRunBar";
+import { TestsTable } from "../components/tests/TestsTable";
+import { isBitrateFilm, parseRate, rateDoubt, savedRate } from "../lib/batch";
+import { testStep } from "../lib/filmStage";
+import type { SampleRequest } from "../lib/queue";
+import { encodeProgress, wholePercent } from "../lib/queueEstimate";
+import { formatEstimate } from "../lib/encodeEstimate";
+import { sampleText } from "../lib/testSample";
+import { useRebasedDraft } from "../lib/rebaseDraft";
+
+interface TestsScreenProps {
+  film: Film;
+  films: readonly Film[];
+  busy: boolean;
+  blockedReason?: string;
+  autoSupported: boolean;
+  sampleSupported: boolean;
+  /** The engine records when the CRF was chosen. */
+  rateKnown: boolean;
+  queue: EncodeQueueState;
+  testLog?: { live: boolean; onOpen: () => void };
+  onRunTests: (value: string, variants: string[], mode: TestMode, sample?: SampleRequest) => void;
+  onQueueTests: (value: string, variants: string[], mode: TestMode, sample?: SampleRequest) => void;
+  onBuildTable: () => void;
+  onOpenVsView: () => void;
+  onUseCrf: (crf: string) => Promise<boolean>;
+  onUseSettings: (row: TestRowData) => Promise<boolean>;
+  onStartEncode: () => void;
+  onQueueEncode: () => void;
+  onOpenQueue: () => void;
+}
+
+/** The recommendation to begin with: the user still has to press Use CRF. */
+function firstRate(film: Film, chosen: boolean): string {
+  const recommended = film.crfModel?.recommended;
+  return !chosen && !isBitrateFilm(film) && recommended != null ? String(recommended) : savedRate(film);
+}
+
+export function TestsScreen({
+  film,
+  films,
+  busy,
+  blockedReason,
+  autoSupported,
+  sampleSupported,
+  rateKnown,
+  queue,
+  testLog,
+  onRunTests,
+  onQueueTests,
+  onBuildTable,
+  onOpenVsView,
+  onUseCrf,
+  onUseSettings,
+  onStartEncode,
+  onQueueEncode,
+  onOpenQueue,
+}: TestsScreenProps) {
+  const [saving, setSaving] = useState(false);
+  const bitrate = isBitrateFilm(film);
+  const tests = film.tests;
+  // Without rate_set nobody knows when the CRF was chosen; do not nag then.
+  const encoded = Boolean(film.videoReady || film.hasFinal);
+  const chosen = bitrate || encoded || !rateKnown || rateDoubt(film) === null;
+  const { draft: rate, setDraft: setRate } = useRebasedDraft(firstRate(film, chosen));
+  const typed = parseRate(film, rate);
+  const applied = chosen && typed !== null && typed === Number(savedRate(film));
+  const locked = busy || saving;
+  const running = film.jobPhase === "test";
+  const live = running ? encodeProgress(film) : null;
+  const step = testStep(film);
+
+  const run = (work: Promise<boolean>) => {
+    setSaving(true);
+    void work.finally(() => setSaving(false));
+  };
+  const applyCrf = (crf: number) => run(onUseCrf(String(crf)));
+
+  return (
+    <div className="testsbody">
+      {film.crfModel && !bitrate ? (
+        <section className="card testschoice" aria-label="Choose the CRF">
+          <RatePanel
+            film={film}
+            films={films}
+            value={rate}
+            onChange={setRate}
+            disabled={locked || Boolean(queue.position)}
+            onSubmit={() => {
+              if (typed !== null && !applied) applyCrf(typed);
+            }}
+          >
+            {queue.position || (applied && !encoded) ? (
+              <EncodeActions
+                queue={queue}
+                blockedReason={blockedReason}
+                disabled={locked}
+                onStart={onStartEncode}
+                onQueue={onQueueEncode}
+                onOpenQueue={onOpenQueue}
+              />
+            ) : applied ? (
+              <span className="testinuse">
+                <Icon name="check" size={13} strokeWidth={2.4} />
+                Used for the encode
+              </span>
+            ) : (
+              <Button
+                variant={encoded ? "default" : "primary"}
+                disabled={locked || typed === null}
+                onClick={() => {
+                  if (typed !== null) applyCrf(typed);
+                }}
+              >
+                {saving ? "Saving…" : `Use CRF ${typed ?? ""}`.trim()}
+              </Button>
+            )}
+          </RatePanel>
+        </section>
+      ) : null}
+
+      <TestRunBar
+        film={film}
+        autoSupported={autoSupported}
+        sampleSupported={sampleSupported}
+        disabled={busy}
+        blockedReason={blockedReason ?? (queue.running ? "The queue is running." : undefined)}
+        queueWorking={queue.working}
+        primary={!tests && !running && !encoded}
+        onRun={onRunTests}
+        onQueue={onQueueTests}
+      />
+
+      {live ? (
+        <div
+          className="testsprogress"
+          role="progressbar"
+          aria-label="Tests"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={wholePercent(live.percent)}
+        >
+          <span style={{ width: `${live.percent}%` }} />
+        </div>
+      ) : null}
+      {running || testLog ? (
+        <div className="testsstatus" role="status">
+          {running ? (
+            <span>
+              {[
+                live ? `${wholePercent(live.percent)}%` : "Tests are running",
+                step,
+                live?.remainingSeconds ? `${formatEstimate(live.remainingSeconds)} left` : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+              . The table fills in when they finish.
+            </span>
+          ) : null}
+          {testLog ? (
+            <button type="button" className="linkbutton" onClick={testLog.onOpen}>
+              {testLog.live ? "Show the live log" : "Show the last test log"}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {tests ? (
+        <>
+          <TestsTable
+            film={film}
+            rows={tests.rows}
+            disabled={locked || Boolean(queue.position)}
+            chosen={chosen}
+            onUseCrf={applyCrf}
+            onUseSettings={(row) => run(onUseSettings(row))}
+          />
+          <div className="testsfoot">
+            <span className="note">
+              {sampleText(film.testSample, film)} The numbers above the table are for the full film.
+              {sampleSupported && film.testSample?.joined
+                ? " This sample is from an older version and lost some frames where its scenes meet; choose “cut again” before new tests."
+                : null}
+            </span>
+            {tests.files.length ? (
+              <Button
+                size="sm"
+                icon={<Icon name="external" size={14} />}
+                title="All tests next to the source, one tab each, on the same frames."
+                onClick={onOpenVsView}
+              >
+                Compare in VSView
+              </Button>
+            ) : null}
+          </div>
+        </>
+      ) : film.hasTests ? (
+        <div className="testsempty">
+          <p>There are test logs, but no table yet.</p>
+          <Button disabled={locked || Boolean(blockedReason)} title={blockedReason ?? "film teste"} onClick={onBuildTable}>
+            Build the table
+          </Button>
+        </div>
+      ) : running ? null : (
+        <div className="testsempty">
+          <p>
+            Tests encode short samples of this film and measure bitrate and VMAF. You choose the CRF from the results; nothing
+            starts on its own.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}

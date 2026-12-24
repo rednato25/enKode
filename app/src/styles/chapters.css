@@ -1,0 +1,372 @@
+/* ---------- chapters ---------- */
+.chaptersbody {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.chaptershead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.chapterstitle {
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 640;
+  letter-spacing: -0.01em;
+}
+
+.chapterssub {
+  max-width: 720px;
+  margin-top: 4px;
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+
+.chaptersactions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.chap-loading {
+  padding: 24px 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.card.chap-loaderror {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  border-color: rgba(255, 125, 125, 0.25);
+  color: var(--red);
+}
+
+.chap-loaderror div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.chapmeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 14px;
+  min-height: 28px;
+  padding: 2px 2px 4px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.chapmetaitem b {
+  color: var(--text);
+  font-family: var(--mono);
+  font-weight: 620;
+}
+
+.chapqpstate {
+  display: inline-flex;
+  flex: 1 1 360px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px 7px;
+  margin-left: auto;
+  text-align: right;
+}
+
+.chapqpstate i {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--amber);
+  box-shadow: 0 0 0 3px var(--amber-soft);
+}
+
+.chapqpstate.ok i {
+  background: var(--green);
+  box-shadow: 0 0 0 3px var(--green-soft);
+}
+
+.chapqpstate.bad i {
+  background: var(--red);
+  box-shadow: 0 0 0 3px var(--red-soft);
+}
+
+.chapqpstate b {
+  color: var(--text);
+  font-weight: 620;
+}
+
+.chapqpstate > span {
+  color: var(--dim);
+}
+
+.chapnotice,
+.chapwarning,
+.chap-alert {
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-field);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.chapnotice {
+  border-color: rgba(91, 211, 156, 0.25);
+  background: var(--green-soft);
+  color: #b6ecd2;
+}
+
+.chapwarning {
+  border-color: rgba(239, 178, 92, 0.25);
+  background: var(--amber-soft);
+  color: #f3d39f;
+}
+
+.chap-alert {
+  border-color: rgba(255, 125, 125, 0.28);
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+.card.chapterscard {
+  min-width: 0;
+  padding: 8px 10px 9px;
+}
+
+.chaptablehead,
+.chaprow {
+  display: grid;
+  grid-template-columns: 32px minmax(140px, 0.28fr) minmax(220px, 1fr) 72px 106px 94px;
+  align-items: center;
+  gap: 8px;
+}
+
+.chaptablehead {
+  padding: 0 2px 6px;
+  border-bottom: 1px solid var(--line);
+  color: var(--dim);
+  font-size: 9px;
+  font-weight: 650;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.chaprow {
+  padding: 6px 2px;
+  border-bottom: 1px solid var(--line);
+}
+
+.chaprow:last-child {
+  border-bottom: 0;
+}
+
+.chapnum {
+  color: var(--dim);
+  font-size: 10.5px;
+  text-align: center;
+}
+
+.chaprow .inp {
+  width: 100%;
+  min-width: 0;
+  padding: 5px 8px;
+}
+
+.chaprow .chapstart {
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chaprow .chapname {
+  font-size: 12px;
+}
+
+.chaprow.has-error .chapstart,
+.chaprow.has-error .chapname {
+  border-color: rgba(255, 125, 125, 0.58);
+}
+
+.chapframe {
+  color: var(--text);
+  font-size: 10.5px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.chapqp {
+  justify-self: start;
+  padding: 2px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  background: rgba(255, 255, 255, 0.025);
+  color: var(--muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.chaprowactions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.chaprowactions .chapicon {
+  min-width: 26px;
+  padding: 4px 5px;
+}
+
+.chapterror {
+  grid-column: 1 / -1;
+  padding: 1px 32px 1px;
+  color: var(--red);
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+
+.chapempty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 24px 12px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.chapempty strong {
+  color: var(--text);
+  font-weight: 620;
+}
+
+.chaptersfootrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 2px;
+  padding: 7px 2px 0;
+  border-top: 1px solid var(--line);
+}
+
+.chaptersfootrow .note {
+  text-align: right;
+}
+
+.chapfootnote {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 0 2px 6px;
+  color: var(--dim);
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+
+.chaptersbody.embedded {
+  gap: 6px;
+}
+
+.chaptersbody.embedded .chaptershead {
+  position: static;
+  z-index: auto;
+  padding-bottom: 0;
+  background: transparent;
+}
+
+.chaptersbody.embedded .chapterstitle {
+  font-size: 14px;
+}
+
+.chaptersbody.embedded .chapterssub {
+  max-width: none;
+}
+
+.chaptersbody.embedded .chapmeta {
+  min-height: 24px;
+  padding: 0 2px 2px;
+}
+
+.chaptersbody.embedded .card.chapterscard {
+  padding: 4px 8px 5px;
+}
+
+.chaptersbody.embedded .chaptablehead {
+  padding: 0 4px 4px;
+}
+
+.chaptersbody.embedded .chaprow {
+  padding: 2px 4px;
+}
+
+.chaptersbody.embedded .chaprow .inp {
+  padding: 2px 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  outline: none;
+  background: transparent;
+  line-height: 1.3;
+}
+
+.chaptersbody.embedded .chaprow .chapstart {
+  font-size: 11px;
+}
+
+.chaptersbody.embedded .chaprow .chapname {
+  font-size: 11.5px;
+}
+
+.chaptersbody.embedded .chaprow:hover .inp:not(:disabled),
+.chaptersbody.embedded .chaprow .inp:hover:not(:disabled) {
+  border-color: var(--line);
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.chaptersbody.embedded .chaprow .inp:focus-visible {
+  border-color: rgba(127, 157, 255, 0.55);
+  background: rgba(0, 0, 0, 0.3);
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+  box-shadow: 0 0 0 3px rgba(127, 157, 255, 0.13);
+}
+
+.chaptersbody.embedded .chaprow.has-error .inp {
+  border-color: rgba(255, 125, 125, 0.58);
+  background: rgba(255, 125, 125, 0.035);
+}
+
+.chaptersbody.embedded .chaprowactions .chapicon {
+  min-width: 22px;
+  padding: 2px 4px;
+}
+
+.chaptersbody.embedded .chapterror {
+  padding: 0 30px 1px;
+}
+
+.chaptersbody.embedded .chaptersfootrow {
+  margin-top: 0;
+  padding-top: 4px;
+}
+
+.chaptersbody.embedded .chapfootnote {
+  display: none;
+}

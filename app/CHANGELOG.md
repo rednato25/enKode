@@ -1,0 +1,97 @@
+# Changelog
+
+## 0.9.6 (2026-12-24)
+
+- Tests and Encode show again what 0.1 CRF means for the film, in kb/s and in size.
+- VSView: a small line at the top shows that it is opening, and how far the index of each video is. The black window is gone.
+- Release groups: new films take the group from groups.json. Before, the app always used its own two names. Without the file the groups are now Clear and Small.
+- Folders and tools are found next to the engine or on PATH; nothing points to a fixed drive any more.
+- Compare: the folders to search for other releases are in compare_folders.json.
+- Your own description template can be description_template.local.txt; updates leave it alone.
+- MIT licence.
+
+## 0.9.5 (2026-12-24)
+
+- Tests show a real progress bar and finish time, in the strip, the queue and on the film: which CRF runs, how many are left, and the speed. Before, the time was a guess from earlier films.
+- Tests: the sample keeps every frame. Its scenes were joined into one file, and on many Blu-rays the decoder dropped frames after each join: 5 889 of 7 500 on one film. New samples are cut as separate scenes. A film keeps its old sample until you choose "cut again".
+- Tests: choose the size of the sample, 15 to 100 scenes. The page says what it is made of: scenes spread evenly, plus the darkest, the brightest, the most grain and the flattest.
+- Source bitrate: read from the video track. It was worked out from the size of the sample and could be a third too high (40 404 instead of 29 987 kb/s), and with it the "% of the source" and the 75% limit. Older tests show the right number too.
+- Create film: with a TMDb key, each file is looked up by title, year and length. A certain match fills in the title and year and saves the IMDb, TMDb and TVDB IDs with the film; otherwise you choose from a list. English or original title with one click. What you typed is never replaced.
+- Parts of a film (Part 1, Part 2) get their own year instead of the first year of the folder.
+- A batch shows each film as soon as it is created, and its queued tests start then. Before, both waited for the last film or for F5.
+- Commands: the list no longer jumps back while a job runs. It shows the shortcuts, and the arrow keys skip what is not available.
+- The template of the description is now description_template.txt; a descriere_template.txt in the tools folder still works.
+- New shortcuts: Ctrl+Shift+Q for the queue, Ctrl+, for the settings.
+
+## 0.9.4 (2026-12-23)
+
+- Linux: a package with an installer. It brings x264 and x265 with AQ mode 5, sets up VapourSynth, VSView, deew and the HDR tools in the home folder, and tries every tool at the end.
+- DEE: choose its folder in Settings > Dependencies. When it is missing, the check before an encode says which track needs it.
+- Release groups come from groups.json in the tools folder, one per tier or one for both, instead of fixed names.
+- The comparison scripts work from any folder.
+
+## 0.9.3 (2026-12-23)
+
+- Tools: enKode looks for newer versions twice a day and shows a small dot on Tools. Settings > Dependencies starts with the short list of updates and Update all.
+- Every update is checked: the download against GitHub's checksum, then the tool itself on a few seconds of sound or picture. When it fails, the old version comes back by itself; Undo brings it back later.
+- deew and truehdd are updated together. Nothing is replaced while a job runs.
+- FFmpeg and MKVToolNix are checked for newer versions too, with a link to the download.
+- A version like 5.9.10 is no longer taken for 5.9.1.
+
+## 0.9.2 (2026-12-23)
+
+**Subtitles**
+- Check sync measures every subtitle file against the sound of the film and the best other file: in time, a constant delay, made for another frame rate, another cut, or uneven. SRT, ASS, VTT and PGS files; PGS needs no OCR.
+- Repair fixes a constant delay, a wrong frame rate, files that are not UTF-8 and Romanian ş/ţ. Each file is measured again and put back if it did not get better; the original stays in subs\\_orig_timing.
+- Copy for AI puts the files, the measurements and the rules on the clipboard. After the AI, Check sync also tells whether words were changed.
+- Language codes that do not fit the track name (Chinese Traditional as zh-Hans) are shown before the mux and corrected with one click.
+
+**Audio**
+- A warning for dubs beyond the original language, one English dub and commentaries, with one click to leave them out.
+- 6.1 stays 6.1 (DD+ with dee_shim); it failed with the current deew. 7.0 is recognised.
+- 3 or 4 channels in an unknown arrangement stop with a question instead of a guess that could swap channels.
+- Atmos: the result must really have Atmos, and an outdated truehdd is named before the encode. truehdd can be updated in Settings.
+
+## 0.9.1 (2026-12-23)
+
+- Tests: each variant shows its full settings and what the film uses now. The queue shows them too.
+- Final: one page without inner tabs. Tags, checks and tools stay folded unless something needs you.
+- IDs: before an encode starts or is queued, enKode shows the IMDb, TMDb and TVDB IDs and lets you search or correct them.
+- Rename: the pencil next to the release name renames the film and its final MKV without a new mux. An MKV renamed by hand is recognised: keep the new name or put the old one back.
+
+## 0.9.0 (2026-12-23)
+
+**Several films at once**
+- Batch: all films in one table, grouped by series, with live predictions for the CRF you type. One confirmation queues the encodes. Tests never start an encode.
+- Create films: names for whole series (`ep1.mkv` in `Road to Harbin` becomes `Road.to.Harbin.S01E01...`), problems shown before anything is created, works during an encode, can queue tests and copy settings from another film.
+- Film list: sections for what runs, what waits for you and what is finished; series grouped.
+- Queue: finish time per job, failed jobs with reason and Retry, several films added at once.
+
+**Release page**
+- Description form: sources, credits, comparisons, links and notes are filled in from the film. Edits survive a new mux. One shared description for the episodes of a series.
+- Tags once, quality checks in one card, Tracker with filters and Copy BBCode.
+
+**Clearer and calmer**
+- One activity strip instead of three rows; about 95 px more room while encoding.
+- Tests, Encode and Overview show live settings and expected against real numbers.
+- Storage: frees video and test files of verified films.
+- Keyboard: Ctrl+1-8, Alt+Up/Down, Ctrl+B, `?`.
+- Exit can keep jobs running, and never stops encodes of other programs.
+
+**Fixed**
+- Mux stops when a planned audio track is missing; it used to report success.
+- One broken film no longer stops the queue or empties the film list.
+- After a failed audio or mux step a retry continues; the video is not encoded again.
+- Audio tab could clear a finished track; saving another film lost track of the encode; a paused job could stay frozen after a restart.
+- Two copies of the app can no longer run at once.
+- Test films no longer reach `_releases.csv`; `crf_rec` is filled.
+
+**x265, HDR and Dolby Vision**
+- Mastering display comes from the source, not a fixed value. HDR10+ chroma location is right.
+- FEL: edge and custom filters are applied in the bake, no stray `BL.hevc`, truncated files are detected.
+- 1080p sources keep their size. Profile 5 and HLG are refused with the reason.
+
+**Inside**
+- One source for app and engine, Linux work merged. `film.py` (9,585 lines) is a package; `App.tsx`, `app.css` and `lib.rs` are split.
+
+Older versions: 0.7 and 0.8 were internal.

@@ -1,0 +1,199 @@
+import type { AudioTrackData, Film } from "../data/types";
+
+export interface AudioDraft {
+  engine: string;
+  fmt: string;
+  bitrate: string;
+  downmix: string;
+  layout: string;
+  mkvName: string;
+  lang: string;
+  default: boolean;
+  commentary: boolean;
+  file: string;
+}
+
+export interface AudioOutput {
+  value: string;
+  label: string;
+  engine: string;
+  fmt: string;
+  title: string;
+  /** The encoder needs a bitrate. */
+  rated: boolean;
+}
+
+const output = (label: string, engine: string, fmt: string, title: string, rated = false): AudioOutput => ({
+  value: `${engine}:${fmt}`,
+  label,
+  engine,
+  fmt,
+  title,
+  rated,
+});
+
+/** Engine and format as one choice, named after what ends up in the film. */
+export const AUDIO_OUTPUTS: AudioOutput[] = [
+  output("Copy source", "copy", "", "Keep the source track as it is."),
+  output("FLAC", "flac", "flac", "FLAC 16-bit."),
+  output("DD+", "deew", "ddp", "Dolby Digital Plus, made with DEE.", true),
+  output("DD+ Atmos", "deew", "ddp-atmos", "Dolby Digital Plus with Atmos, made with DEE.", true),
+  output("DD", "deew", "dd", "Dolby Digital, made with DEE.", true),
+  output("AAC", "deew", "aac", "AAC, made with DEE.", true),
+  output("DD+ 3.0/4.0/6.1", "shim", "ddp", "Dolby Digital Plus for 3, 4 or 7 channels (dee_shim).", true),
+  output("DD 3.0/4.0", "shim", "dd", "Dolby Digital for 3 or 4 channels (dee_shim).", true),
+  output("TrueHD", "deew", "thd", "TrueHD, made with DEE.", true),
+  output("TrueHD Atmos", "deew", "thd-atmos", "TrueHD with Atmos, made with DEE.", true),
+  output("AC-4", "deew", "ac4", "AC-4, made with DEE.", true),
+  output("AC-4 Atmos", "deew", "ac4-atmos", "AC-4 with Atmos, made with DEE.", true),
+  output("AC-4 IMS", "deew", "ac4-ims", "AC-4 immersive stereo, made with DEE.", true),
+  output("My own file", "manual", "", "enKode does not convert it. Enter the file under Details."),
+  output("Leave out", "skip", "", "The track is not converted and not muxed."),
+];
+
+/** Layouts dee_shim can make, by channel count (engine/audio.py SHIM_CHANNELS). */
+export const SHIM_LAYOUTS: Record<number, { value: string; label: string }[]> = {
+  3: [
+    { value: "2.1", label: "2.1: left, right, LFE" },
+    { value: "3.0", label: "3.0: left, right, centre" },
+    { value: "3.0-back", label: "3.0: left, right, one surround" },
+  ],
+  4: [
+    { value: "3.1", label: "3.1: left, right, centre, LFE" },
+    { value: "4.0", label: "4.0: left, right, centre, one surround" },
+    { value: "4.0-quad", label: "4.0 quad: left, right, two surrounds" },
+  ],
+  7: [{ value: "6.1", label: "6.1" }],
+};
+
+export function audioOutput(draft: Pick<AudioDraft, "engine" | "fmt">): AudioOutput | undefined {
+  const exact = AUDIO_OUTPUTS.find((item) => item.engine === draft.engine && item.fmt === draft.fmt);
+  if (exact) return exact;
+  // Older films keep a format next to an engine that has none (copy, skip).
+  return AUDIO_OUTPUTS.find((item) => item.engine === draft.engine && !item.fmt);
+}
+
+export const AUDIO_NAME_PRESETS = [
+  "Original Mix",
+  "Original Mono Mix",
+  "Original Stereo",
+  "2.0 Mix",
+  "5.1 Mix",
+  "5.1 Surround Remix",
+  "Stereo Downmix",
+  "Alternate Mix",
+];
+
+export function audioDraft(track: AudioTrackData): AudioDraft {
+  return {
+    engine: track.engine,
+    fmt: track.fmt,
+    bitrate: String(track.bitrate),
+    downmix: track.downmix,
+    layout: track.layout,
+    mkvName: track.mkvName,
+    lang: track.lang,
+    default: track.default,
+    commentary: track.commentary,
+    file: track.file,
+  };
+}
+
+function channelLabel(channels?: number): string | null {
+  if (!channels || channels < 1) return null;
+  if (channels === 6) return "5.1";
+  if (channels === 8) return "7.1";
+  return `${channels}.0`;
+}
+
+export function suggestedName(track: AudioTrackData): string {
+  if (track.commentary) return track.mkvName.trim() || track.title.trim() || "Commentary";
+  const sourceName = track.title.split(/\s+\/\s+/)[0]?.trim() ?? "";
+  if (/mix|surround|stereo|mono|remix|downmix|original|upmix/i.test(sourceName)) return sourceName;
+  if (track.default) return "Original Mix";
+  const label = channelLabel(track.channels);
+  return label ? `${label} Mix` : "Alternate Mix";
+}
+
+/** The engine's built-in defaults (engine/audio.py AUDIO_DEFAULTS_BUILTIN), as a starting point. */
+export function suggestedBitrate(track: AudioTrackData, fmt: string, tier: Film["tier"]): number {
+  const channels = track.channels ?? 2;
+  if (track.commentary) return channels > 4 ? 1024 : channels > 2 ? 224 : 128;
+  if (fmt === "aac") return channels > 2 ? 384 : 256;
+  const rate = tier === "compact" ? [256, 768, 1280] : [384, 1024, 1536];
+  const wanted = rate[channels <= 2 ? 0 : channels <= 7 ? 1 : 2];
+  return fmt === "dd" ? Math.min(640, wanted) : wanted;
+}
+
+const UNJUDGED = new Set(["", "und", "zxx", "mis"]);
+const baseLanguage = (lang: string) => {
+  const base = lang.trim().toLowerCase().split("-")[0];
+  return base === "en" ? "eng" : base;
+};
+
+/**
+ * Rows beyond the usual set: the original language (any number of mixes), one
+ * English dub, commentaries. The default track tells the original language.
+ * The engine warns about the same tracks before an encode (audio.extra_dubs).
+ */
+export function extraDubs(drafts: readonly AudioDraft[]): number[] {
+  const kept = drafts.flatMap((draft, index) => (draft.engine === "skip" || draft.commentary ? [] : [{ draft, index }]));
+  const main = kept.find(({ draft }) => draft.default) ?? kept[0];
+  const original = main ? baseLanguage(main.draft.lang) : "";
+  if (UNJUDGED.has(original)) return [];
+  let english = 0;
+  return kept.flatMap(({ draft, index }) => {
+    const lang = baseLanguage(draft.lang);
+    if (UNJUDGED.has(lang) || lang === original) return [];
+    if (lang === "eng") english += 1;
+    return lang !== "eng" || english > 1 ? [index] : [];
+  });
+}
+
+export interface AudioCheck {
+  errors: string[];
+  notes: string[];
+  /** `film set` arguments for what differs from film.json. */
+  pairs: string[];
+}
+
+export function checkAudioDraft(track: AudioTrackData, draft: AudioDraft): AudioCheck {
+  const saved = audioDraft(track);
+  const errors: string[] = [];
+  const notes: string[] = [];
+  const pairs: string[] = [];
+  const chosen = audioOutput(draft);
+  const bitrate = draft.bitrate.trim();
+
+  if (!chosen) errors.push(`"${draft.engine} ${draft.fmt}" is not a known output. Choose one from the list.`);
+  if (!/^\d+$/.test(bitrate) || (chosen?.rated && !(Number(bitrate) > 0))) {
+    errors.push("Enter the bitrate in kb/s, for example 1024.");
+  }
+  if (!draft.lang.trim()) errors.push("Enter a language under Details, for example eng.");
+
+  const add = (key: string, value: string, changed: boolean) => {
+    if (changed) pairs.push(`audio.${track.index}.${key}=${value}`);
+    return changed;
+  };
+  const text = (key: string, field: "fmt" | "downmix" | "layout" | "mkvName" | "lang" | "file") =>
+    add(key, draft[field].trim(), draft[field].trim() !== saved[field].trim());
+  const converts = [
+    add("engine", draft.engine, draft.engine !== saved.engine),
+    text("fmt", "fmt"),
+    add("bitrate", String(Number(bitrate)), Number(bitrate) !== Number(saved.bitrate)),
+    text("downmix", "downmix"),
+    text("layout", "layout"),
+  ].some(Boolean);
+  text("mkv_name", "mkvName");
+  text("lang", "lang");
+  add("default", String(draft.default), draft.default !== saved.default);
+  add("commentary", String(draft.commentary), draft.commentary !== saved.commentary);
+  text("file", "file");
+
+  if (converts && (track.done || track.file)) notes.push("Saving discards the converted file. Run audio again.");
+  if (draft.engine === "manual" && !draft.file.trim()) notes.push("Add your file under Details, or mux leaves the track out.");
+  if (track.done && !track.file && draft.engine !== "skip" && !draft.file.trim()) {
+    notes.push("Marked as done but the file is missing. Run audio again.");
+  }
+  return { errors, notes, pairs };
+}

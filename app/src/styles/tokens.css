@@ -1,0 +1,66 @@
+:root {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --bg: #07080b;
+  --win: #0b0d11;
+  --panel: #0f1218;
+  --panel2: #12161d;
+  --raised: #161b24;
+  --line: rgba(255, 255, 255, 0.065);
+  --line2: rgba(255, 255, 255, 0.11);
+
+  /* Text */
+  --text: #eaeef5;
+  --muted: #a5afc0;
+  --dim: #8792a5;
+
+  /* Semantics */
+  --accent: #7f9dff;
+  --accent2: #a78bfa;
+  --accent-soft: rgba(127, 157, 255, 0.13);
+  --green: #5bd39c;
+  --green-soft: rgba(91, 211, 156, 0.12);
+  --amber: #efb25c;
+  --amber-soft: rgba(239, 178, 92, 0.13);
+  --red: #ff7d7d;
+  --red-soft: rgba(255, 125, 125, 0.12);
+  --focus: #a9baff;
+
+  /* Type */
+  --sans: "Segoe UI Variable Display", "Segoe UI", Inter, "Cantarell", "Ubuntu", "Noto Sans",
+    system-ui, -apple-system, sans-serif;
+  --mono: "Cascadia Mono", "JetBrains Mono", "SF Mono", Consolas, "DejaVu Sans Mono",
+    "Homecoming Mono", monospace;
+
+  /* Spacing: 4/8 rhythm */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  /* Geometry */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-field: 9px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 14px;
+  --radius-2xl: 16px;
+  --radius-pill: 999px;
+
+  /* Elevation */
+  --shadow-modal: 0 40px 110px rgba(0, 0, 0, 0.75);
+  --shadow-toast: 0 18px 50px rgba(0, 0, 0, 0.55);
+  --shadow-primary: 0 6px 20px rgba(94, 118, 255, 0.32);
+
+  /* Motion */
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --dur: 0.15s;
+
+  /* Shell */
+  --titlebar-h: 46px;
+  --sidebar-w: 306px;
+}

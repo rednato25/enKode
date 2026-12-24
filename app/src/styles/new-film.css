@@ -1,0 +1,487 @@
+/* ---------- create films ---------- */
+.modal.nf-modal {
+  width: min(760px, calc(100% - 48px));
+}
+
+.modal.nf-modal.is-wide {
+  width: min(1080px, calc(100% - 32px));
+  margin-top: 24px;
+}
+
+.nf-modal .mhead .x,
+.nf-progress .mhead .x {
+  margin-left: auto;
+}
+
+.nf-progress .mhead .hint + .x {
+  margin-left: 0;
+}
+
+.nf-source {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.nf-source.is-empty {
+  padding: 26px 22px;
+  border: 1.5px dashed var(--line2);
+  border-radius: var(--radius-lg);
+  transition:
+    border-color var(--dur) var(--ease),
+    background var(--dur) var(--ease);
+}
+
+.modal.nf-modal.is-over {
+  border-color: var(--accent);
+}
+
+.is-over .nf-source.is-empty {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.nf-source b {
+  display: block;
+  font-weight: 600;
+}
+
+.nf-source small {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.nf-picked {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nf-source .btn {
+  flex: 0 0 auto;
+}
+
+.nf-single {
+  margin-top: 14px;
+}
+
+.nf-error,
+.nf-name [data-tone="bad"] {
+  color: var(--red);
+  font-size: 12px;
+}
+
+.nf-name [data-tone="warn"] {
+  color: var(--amber);
+}
+
+.nf-hint {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.nf-episodes {
+  margin-top: 12px;
+}
+
+/* For all films */
+.nf-series {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 90px 90px 110px;
+  gap: 12px;
+}
+
+/* One line per film */
+.nf-table {
+  margin-top: 14px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+}
+
+.nf-rows {
+  max-height: max(200px, calc(100vh - 460px));
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  list-style: none;
+}
+
+.nf-row {
+  display: grid;
+  grid-template-columns: 22px minmax(120px, 0.7fr) minmax(200px, 1.3fr) 62px 62px 88px 82px;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 7px 10px 8px;
+}
+
+.nf-row + .nf-row {
+  border-top: 1px solid var(--line);
+}
+
+.nf-head {
+  padding: 7px 19px 7px 10px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.nf-index {
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  text-align: right;
+}
+
+.nf-file {
+  overflow: hidden;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nf-row .inp {
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-xs);
+  background: rgba(0, 0, 0, 0.26);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.nf-row .inp:disabled {
+  opacity: 0.45;
+}
+
+.nf-row .inp:focus-visible {
+  outline-offset: 0;
+}
+
+.nf-tools {
+  display: flex;
+}
+
+.nf-tools button {
+  display: grid;
+  width: 27px;
+  height: 27px;
+  border-radius: var(--radius-xs);
+  color: var(--dim);
+  place-items: center;
+}
+
+.nf-tools button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+}
+
+.nf-tools button:disabled {
+  opacity: 0.35;
+}
+
+.nf-name {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.nf-row .nf-name {
+  grid-column: 3 / -1;
+}
+
+.nf-name code {
+  overflow-wrap: anywhere;
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+
+/* What TMDb says it is */
+.nf-match {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  color: var(--muted);
+}
+
+.nf-match b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.nf-match img {
+  width: 20px;
+  height: 30px;
+  border-radius: 3px;
+  object-fit: cover;
+}
+
+.nf-matchbar {
+  margin-top: 12px;
+}
+
+.nf-matches {
+  max-height: calc(100vh - 360px);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.nf-matches li {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) max-content;
+  gap: 12px;
+  padding: 10px 2px;
+}
+
+.nf-matches li + li {
+  border-top: 1px solid var(--line);
+}
+
+.nf-matchuse {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.nf-matchuse .btn {
+  justify-content: center;
+}
+
+.nf-plain {
+  max-height: 200px;
+  margin: 12px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.nf-plain li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 0;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+/* Settings */
+.nf-settings {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr 1fr;
+  gap: 12px 16px;
+  margin-top: 16px;
+}
+
+.nf-settings select.inp,
+.nf-settings .nf-rate > .inp {
+  height: 35px;
+}
+
+.nf-settings .nf-after {
+  grid-column: 1 / 3;
+  align-self: start;
+}
+
+.nf-settings .nf-rate {
+  align-self: start;
+}
+
+.nf-settings .nf-rate .testlist .inp {
+  width: 130px;
+}
+
+.nf-modal:not(.is-wide) .nf-rate:has(.testlist) {
+  grid-column: 1 / -1;
+}
+
+.nf-modal:not(.is-wide) .nf-after:has(+ .nf-rate .testlist) {
+  grid-column: 1 / -1;
+}
+
+.nf-settings .nf-copy {
+  grid-column: 1 / 3;
+}
+
+/* Several films: two rows, so the list gets the height. */
+.is-wide .nf-settings {
+  grid-template-columns: 170px 250px 150px minmax(0, 1fr);
+  margin-top: 14px;
+}
+
+.is-wide .nf-settings .nf-after {
+  grid-column: 1 / 3;
+  grid-row: 2;
+}
+
+.is-wide .nf-settings .nf-rate {
+  grid-column: 3 / 5;
+  grid-row: 2;
+}
+
+.is-wide .nf-settings .nf-copy {
+  grid-column: 4;
+  grid-row: 1;
+}
+
+.is-wide .nf-settings .nf-checks {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  padding: 0;
+}
+
+.is-wide .nf-settings .nf-rate > .inp {
+  width: 130px;
+}
+
+.nf-checks {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-bottom: 5px;
+}
+
+.nf-status {
+  flex: 1;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.nf-status.is-warn {
+  color: var(--amber);
+}
+
+/* ---------- progress and summary ---------- */
+.modal.nf-progress {
+  width: min(760px, calc(100% - 48px));
+}
+
+.nf-items {
+  max-height: calc(100vh - 260px);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.bar + .nf-items {
+  margin-top: 10px;
+}
+
+.nf-items li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) minmax(0, max-content);
+  gap: 10px;
+  padding: 8px 2px;
+}
+
+.nf-items li + li {
+  border-top: 1px solid var(--line);
+}
+
+.nf-mark {
+  display: grid;
+  height: 20px;
+  color: var(--dim);
+  place-items: center;
+}
+
+.nf-mark i {
+  width: 7px;
+  height: 7px;
+  border: 1px solid var(--dim);
+  border-radius: 50%;
+}
+
+.nf-items [data-state="running"] .nf-mark i {
+  border-color: var(--amber);
+  background: var(--amber);
+}
+
+.nf-items [data-state="done"] .nf-mark {
+  color: var(--green);
+}
+
+.nf-items [data-state="failed"] .nf-mark,
+.nf-items [data-state="failed"] .nf-state {
+  color: var(--red);
+}
+
+.nf-items [data-state="running"] .nf-state {
+  color: var(--amber);
+}
+
+.nf-item {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+}
+
+.nf-item b,
+.nf-item .batch-title {
+  overflow: hidden;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nf-items [data-state="waiting"] b {
+  color: var(--muted);
+}
+
+.nf-item small {
+  overflow: hidden;
+  color: var(--dim);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nf-state {
+  max-width: 36ch;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+/* Files held over the window */
+.nf-dropzone {
+  position: fixed;
+  inset: 10px;
+  z-index: 190;
+  display: grid;
+  border: 2px dashed var(--accent);
+  border-radius: var(--radius-xl);
+  background: rgba(11, 13, 17, 0.82);
+  pointer-events: none;
+  place-items: center;
+}
+
+.nf-dropzone span {
+  font-size: 18px;
+  font-weight: 640;
+}

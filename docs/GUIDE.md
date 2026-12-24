@@ -1,0 +1,246 @@
+# How to change anything
+
+Find what you want to change, then follow the row. Most things are in the app. Defaults, colors and pages are files in this repository.
+
+- [One film](#one-film)
+- [The app](#the-app)
+- [Defaults for new films](#defaults-for-new-films)
+- [The description](#the-description)
+- [How the app looks](#how-the-app-looks)
+- [The project page](#the-project-page)
+- [Save, test and publish a change](#save-test-and-publish-a-change)
+- [When something goes wrong](#when-something-goes-wrong)
+
+## One film
+
+Select the film, open the tab, change the value, then press **Save** (`Ctrl+S`).
+
+### Picture and quality
+
+![Video tab](images/video.png)
+
+| To change | Go to |
+|---|---|
+| Crop | **Video → Crop & size**. **Before/after crop** shows the result before you save |
+| Size | **Video → Width** or **Height**. The other one follows |
+| CRF | **Tests → Use CRF**, or type it on **Video → CRF** |
+| Bitrate instead of CRF | **Video → Rate control → 2-pass** |
+| Speed of the encoder | **Video → Preset** |
+| Grain, banding and detail | **Video → Tune**. The ⓘ next to each field says when to change it |
+| Any other encoder option | **Video → Extra flags**, for example `--deblock -2:-2`. These win over the built-in ones |
+| Dirty lines at the edges | **Video → Dirty lines → Detect**, then **View before/after** |
+
+Changing one of these after the encode means the film has to be encoded again.
+
+**How tests measure.** A test encodes short scenes instead of the whole film: 30 scenes of 250 frames, about 5 minutes. 26 are spread evenly over the film; the others are its darkest, its brightest, the one with the most grain, and the flattest. Choose another size in **Tests → Sample**: more scenes predict the whole film better and take longer. Tests on different samples cannot be compared, so the old ones stop counting.
+
+**Not sure about a setting?** On **Tests**, press **Add variant** and test it next to the normal settings. **Use settings** keeps the better one.
+
+Codec and tier cannot be changed on an existing film. Create the film again with the ones you want.
+
+### Audio
+
+![Audio tab](images/audio.png)
+
+| To change | Go to |
+|---|---|
+| Format (FLAC, DD+, AAC, copy…) | **Audio → Output** |
+| Bitrate | **Audio → kb/s** |
+| Track name | **Audio → Track name**. The arrow has common names |
+| Language, downmix, default, commentary | **Audio → Details** |
+| Leave a track out | **Audio → Output → Leave out** |
+
+After a new format or bitrate, press **Run audio** again.
+
+### Subtitles
+
+![Subtitles tab](images/subtitles.png)
+
+| To change | Go to |
+|---|---|
+| Add files | Put them in the film's `subs` folder, then **Read subs folder** |
+| Take them from the source | **Import from source** |
+| Language or name | Type in the row. Codes such as `eng` and `pt-BR` work |
+| Which ones are in the film | The checkbox before the file name |
+| Order | Drag the rows, or select them and press `Alt+↑` / `Alt+↓` |
+| Several at once | **Edit all…**. Filter first to change only some |
+| Timing | **Check sync**, then **Repair**. The original file is kept |
+
+### Title, IDs, chapters and name
+
+| To change | Go to |
+|---|---|
+| Title inside the MKV | **Mux → Container title** |
+| IMDb, TMDb and TVDB IDs | **Mux → Search…**, or type them |
+| Chapters | **Mux → Chapters** |
+| Title and year of a new film | **Create film** finds them on TMDb, with the IDs. **Change…** picks another film |
+| Release name | The pencil next to the name at the top. No new mux is needed |
+
+After changing tracks, title or chapters of a finished film, press **Run mux** again. This does not encode the video again.
+
+### Many films at once
+
+Press `Ctrl+B` for **Batch**. Tick the films, then queue tests, fill in the recommended CRF, copy settings from another film, or queue the encodes.
+
+![Batch](images/batch.png)
+
+## The app
+
+Open **Settings** with the gear at the top right.
+
+| To change | Go to |
+|---|---|
+| Where films and tools are | **Settings → Paths & engine** |
+| Notifications | **Settings → Paths & engine → Notifications** |
+| The path of one tool | **Settings → Dependencies** |
+| The folder of DEE | **Settings → Dependencies** |
+| Update the tools | **Settings → Dependencies → Update all**. A tool that fails its test goes back to the old version |
+| TMDb and TVDB keys, for the ID search | **Settings → API keys** |
+| Update enKode | **Settings → About** |
+| Free disk space | **Storage**, at the bottom left. Only verified films can be cleaned |
+| Order of the queue | **Queue**, then drag the rows |
+
+While this repository is private, updates need the GitHub CLI signed in (`gh auth login`) or a `GITHUB_TOKEN`.
+
+Press `?` in the app for all keyboard shortcuts.
+
+## Defaults for new films
+
+Films you already created keep their settings.
+
+**Codec, tier and preset:** the **Create film** window remembers your last choice.
+
+**Audio:** **Settings → Audio defaults**.
+
+![Audio defaults](images/settings-audio.png)
+
+**Everything else** is in the code:
+
+| To change | File | Look for |
+|---|---|---|
+| Tune values for x264 | [`engine/config.py`](../engine/config.py) | `TUNE_X264`, and `TUNE_X264_COMPACT` for Compact |
+| Tune values for x265 | [`engine/config.py`](../engine/config.py) | `TUNE_X265` |
+| Bitrate of Compact | [`engine/config.py`](../engine/config.py) and [`app/src/lib/newFilm.ts`](../app/src/lib/newFilm.ts) | `COMPACT_KBPS` and `DEFAULT_NEW_FILM_BITRATE`. Keep them equal |
+| Size of the test sample | [`engine/quality.py`](../engine/quality.py) and [`app/src/lib/testSample.ts`](../app/src/lib/testSample.ts) | `SCENES`, `SCENE_FRAMES` and `DEFAULT_SCENES`. Keep them equal |
+| Fixed encoder flags | [`engine/encoder.py`](../engine/encoder.py) | `x264_block`, `x265_block` |
+| Names of subtitle languages | [`engine/langs_data.py`](../engine/langs_data.py) | `PRETTY_LANGS`, and `LANG_VARIANTS` for regional ones |
+| First CRF shown in **Create film** | [`app/src/screens/NewFilmDialog.tsx`](../app/src/screens/NewFilmDialog.tsx) | `crf: "19"` |
+
+**Release groups:** create `groups.json` in the tools folder, next to `film.py`:
+
+```json
+{ "MYGROUP": "transparent", "MYSMALL": "compact" }
+```
+
+Use `"any"` for one group in both tiers. Without the file, the groups are `Clear` and `Small`.
+
+**Folders searched for other releases** when you compare: create `compare_folders.json` in the tools folder, for example `["D:\\Downloads"]`. Your Downloads and Videos folders are always searched.
+
+## The description
+
+**For one film:** use the form on **Final**. It saves by itself. **Edit the BBCode by hand** opens the raw text.
+
+**For every film:** copy [`description_template.txt`](../description_template.txt) to `description_template.local.txt` in the same folder and edit the copy. An update never touches it. It is plain BBCode:
+
+- `{{ title }}`, `{{ sources }}`, `{{ comps }}`, `{{ notes }}` and `{{ logs }}` are filled in for you. Keep the ones you want.
+- Text between `{% if … %}` and `{% endif %}` appears only when there is something to show.
+- Colors such as `#6aaccf`, the headings and the closing line are yours to change.
+
+## How the app looks
+
+| To change | File |
+|---|---|
+| Colors, fonts, spacing, rounded corners | [`app/src/styles/tokens.css`](../app/src/styles/tokens.css). `--accent` is the blue used for buttons |
+| Style of one page | The file with its name in [`app/src/styles/`](../app/src/styles), for example `queue.css` |
+| Text and layout of one page | The file with its name in [`app/src/screens/`](../app/src/screens), for example `QueueScreen.tsx` |
+| Parts used on several pages | [`app/src/components/`](../app/src/components) |
+| Names of the tabs | [`app/src/data/fixtures.ts`](../app/src/data/fixtures.ts), `TABS` |
+| Icon | [`app/src-tauri/icons/`](../app/src-tauri/icons) and [`app/public/favicon.svg`](../app/public/favicon.svg) |
+
+**See your changes live**, with demo films and without touching real ones:
+
+```powershell
+cd app
+npm ci
+npx vite --config demo/vite.config.ts
+```
+
+Open <http://localhost:1430>. The page updates when you save a file.
+
+## The project page
+
+| To change | Go to |
+|---|---|
+| The front page | [`README.md`](../README.md) |
+| This guide | [`docs/GUIDE.md`](GUIDE.md) |
+| The list of changes | [`app/CHANGELOG.md`](../app/CHANGELOG.md) |
+| The short description and topics on GitHub | The gear next to **About** on the repository page |
+| The short description on git.gay | **Settings** of the repository |
+
+These pages are written in Markdown:
+
+```markdown
+# Large heading
+## Smaller heading
+**bold**, `code`, [link text](docs/GUIDE.md)
+- list item
+![What the picture shows](docs/images/tests.png)
+```
+
+**Take the screenshots again** after the app changes. You need Google Chrome:
+
+```powershell
+cd app
+npm ci
+npm install --no-save playwright-core
+node demo/screenshots.mjs               # all of them
+node demo/screenshots.mjs tests queue   # only these two
+```
+
+They are written to `docs/images`. The films and numbers in them come from [`app/demo/data.ts`](../app/demo/data.ts). To add a picture, add a line to `SHOTS` in [`app/demo/screenshots.mjs`](../app/demo/screenshots.mjs).
+
+## Save, test and publish a change
+
+Work on the `dev` branch. `master` is the version that runs.
+
+1. **Test it.** For the app:
+
+   ```powershell
+   cd app
+   npm run typecheck
+   npm test
+   ```
+
+   For the engine, from the main folder, with the same Python as in **Settings → Paths & engine**:
+
+   ```powershell
+   python -B -m unittest discover -s tests -p "test_*.py"
+   ```
+
+2. **Save it.**
+
+   ```powershell
+   git add -A
+   git commit -m "Say what changed"
+   ```
+
+3. **Make it live.** Run `deploy.cmd` in the `dev` folder. It stops if a job is running, runs the engine's own test, moves `master` to `dev`, and pushes to git.gay and GitHub.
+
+A change to the app also needs a new version, because the installed app is a built program:
+
+1. Add a `## <version> (<date>)` entry at the top of `app/CHANGELOG.md` and commit it.
+2. Run `scripts\release.ps1 -Version <version>`. It tests and builds.
+3. Run it again with `-Publish` to put it on GitHub. enKode then offers the update.
+
+**Undo a commit:** `git revert <commit>` makes a new commit that takes it back.
+
+## When something goes wrong
+
+| You see | Do this |
+|---|---|
+| The dot on **Tools** is not green | Click it. It says what is missing |
+| **Not ready** under **Settings → Paths & engine** | Check the paths of Python and `film.py`, save, then **Check the engine again** |
+| A film under **Needs you** | Open it. The large button says what it waits for |
+| A job failed | **Queue** shows the reason, the log and **Retry**. A finished video is not encoded again |
+| **Run mux** cannot be pressed | Point at the button to read why. A running job is the usual reason |
+| A picture on this page looks old | [Take the screenshots again](#the-project-page) |

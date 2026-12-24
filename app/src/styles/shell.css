@@ -1,0 +1,78 @@
+/* ---------- window shell ---------- */
+.app-window {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--win);
+}
+
+.titlebar {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  flex: 0 0 var(--titlebar-h);
+  align-items: center;
+  gap: 10px;
+  height: var(--titlebar-h);
+  padding: 0 0 0 14px;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0));
+  user-select: none;
+}
+
+.mark {
+  display: grid;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: linear-gradient(150deg, #8ea6ff, #6f7dff 55%, #a07bff);
+  box-shadow:
+    0 4px 14px rgba(110, 125, 255, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  color: #0a0c13;
+  place-items: center;
+}
+
+.appname {
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.appsub {
+  min-width: 0;
+  margin-left: 2px;
+  padding-left: 10px;
+  overflow: hidden;
+  border-left: 1px solid var(--line);
+  color: var(--dim);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tbspace {
+  flex: 1;
+}
+
+.winbody {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.bridge-state {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}

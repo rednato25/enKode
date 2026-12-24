@@ -1,0 +1,133 @@
+"""Subtitle filename language inference regression tests.
+
+Run with the audio-description matrix:
+    python -m unittest discover -s tests -p "test_*.py" -v
+"""
+
+from __future__ import annotations
+
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import film
+
+
+class SubtitleLanguageDiscovery(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory(prefix="enkode-sub-lang-")
+        self.folder = Path(self.tmp.name)
+        self.subs = self.folder / "subs" / "synced"
+        self.subs.mkdir(parents=True)
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def put(self, name: str) -> None:
+        (self.subs / name).write_text("1\n00:00:00,000 --> 00:00:01,000\nTest\n", encoding="utf-8")
+
+    def discovered(self) -> dict[str, dict]:
+        return {Path(row["file"]).name: row for row in film.discover_subs(self.folder)}
+
+    def test_underscore_subfolders_are_backups_and_skipped(self) -> None:
+        self.put("Film.2020.eng.srt")
+        backup = self.folder / "subs" / "_orig_timing"
+        backup.mkdir()
+        (backup / "Film.2020.fre.srt").write_text("x", encoding="utf-8")
+        self.assertEqual(list(self.discovered()), ["Film.2020.eng.srt"])
+
+    def test_fr_fr_and_other_missing_regional_tags_are_named(self) -> None:
+        names = [
+            "Film.2020.fr-FR.srt",
+            "Film.2020.de-DE.srt",
+            "Film.2020.it-IT.srt",
+            "Film.2020.nl-NL.srt",
+            "Film.2020.ja-JP.srt",
+            "Film.2020.ko-KR.srt",
+        ]
+        for name in names:
+            self.put(name)
+        rows = self.discovered()
+        expected = {
+            "fr-FR": "French (France)",
+            "de-DE": "German (Germany)",
+            "it-IT": "Italian (Italy)",
+            "nl-NL": "Dutch (Netherlands)",
+            "ja-JP": "Japanese (Japan)",
+            "ko-KR": "Korean (South Korea)",
+        }
+        for code, label in expected.items():
+            with self.subTest(code=code):
+                row = rows[f"Film.2020.{code}.srt"]
+                self.assertEqual(row["lang"], code)
+                self.assertEqual(row["name"], label)
+                self.assertNotEqual(row["name"], "UND")
+
+    def test_existing_variants_still_resolve(self) -> None:
+        names = [
+            "Film.2020.en-GB.srt",
+            "Film.2020.en-US.srt",
+            "Film.2020.pt-BR.srt",
+            "Film.2020.pt-PT.srt",
+            "Film.2020.zh-Hant.srt",
+            "Film.2020.zh-Hans.srt",
+            "Film.2020.es-419.srt",
+            "Film.2020.fr-CA.srt",
+        ]
+        for name in names:
+            self.put(name)
+        rows = self.discovered()
+        self.assertEqual(rows["Film.2020.en-GB.srt"]["lang"], "en-GB")
+        self.assertEqual(rows["Film.2020.en-GB.srt"]["name"], "English (GB)")
+        self.assertEqual(rows["Film.2020.pt-BR.srt"]["name"], "Portuguese (Brazil)")
+        self.assertEqual(rows["Film.2020.zh-Hant.srt"]["name"], "Chinese (Traditional)")
+        self.assertEqual(rows["Film.2020.es-419.srt"]["name"], "Spanish (Latin America)")
+        self.assertEqual(rows["Film.2020.fr-CA.srt"]["name"], "French (Canada)")
+        self.assertFalse(any(row["name"] == "UND" for row in rows.values()))
+
+    def test_markers_can_follow_or_precede_a_region_and_ocr_keeps_base_language(self) -> None:
+        for name in [
+            "Film.2020.fr-FR.SDH.srt",
+            "Film.2020.de-DE.forced.srt",
+            "Film.2020.en.ocr.srt",
+            "Film.2020.fr-FR.sdh.forced.srt",
+        ]:
+            self.put(name)
+        rows = self.discovered()
+        self.assertEqual(rows["Film.2020.fr-FR.SDH.srt"]["name"], "French (France) SDH")
+        self.assertEqual(rows["Film.2020.de-DE.forced.srt"]["name"], "German (Germany) (Forced)")
+        self.assertTrue(rows["Film.2020.de-DE.forced.srt"]["forced"])
+        self.assertEqual(rows["Film.2020.en.ocr.srt"]["lang"], "eng")
+        self.assertEqual(rows["Film.2020.en.ocr.srt"]["name"], "English")
+        self.assertEqual(rows["Film.2020.fr-FR.sdh.forced.srt"]["name"], "French (France) SDH (Forced)")
+
+    def test_unknown_tags_and_title_words_are_not_guessed_as_languages(self) -> None:
+        for name in [
+            "La.Voisine.1967.Remux.FLAC1.0-WELP.srt",
+            "Film.2020.zz-ZZ.srt",
+            "Film.2020.ocr.srt",
+            "Film.2020.en.nonsense.srt",
+        ]:
+            self.put(name)
+        rows = self.discovered()
+        for name in rows:
+            with self.subTest(name=name):
+                self.assertEqual(rows[name]["lang"], "und")
+                self.assertEqual(rows[name]["name"], "UND")
+
+    def test_english_remains_default_ahead_of_other_languages(self) -> None:
+        for name in ["Film.2020.fr-FR.srt", "Film.2020.en.ocr.srt", "Film.2020.de-DE.srt"]:
+            self.put(name)
+        rows = film.discover_subs(self.folder)
+        self.assertEqual(Path(rows[0]["file"]).name, "Film.2020.en.ocr.srt")
+        self.assertTrue(rows[0]["default"])
+        self.assertFalse(any(row["default"] for row in rows[1:]))
+
+
+if __name__ == "__main__":
+    unittest.main()

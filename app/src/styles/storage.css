@@ -1,0 +1,194 @@
+/* ---------- storage ---------- */
+.modal.storage {
+  width: min(1040px, calc(100% - 48px));
+}
+
+.storage .note,
+.storagenote {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.storagenote {
+  margin-bottom: 12px;
+}
+
+.storage .bad {
+  color: var(--red);
+}
+
+.storagekinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+}
+
+.storagekinds legend {
+  float: left;
+  margin-right: 4px;
+  padding: 0;
+  color: var(--dim);
+  font-size: 12px;
+}
+
+.storagekinds b {
+  color: var(--text);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+
+.storagewrap,
+.storageconfirm {
+  max-height: calc(100vh - 330px);
+  min-height: 160px;
+  overflow: auto;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.storagetable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.storagetable th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 7px 8px;
+  background: #11151c;
+  color: var(--dim);
+  font-size: 11.5px;
+  font-weight: 500;
+  text-align: right;
+}
+
+.storagetable td {
+  height: 34px;
+  padding: 5px 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.045);
+  color: var(--muted);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.storagetable th:has(input),
+.storagetable td:has(> input) {
+  width: 30px;
+  text-align: left;
+}
+
+.storagetable th:nth-child(2),
+.storagetable td.storagefilm {
+  text-align: left;
+}
+
+.storagetable td.storagefilm {
+  width: 40%;
+  max-width: 0;
+  color: var(--text);
+}
+
+.storagefilm span,
+.storagefilm small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.storagefilm small {
+  color: var(--dim);
+  font-size: 11.5px;
+}
+
+.storagetable .storagetotal {
+  color: var(--text);
+}
+
+.storagetable tr.measuring .storagefilm {
+  color: var(--dim);
+}
+
+.storagefree {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent);
+  font-weight: 550;
+}
+
+.storagefree svg {
+  transition: transform var(--dur) var(--ease);
+}
+
+.storagefree[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.storagetable .storagefiles td {
+  height: auto;
+  padding-top: 0;
+  border-top: 0;
+  text-align: left;
+}
+
+.storage ul {
+  margin: 0;
+  padding: 0 0 6px;
+  list-style: none;
+}
+
+.storage li {
+  display: flex;
+  gap: 14px;
+  padding: 2px 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.storage li > span {
+  flex: 1;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.storage li b {
+  min-width: 70px;
+  color: var(--text);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.storageconfirm h3 {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 12px 0 3px;
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.storageconfirm section {
+  padding-right: 8px;
+}
+
+.storagereport {
+  margin-bottom: 12px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.storagereport b {
+  color: var(--green);
+  font-weight: 600;
+}

@@ -1,0 +1,524 @@
+/* ---------- subtitles ---------- */
+.subsbody {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.subshead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.substitle {
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 640;
+  letter-spacing: -0.01em;
+}
+
+.subssub {
+  margin-top: 2px;
+  color: var(--dim);
+  font-size: 12px;
+}
+
+.subsactions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.subsbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-height: 30px;
+}
+
+.subsbar .note {
+  margin: 0 0 0 6px;
+}
+
+.subsbar .linkbutton {
+  margin-left: 6px;
+}
+
+.subsfilter {
+  width: 230px;
+  padding: 5px 9px;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.26);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.subnoresults {
+  padding: 26px 8px;
+  color: var(--dim);
+  font-size: 12px;
+  text-align: center;
+}
+
+.subtablewrap {
+  overflow-x: auto;
+}
+
+.subtable {
+  width: 100%;
+  min-width: 744px;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.subtable th {
+  padding: 2px 4px 4px;
+  color: var(--dim);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.25;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.subsort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.subsort:hover:not(:disabled),
+.subsort.active {
+  color: var(--text);
+}
+
+.subsort.active svg {
+  color: var(--accent);
+}
+
+.subsort:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.subsort:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.subtable th:nth-child(1) {
+  width: 42px;
+  text-align: center;
+}
+
+.subtable th:nth-child(2) {
+  width: 26px;
+  text-align: center;
+}
+
+.subtable th:nth-child(3) {
+  position: relative;
+  width: var(--sub-file-width, 30%);
+}
+
+.subtable th:nth-child(4) {
+  width: 34px;
+  text-align: center;
+}
+
+.subtable th:nth-child(5) {
+  width: 100px;
+}
+
+.subtable th:nth-child(6) {
+  width: var(--sub-name-width, auto);
+}
+
+.subtable th:nth-child(7) {
+  width: 32px;
+  text-align: center;
+}
+
+.subtable th:nth-child(8) {
+  width: 50px;
+  text-align: center;
+}
+
+.subtable th:nth-child(9) {
+  width: 46px;
+  text-align: center;
+}
+
+.subtable th:nth-child(10) {
+  width: 32px;
+  text-align: center;
+}
+
+.subcolresize {
+  position: absolute;
+  top: -2px;
+  right: -5px;
+  bottom: -4px;
+  z-index: 2;
+  width: 10px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.subcolresize::after {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 50%;
+  width: 1px;
+  background: var(--line2);
+  content: "";
+  transition: background var(--dur) var(--ease);
+}
+
+.subcolresize:hover::after,
+.subcolresize:focus-visible::after,
+.subtablewrap.subresizing .subcolresize::after {
+  background: var(--accent);
+}
+
+.subcolresize:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -1px;
+}
+
+.subtablewrap.subresizing {
+  cursor: col-resize;
+  user-select: none;
+}
+
+.subtable th:last-child,
+.subtable td:last-child {
+  position: sticky;
+  right: 0;
+  z-index: 2;
+  background: var(--win);
+  box-shadow: -12px 0 14px -14px rgba(0, 0, 0, 0.9);
+}
+
+.subtable th:last-child {
+  z-index: 3;
+}
+
+.subtable td {
+  padding: 2px 4px;
+  border-top: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+.subsource {
+  overflow: hidden;
+  color: #c4cddd;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.subtable .inp {
+  width: 100%;
+  min-width: 0;
+  padding: 2px 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.subtable .subname {
+  font-family: var(--sans);
+  font-size: 12px;
+}
+
+.subtable tbody tr:hover .inp:not(:disabled),
+.subtable .inp:hover:not(:disabled) {
+  border-color: var(--line);
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.subtable .inp:focus-visible {
+  border-color: rgba(127, 157, 255, 0.55);
+  background: rgba(0, 0, 0, 0.3);
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+  box-shadow: 0 0 0 3px rgba(127, 157, 255, 0.13);
+}
+
+.subcheck {
+  text-align: center;
+}
+
+.subtype {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+  text-align: center;
+}
+
+.subcheck input {
+  width: 14px;
+  height: 14px;
+}
+
+.subtable .subselcell {
+  padding-right: 2px;
+  padding-left: 2px;
+  text-align: center;
+}
+
+.subsetwrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.subsetwrap input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+}
+
+.subtable .subdragcell {
+  cursor: grab;
+  user-select: none;
+}
+
+.subtable .subdragcell:active {
+  cursor: grabbing;
+}
+
+.subtablewrap.subdragging {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.subtablewrap.subdragging .subdragcell {
+  cursor: grabbing;
+}
+
+.subdrag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--dim);
+  cursor: grab;
+  user-select: none;
+}
+
+.subdrag:hover:not(.disabled) {
+  border-color: var(--line2);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+}
+
+.subdrag:active:not(.disabled) {
+  cursor: grabbing;
+}
+
+.subdrag.disabled {
+  cursor: default;
+  opacity: 0.25;
+}
+
+.submovebt {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.submovebt:hover:not(:disabled) {
+  border-color: var(--line2);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+}
+
+.submovebt:disabled {
+  cursor: default;
+  opacity: 0.25;
+}
+
+.subtable tbody tr {
+  transition: background-color var(--dur) var(--ease);
+}
+
+.subtable tbody tr:hover > td {
+  background: rgba(255, 255, 255, 0.022);
+}
+
+.subtable tbody tr.subselrow > td {
+  background: rgba(127, 157, 255, 0.1);
+}
+
+.subtable tbody tr.subselrow:hover > td {
+  background: rgba(127, 157, 255, 0.14);
+}
+
+.subtable tbody tr:hover > td:last-child {
+  background: linear-gradient(rgba(255, 255, 255, 0.022), rgba(255, 255, 255, 0.022)), var(--win);
+}
+
+.subtable tbody tr.subselrow > td:last-child {
+  background: linear-gradient(rgba(127, 157, 255, 0.1), rgba(127, 157, 255, 0.1)), var(--win);
+}
+
+.subtable tbody tr.subselrow:hover > td:last-child {
+  background: linear-gradient(rgba(127, 157, 255, 0.14), rgba(127, 157, 255, 0.14)), var(--win);
+}
+
+.subtable tbody tr.subdragrow > td {
+  opacity: 0.45;
+}
+
+.subtable tbody tr.drop-before > td {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.subtable tbody tr.drop-after > td {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.subtable tbody tr.drop-before > td:last-child {
+  box-shadow:
+    inset 0 2px 0 var(--accent),
+    -12px 0 14px -14px rgba(0, 0, 0, 0.9);
+}
+
+.subtable tbody tr.drop-after > td:last-child {
+  box-shadow:
+    inset 0 -2px 0 var(--accent),
+    -12px 0 14px -14px rgba(0, 0, 0, 0.9);
+}
+
+.subtable tr.subexcluded .subsource,
+.subtable tr.subexcluded .subtype,
+.subtable tr.subexcluded .inp {
+  color: var(--dim);
+}
+
+/* Check sync */
+.syncpanel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 4px 0;
+}
+
+.synchead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
+.synchead p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.synclist {
+  max-height: 260px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.synclist li {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+  border-top: 1px solid var(--line);
+  font-size: 12.5px;
+}
+
+.synclist label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.synclist label b {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.syncresult {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  color: var(--muted);
+}
+
+.syncresult [data-tone="run"] {
+  color: var(--amber);
+}
+
+.syncresult [data-tone="bad"] {
+  color: var(--red);
+}
+
+.syncresult [data-tone="ok"] {
+  color: var(--green);
+}
+
+.synccodes,
+.syncactions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  font-size: 12.5px;
+}

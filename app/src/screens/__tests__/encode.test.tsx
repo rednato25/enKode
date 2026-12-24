@@ -1,0 +1,230 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import type { Film } from "../../data/types";
+import { testFilm } from "../../test/testFilm";
+import { EncodeScreen } from "../EncodeScreen";
+import { EncodeStartScreen } from "../EncodeStartScreen";
+import { TestsScreen } from "../TestsScreen";
+
+const none = () => {};
+const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>("button", { name });
+const noButton = (name: string | RegExp) => expect(screen.queryByRole("button", { name })).toBeNull();
+const idleQueue = { position: null, count: 0, running: false, paused: false, working: false };
+
+const TABLE = [
+  "test                        kb/s   QP I   QP P   QP B    ratio    VMAF  5% low",
+  "crf_16                     17995  16.33  17.04  18.39     0.98   98.10   95.38",
+  "crf_17                     15390  17.35  18.07  19.43     0.79   97.68   94.70",
+  "crf_17_aq07 *              15100  17.35  18.07  19.43     0.78   97.60   94.60",
+  "  recommended by tests : CRF 15.9  -> for the full film ~18700 kb/s, QP B ~18.4, ratio ~1.00",
+].join("\n");
+const tested = (crf: number, state: object = {}) =>
+  testFilm(
+    { video: { crf } },
+    {
+      bundle: {
+        testsResultTxt: TABLE,
+        testsVariantsJson: JSON.stringify({ crf_17_aq07: ["aq-strength=0.7"] }),
+        testsCrfPointsJson: JSON.stringify({ src_kbps: 30431, points: [[16, 17995, 18.39], [17, 15390, 19.43]] }),
+      },
+      state: {
+        crf,
+        tests: { logs: ["crf_16.log"], has_results: true, at: "2026-12-22 20:00:00" },
+        encode: { running: false, started: null, finished: null, stats: null, video_ready: false, final: false },
+        ...state,
+      },
+    },
+  );
+
+describe("EncodeStartScreen", () => {
+  const start = (film: Film, props: object = {}) => (
+    <EncodeStartScreen
+      film={film}
+      films={[film]}
+      busy={false}
+      rateKnown
+      queue={idleQueue}
+      onStart={none}
+      onQueue={none}
+      onOpenQueue={none}
+      onOpenTests={none}
+      onOpenVideo={none}
+      {...props}
+    />
+  );
+  const field = () => screen.getByLabelText<HTMLInputElement>("CRF");
+
+  it("follows the CRF of the film until the user types", async () => {
+    const user = userEvent.setup();
+    const view = render(start(tested(19)));
+    view.rerender(start(tested(15.9)));
+    expect(field().value).toBe("15.9");
+    await user.clear(field());
+    await user.type(field(), "16.4");
+    view.rerender(start(tested(17)));
+    expect(field().value).toBe("16.4");
+  });
+
+  it("predicts bitrate and size for the typed CRF", async () => {
+    const user = userEvent.setup();
+    render(start(tested(16)));
+    const bitrate = () => screen.getByText("Bitrate").nextSibling?.textContent;
+    const before = bitrate();
+    await user.clear(field());
+    await user.type(field(), "18");
+    expect(before).toMatch(/^~18 \d{3} kb\/s$/);
+    expect(bitrate()).toMatch(/^~13 \d{3} kb\/s$/);
+    await user.clear(field());
+    expect(button("Start encode").disabled).toBe(true);
+  });
+
+  it("starts when nothing runs and queues when something does", async () => {
+    const onStart = vi.fn();
+    const onQueue = vi.fn();
+    const user = userEvent.setup();
+    const view = render(start(tested(16), { onStart, onQueue }));
+    expect(button("Start encode").className).toContain("primary");
+    await user.click(button("Start encode"));
+    expect(onStart).toHaveBeenCalledWith({ crf: "16", noMux: false });
+
+    view.rerender(start(tested(16), { onStart, onQueue, blockedReason: "Another job is running." }));
+    noButton("Start encode");
+    expect(button("Add to queue").className).toContain("primary");
+    await user.click(button("Add to queue"));
+    expect(onQueue).toHaveBeenCalledWith({ crf: "16" });
+
+    view.rerender(start(tested(16), { queue: { ...idleQueue, position: 4, count: 5, running: true } }));
+    noButton("Add to queue");
+    expect(screen.getByRole("status").textContent).toContain("Queued, number 4.");
+  });
+
+  it("does not offer an encode the engine refuses", () => {
+    const film = testFilm({ codec: "x265", info: { dv_profile: 5 } }, { state: { codec: "x265", hdr: true, dv: true } });
+    render(start(film));
+    expect(screen.getByRole("alert").textContent).toContain("profile 5");
+    expect(button("Start encode").disabled).toBe(true);
+  });
+});
+
+describe("TestsScreen", () => {
+  const onRunTests = vi.fn();
+  const onQueueTests = vi.fn();
+  const onUseCrf = vi.fn(async () => true);
+  const onStartEncode = vi.fn();
+  const onUseSettings = vi.fn(async () => true);
+  const tests = (film: Film, props: object = {}) => (
+    <TestsScreen
+      film={film}
+      films={[film]}
+      busy={false}
+      sampleSupported={false}
+      autoSupported
+      rateKnown
+      queue={idleQueue}
+      onRunTests={onRunTests}
+      onQueueTests={onQueueTests}
+      onBuildTable={none}
+      onOpenVsView={none}
+      onUseCrf={onUseCrf}
+      onUseSettings={onUseSettings}
+      onStartEncode={onStartEncode}
+      onQueueEncode={none}
+      onOpenQueue={none}
+      {...props}
+    />
+  );
+
+  it("fills in the recommendation but saves only what the user confirms", async () => {
+    const user = userEvent.setup();
+    render(tests(tested(19)));
+    expect(screen.getByLabelText<HTMLInputElement>("CRF").value).toBe("15.9");
+    noButton("Start encode");
+    expect(onUseCrf).not.toHaveBeenCalled();
+    await user.click(button("Use CRF 15.9"));
+    expect(onUseCrf).toHaveBeenCalledWith("15.9");
+    expect(onStartEncode).not.toHaveBeenCalled();
+  });
+
+  it("offers every measured CRF, and the settings of a variant", async () => {
+    const user = userEvent.setup();
+    const film = tested(19);
+    render(tests(film));
+    await user.click(button("Use CRF 17"));
+    expect(onUseCrf).toHaveBeenLastCalledWith("17");
+    await user.click(button("Use the settings of CRF 17, aq07"));
+    expect(onUseSettings).toHaveBeenCalledWith(film.tests!.rows[2]);
+  });
+
+  it("leads to the encode once a CRF was chosen after the tests", () => {
+    const film = tested(17, { rate_set: "2026-12-22 21:00:00" });
+    const view = render(tests(film));
+    expect(within(screen.getByRole("table")).getByText("In use")).toBeTruthy();
+    expect(button("Start encode").className).toContain("primary");
+    view.rerender(tests(film, { blockedReason: "Another job is running." }));
+    noButton("Start encode");
+    expect(button("Add to queue").className).toContain("primary");
+  });
+
+  it("runs tests when free, queues them while anything runs, and knows auto", async () => {
+    const user = userEvent.setup();
+    const film = testFilm({}, { bundle: { planTxt: "film test 18,19" } });
+    const view = render(tests(film));
+    await user.click(button("Run tests"));
+    expect(onRunTests).toHaveBeenCalledWith("18,19", [], "crf", undefined);
+    await user.click(button("Auto"));
+    view.rerender(tests(film, { blockedReason: "Another job is running." }));
+    await user.click(button("Queue tests"));
+    expect(onQueueTests).toHaveBeenCalledWith("auto", [], "crf", undefined);
+  });
+});
+
+describe("EncodeScreen", () => {
+  const encodeJson = JSON.stringify({
+    codec: "x264", rc: "crf", crf: 16, started: "2026-12-22 23:27", finished: "2026-12-23 01:02",
+    stats: { frames: 127609, fps: 22.49, kbps: 18246.98, b_qp: 18.25 },
+  });
+  const finished = (final: boolean) => {
+    const base = tested(16);
+    void base;
+    return testFilm(
+      {},
+      {
+        bundle: {
+          encodeJson,
+          testsResultTxt: TABLE,
+          testsCrfPointsJson: JSON.stringify({ src_kbps: 30431, points: [[16, 17995, 18.39], [17, 15390, 19.43]] }),
+        },
+        state: {
+          encode: {
+            running: false, started: "2026-12-22 23:27", finished: "2026-12-23 01:02",
+            stats: { frames: 127609, fps: 22.49, kbps: 18246.98, b_qp: 18.25 }, video_ready: true, final,
+          },
+        },
+      },
+    );
+  };
+  const encode = (film: Film, props: object = {}) => (
+    <EncodeScreen film={film} busy={false} canResume onLog={none} onStop={none} onReencode={none} onFinish={none} {...props} />
+  );
+
+  it("compares the finished encode with the tests", () => {
+    render(encode(finished(true)));
+    const row = screen.getByRole("row", { name: /^Bitrate/ });
+    expect(row.textContent).toContain("18 247 kb/s, 60% of the source");
+    expect(row.textContent).toMatch(/~18 \d{3} kb\/s$/);
+    expect(screen.getByRole("row", { name: /^Ratio/ }).textContent).toContain("1.00");
+    noButton("Resume audio + mux");
+    noButton("Cancel job");
+  });
+
+  it("resumes audio and mux only when the engine keeps the video", async () => {
+    const onFinish = vi.fn();
+    const user = userEvent.setup();
+    const view = render(encode(finished(false), { onFinish, canResume: false }));
+    noButton("Resume audio + mux");
+    view.rerender(encode(finished(false), { onFinish }));
+    await user.click(button("Resume audio + mux"));
+    expect(onFinish).toHaveBeenCalled();
+  });
+});

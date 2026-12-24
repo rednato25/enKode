@@ -1,0 +1,116 @@
+import type { Film, TestRowData } from "../../data/types";
+import { isBitrateFilm } from "../../lib/batch";
+import { describeTestSetting, filmTuneText, filmValueFor } from "../../lib/testSettings";
+import { Button } from "../Button";
+import { Icon } from "../Icon";
+
+interface TestsTableProps {
+  film: Film;
+  rows: TestRowData[];
+  disabled: boolean;
+  /** The CRF of film.json was chosen after these tests. */
+  chosen: boolean;
+  onUseCrf: (crf: number) => void;
+  /** CRF or bitrate plus the settings of a variant. */
+  onUseSettings: (row: TestRowData) => void;
+}
+
+function rowName(row: TestRowData): string {
+  const variant = row.variant ? row.test.replace(/^(?:crf|abr)_[\d.]+_?/, "") : "";
+  const rate = row.crf != null ? `CRF ${row.crf}` : row.bitrate != null ? `${row.bitrate} kb/s` : row.test;
+  return variant ? `${rate}, ${variant}` : rate;
+}
+
+export function TestsTable({ film, rows, disabled, chosen, onUseCrf, onUseSettings }: TestsTableProps) {
+  const bitrate = isBitrateFilm(film);
+  const hasVariants = rows.some((row) => row.variant && row.settings?.length);
+  return (
+    <div className="tablecard">
+      {hasVariants ? (
+        <div className="testbase">
+          <b>Film settings now</b>
+          <span className="mono">{filmTuneText(film)}</span>
+        </div>
+      ) : null}
+      <table aria-label={bitrate ? "Bitrate test results" : "CRF test results"} className="teststable">
+        <thead>
+          <tr>
+            <th scope="col">Test</th>
+            <th scope="col">kb/s</th>
+            <th scope="col">QP I</th>
+            <th scope="col">QP P</th>
+            <th scope="col">QP B</th>
+            <th scope="col" title="kb/s ÷ 1000 ÷ QP B. Around 1.0 is enough bits.">
+              Ratio
+            </th>
+            <th scope="col">VMAF</th>
+            <th scope="col" title="VMAF of the worst 5% of the frames.">
+              5% low
+            </th>
+            <th scope="col">
+              <span className="sr-only">Use</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => {
+            const inUse = chosen && !row.variant && row.crf != null && row.crf === film.encodeCrf;
+            const usable = !row.stale && (row.variant ? Boolean(row.settings?.length) : row.crf != null && !bitrate);
+            return (
+              <tr key={row.id} className={row.mark ? "rec" : row.stale ? "stale" : undefined}>
+                <td>
+                  {rowName(row)}
+                  {row.mark ? (
+                    <span className="testmark">{row.mark === "recommended" ? "recommended" : "nearest to 1.0"}</span>
+                  ) : null}
+                  {row.stale ? <span className="testmark dim" title="Measured at another picture size or on other scenes than the newest tests.">not comparable</span> : null}
+                  {row.variant && row.settings?.length ? (
+                    <span className="rowbadges">
+                      {row.settings.map((setting) => {
+                        const { label, code } = describeTestSetting(setting);
+                        const now = filmValueFor(setting, film);
+                        return (
+                          <span className="rowbadge" key={setting} title={label}>
+                            <b>{code}</b>
+                            {now ? (now.same ? " same as film" : ` film ${now.value}`) : null}
+                          </span>
+                        );
+                      })}
+                    </span>
+                  ) : null}
+                </td>
+                <td>{row.kbps}</td>
+                <td>{row.qpI}</td>
+                <td>{row.qpP}</td>
+                <td>{row.qpB}</td>
+                <td className="ratio">{row.ratio}</td>
+                <td>{row.vmaf}</td>
+                <td>{row.low5}</td>
+                <td>
+                  {inUse ? (
+                    <span className="testinuse">
+                      <Icon name="check" size={13} strokeWidth={2.4} />
+                      In use
+                    </span>
+                  ) : usable ? (
+                    <Button
+                      size="sm"
+                      disabled={disabled}
+                      title={
+                        row.variant ? "Save this CRF or bitrate together with the settings of the variant." : undefined
+                      }
+                      aria-label={row.variant ? `Use the settings of ${rowName(row)}` : `Use ${rowName(row)}`}
+                      onClick={() => (row.variant ? onUseSettings(row) : onUseCrf(row.crf!))}
+                    >
+                      {row.variant ? "Use settings" : "Use CRF"}
+                    </Button>
+                  ) : null}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}

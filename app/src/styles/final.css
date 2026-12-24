@@ -1,0 +1,430 @@
+/* ---------- release page (Final tab) ---------- */
+.film-screen[data-screen="final"] .screen-scroll > * {
+  flex-shrink: 0;
+}
+
+.release {
+  display: flex;
+  flex-direction: column;
+}
+
+.relstatus {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  min-height: 26px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.relstatus [data-tone="ok"] {
+  color: var(--green);
+}
+
+.relstatus [data-tone="run"] {
+  color: var(--amber);
+}
+
+.relbar {
+  position: sticky;
+  top: 0;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--line2);
+  background: var(--win);
+}
+
+.relmissing {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--amber);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.relsave {
+  flex: 0 0 auto;
+  color: var(--dim);
+  font-size: 11.5px;
+}
+
+.relsave.is-error {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--red);
+}
+
+.relsave.is-error span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.relsave .linkbtn {
+  flex: 0 0 auto;
+}
+
+.relsave .linkbtn {
+  margin-left: 8px;
+}
+
+.relcopy {
+  flex: 0 0 auto;
+  min-width: 116px;
+  justify-content: center;
+}
+
+.relsection {
+  padding-bottom: 24px;
+  scroll-margin-top: 56px;
+}
+
+.relsection + .relsection {
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.relsection:last-child {
+  padding-bottom: 8px;
+}
+
+.relsection > h2 {
+  margin: 0 0 10px;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 640;
+  letter-spacing: -0.01em;
+}
+
+.relmore {
+  border-top: 1px solid var(--line);
+}
+
+.relmore > summary {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 14px 0;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.relmore > summary::before {
+  content: "›";
+  transition: transform var(--dur) var(--ease);
+}
+
+.relmore[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.relmore > summary b {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 640;
+}
+
+.relmore > summary [data-tone="run"] {
+  color: var(--amber);
+}
+
+.cmpbelow summary {
+  color: var(--muted);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.movedfinal {
+  margin: 10px 0 0;
+}
+
+/* Compare */
+.cmpstart {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-bottom: 14px;
+}
+
+.cmphead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.cmprow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 170px auto 26px;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border-top: 1px solid var(--line);
+}
+
+.cmppath {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cmpoffset {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.cmpoffset .dinput {
+  width: 62px;
+  text-align: center;
+}
+
+.cmpadd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.cmpadd .btn {
+  flex: 0 0 auto;
+}
+
+.cmptext {
+  height: 96px;
+  resize: vertical;
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+
+.cmpbelow {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: 20px;
+  margin-top: 18px;
+}
+
+.cmplinks,
+.cmphistory {
+  max-height: 150px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.cmplinks li {
+  padding: 2px 0;
+}
+
+.cmphistory li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 3px 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.cmphistory li > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cmphistory time {
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.finalupdatestatus {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.finalupdatestatus[data-status="updated"] {
+  color: var(--green);
+}
+
+.finalupdatestatus[data-status="error"] {
+  color: var(--red);
+  overflow-wrap: anywhere;
+}
+
+.finalupdatestatus .linkbtn {
+  margin-left: 8px;
+}
+
+/* Tags */
+.tagrow {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 8px;
+}
+
+.tagrow + .dhint {
+  margin-top: 8px;
+}
+
+.taginput {
+  position: relative;
+  display: block;
+}
+
+.taginput .inp {
+  padding-right: 32px;
+}
+
+.taginput .diconbtn {
+  position: absolute;
+  top: 50%;
+  right: 3px;
+  transform: translateY(-50%);
+}
+
+.tagactions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin-top: 10px;
+}
+
+/* Checks */
+.checkrow {
+  display: grid;
+  grid-template-columns: 72px auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  padding: 5px 0;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.checkrow:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.checkrow b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.checkoutput {
+  margin-top: 10px;
+}
+
+.checkoutput pre {
+  max-height: 260px;
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+/* Tools */
+.toolrow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cllform {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px 14px;
+  margin-top: 12px;
+}
+
+.cllform .field {
+  flex: 1 1 320px;
+}
+
+.plotgrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.plotitem {
+  min-width: 0;
+  margin: 0;
+}
+
+.plotitem img {
+  display: block;
+  width: 100%;
+  max-height: 180px;
+  object-fit: contain;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: #0b0e15;
+}
+
+.plotplaceholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100px;
+  padding: 10px;
+  border: 1px dashed var(--line2);
+  border-radius: var(--radius-md);
+  color: var(--dim);
+  font-size: 11px;
+  text-align: center;
+}
+
+.plotitem figcaption {
+  margin-top: 6px;
+  overflow: hidden;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 1180px) {
+  .dbuilder {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+    gap: 12px 14px;
+  }
+
+  .dcredit {
+    margin-left: 0;
+  }
+
+  .relbar {
+    gap: 8px;
+  }
+}
+
+.renamedialog .dhint {
+  margin: 10px 0 0;
+}

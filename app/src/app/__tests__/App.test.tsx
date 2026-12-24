@@ -1,0 +1,602 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import type { JobHistoryEntry } from "../../lib/jobHistory";
+import { actionFor, fake } from "../../test/fakeBridge";
+import { fakeTauri } from "../../test/fakeTauri";
+import {
+  ALPHA,
+  BETA,
+  engineJob,
+  FILM_PY,
+  filmPath,
+  GAMMA,
+  makeFilm,
+  queueRunnerJob,
+  PYTHON,
+  WORK_DIR,
+} from "../../test/fixtures";
+import {
+  activeTab,
+  advance,
+  backendEvent,
+  openPalette,
+  renderApp,
+  runCommand,
+  sidebarFilm,
+  tab,
+  toasts,
+} from "../../test/renderApp";
+
+const ALPHA_DIR = filmPath(ALPHA);
+const BETA_DIR = filmPath(BETA);
+
+const jobBar = () => screen.queryByRole("region", { name: "Active job" });
+const activeJobBar = () => screen.findByRole("region", { name: "Active job" });
+const dialog = (name: string) => screen.findByRole("dialog", { name });
+const noDialog = (name: string) =>
+  waitFor(() => expect(screen.queryByRole("dialog", { name })).toBeNull());
+
+async function finish(action: ReturnType<typeof actionFor>, exit: string) {
+  if (!action) throw new Error("The action was not started.");
+  action.exit = exit;
+  await advance(1100);
+}
+
+/** Queue commands and form saves finish at once; everything else stays running. */
+function finishQuickCommands() {
+  fake.exitFor = (args) => (["queue", "set"].includes(args[0]) ? "0" : null);
+}
+
+describe("films and tabs", () => {
+  it("loads the films of the workspace and selects the first", async () => {
+    await renderApp();
+    expect(sidebarFilm("Alpha Film").getAttribute("aria-current")).toBe("true");
+    expect(sidebarFilm("Beta Film").getAttribute("aria-current")).toBeNull();
+    expect(document.querySelector("#window-context")?.textContent).toBe("Alpha Film (2001)");
+    expect(activeTab()).toBe("Encode");
+  });
+
+  it("selects a film and remembers the tab of each film", async () => {
+    const user = await renderApp();
+    await user.click(tab("Audio"));
+    await user.click(sidebarFilm("Beta Film"));
+    expect(document.querySelector("#window-context")?.textContent).toBe("Beta Film (2002)");
+    expect(activeTab()).toBe("Encode");
+    await user.click(sidebarFilm("Alpha Film"));
+    expect(activeTab()).toBe("Audio");
+  });
+
+  it("opens every tab", async () => {
+    const user = await renderApp();
+    for (const [name, screenName] of [
+      ["Overview", "overview"],
+      ["Video", "video"],
+      ["Audio", "audio"],
+      ["Subtitles", "subtitles"],
+      ["Mux", "mux"],
+      ["Tests", "tests"],
+      ["Encode", "encode"],
+      ["Final", "final"],
+    ]) {
+      await user.click(tab(name));
+      await waitFor(() => expect(activeTab()).toBe(name));
+      expect(document.querySelector("section.screen")?.getAttribute("data-screen")).toBe(screenName);
+      expect(document.querySelector(".screen-scroll")?.childElementCount).toBeGreaterThan(0);
+    }
+  });
+
+  it("shows the engine banner when the engine is too old", async () => {
+    fake.engineFeatures = [];
+    await renderApp();
+    expect(screen.getByRole("alert").textContent).toContain("Engine update needed. Run film deploy.");
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Create film" }).disabled).toBe(true);
+  });
+});
+
+describe("unsaved changes", () => {
+  async function dirtyVideo() {
+    finishQuickCommands();
+    const user = await renderApp();
+    await user.click(tab("Video"));
+    const crf = screen.getByLabelText("CRF");
+    await user.clear(crf);
+    await user.type(crf, "21");
+    return user;
+  }
+
+  it("asks before a dirty tab is left; Cancel stays", async () => {
+    const user = await dirtyVideo();
+    await user.click(tab("Audio"));
+    const ask = await dialog("Unsaved changes");
+    await user.click(within(ask).getByRole("button", { name: "Cancel" }));
+    await noDialog("Unsaved changes");
+    expect(activeTab()).toBe("Video");
+  });
+
+  it("Discard and continue switches without saving", async () => {
+    const user = await dirtyVideo();
+    await user.click(sidebarFilm("Beta Film"));
+    await user.click(within(await dialog("Unsaved changes")).getByRole("button", { name: "Discard and continue" }));
+    await noDialog("Unsaved changes");
+    expect(document.querySelector("#window-context")?.textContent).toBe("Beta Film (2002)");
+    expect(actionFor("set")).toBeUndefined();
+  });
+
+  it("Save and continue saves with film set, then switches", async () => {
+    const user = await dirtyVideo();
+    await user.click(tab("Audio"));
+    await user.click(within(await dialog("Unsaved changes")).getByRole("button", { name: "Save and continue" }));
+    await waitFor(() => expect(activeTab()).toBe("Audio"));
+    expect(actionFor("set")?.args).toEqual(["set", "--vpy", "--dir", ALPHA_DIR, "crf=21"]);
+  });
+
+  it("Ctrl+S saves the active editor", async () => {
+    const user = await dirtyVideo();
+    await user.keyboard("{Control>}s{/Control}");
+    await waitFor(() => expect(actionFor("set")?.args).toContain("crf=21"));
+    expect(toasts()).toContain("Save video: started.");
+  });
+});
+
+describe("jobs", () => {
+  it("shows the job bar while an action runs and clears it when it finishes", async () => {
+    const user = await renderApp();
+    await runCommand(user, "Run audio");
+    const action = actionFor("audio");
+    expect(action).toMatchObject({
+      args: ["audio", "--no-ask", "--dir", ALPHA_DIR],
+      cwd: ALPHA_DIR,
+      python: PYTHON,
+      filmPy: FILM_PY,
+    });
+    expect((await activeJobBar()).textContent).toContain("Run audio");
+    expect(jobBar()?.textContent).toMatch(/0:0\d/);
+    expect(await dialog("Run audio: Alpha Film")).toBeTruthy();
+
+    await finish(action, "0");
+    expect(jobBar()).toBeNull();
+    expect(toasts()).toContain("Run audio: done.");
+    expect(fake.notifications).toMatchObject([{ title: "Alpha Film: done", body: "Run audio: done", ok: true }]);
+  });
+
+  it("reports a failure with its log and a retry", async () => {
+    const user = await renderApp();
+    await runCommand(user, "Run audio");
+    await finish(actionFor("audio"), "3");
+    const log = await dialog("Run audio: failed (code 3)");
+    await user.click(within(log).getAllByRole("button", { name: "Close" })[0]);
+    const banner = document.querySelector<HTMLElement>(".job-banner-failed")!;
+    expect(banner.textContent).toContain("Alpha Film · exit 3");
+    await user.click(within(banner).getByRole("button", { name: "Retry audio" }));
+    expect(fake.actions.filter((action) => action.args[0] === "audio")).toHaveLength(2);
+    await waitFor(() => expect(document.querySelector(".job-banner-failed")).toBeNull());
+  });
+
+  it("cancels the running job after a confirmation", async () => {
+    const user = await renderApp();
+    await runCommand(user, "Run audio");
+    const action = actionFor("audio")!;
+    await user.click(within(await activeJobBar()).getByRole("button", { name: /^More actions/ }));
+    await user.click(screen.getByRole("menuitem", { name: "Cancel job" }));
+    const confirm = await dialog("Cancel job");
+    await user.click(within(confirm).getByRole("button", { name: "Cancel job" }));
+    expect(fake.stopped).toEqual([action.pid]);
+    await waitFor(() => expect(toasts()).toContain("Cancel request sent for “Alpha Film”."));
+    await finish(action, "1");
+    expect(toasts()).toContain("Run audio: cancelled.");
+    expect(document.querySelector(".job-banner-failed")).toBeNull();
+  });
+
+  it("pauses and resumes the running job", async () => {
+    const user = await renderApp();
+    await runCommand(user, "Run audio");
+    const { pid } = actionFor("audio")!;
+    await user.click(within(await activeJobBar()).getByRole("button", { name: "Pause" }));
+    expect(fake.paused).toEqual([pid]);
+    await waitFor(() => expect(jobBar()?.className).toContain("is-paused"));
+    await user.click(within(await activeJobBar()).getByRole("button", { name: "Resume" }));
+    expect(fake.resumed).toEqual([pid]);
+    await waitFor(() => expect(jobBar()?.className).not.toContain("is-paused"));
+  });
+
+  it("records the job in the history and opens its film from there", async () => {
+    const user = await renderApp();
+    await runCommand(user, "Run audio");
+    await finish(actionFor("audio"), "0");
+    await user.click(sidebarFilm("Beta Film"));
+    await user.click(screen.getByRole("button", { name: "Jobs" }));
+    const history = await dialog("Job history");
+    expect(history.textContent).toContain("Run audio");
+    const saved = JSON.parse(localStorage.getItem("enkode.jobHistory.v1") ?? "[]") as JobHistoryEntry[];
+    expect(saved).toMatchObject([{ label: "Run audio", status: "done", exitCode: "0", filmId: ALPHA }]);
+  });
+
+  it("settles history entries left running by an earlier session", async () => {
+    const entry = { filmId: ALPHA, filmTitle: "Alpha Film", kind: "final", status: "running", startedAt: 1 };
+    localStorage.setItem(
+      "enkode.jobHistory.v1",
+      JSON.stringify([
+        { ...entry, id: "a", label: "Run mux", logPath: "E:\\logs\\a.log" },
+        { ...entry, id: "b", label: "Run audio", logPath: "E:\\logs\\b.log" },
+      ]),
+    );
+    fake.exits["E:\\logs\\a.exit"] = "0";
+    await renderApp();
+    await advance(1300);
+    const saved = JSON.parse(localStorage.getItem("enkode.jobHistory.v1") ?? "[]") as JobHistoryEntry[];
+    expect(saved.map(({ id, status }) => [id, status])).toEqual([
+      ["a", "done"],
+      ["b", "interrupted"],
+    ]);
+  });
+
+  it("names a job started outside the app", async () => {
+    fake.jobs = [engineJob({ dir: "E:\\work\\Other", folder: "Other", action: "encode" })];
+    await renderApp();
+    expect(jobBar()?.textContent).toContain("EncodingOther");
+  });
+});
+
+describe("mux and encode", () => {
+  it("runs mux after the preflight and shows the receipt", async () => {
+    const user = await renderApp();
+    await runCommand(user, "Run mux");
+    const preflight = await dialog("Run mux?");
+    await user.click(within(preflight).getByRole("button", { name: "Run mux" }));
+    expect(actionFor("mux")?.args).toEqual(["mux", "--no-ask", "--dir", ALPHA_DIR]);
+    await finish(actionFor("mux"), "0");
+    expect(await dialog("Mux complete")).toBeTruthy();
+  });
+
+  it("cancelling the preflight starts nothing", async () => {
+    const user = await renderApp();
+    await runCommand(user, "Run mux");
+    const preflight = await dialog("Run mux?");
+    await waitFor(() =>
+      expect(within(preflight).getByRole<HTMLButtonElement>("button", { name: "Cancel" }).disabled).toBe(false),
+    );
+    await user.click(within(preflight).getByRole("button", { name: "Cancel" }));
+    await noDialog("Run mux?");
+    expect(fake.actions).toEqual([]);
+  });
+
+  it("starts an encode at the chosen CRF after the preflight", async () => {
+    fake.films[0].state.encode.video_ready = false;
+    const user = await renderApp();
+    const crf = screen.getByLabelText("CRF");
+    await user.clear(crf);
+    await user.type(crf, "19.5");
+    await user.click(screen.getByRole("button", { name: "Start encode" }));
+    const preflight = await dialog("Start encode?");
+    expect(preflight.textContent).toContain("CRF 19.5");
+    await user.click(within(preflight).getByRole("button", { name: "Start encode" }));
+    expect(actionFor("encode")?.args).toEqual(["encode", "--dir", ALPHA_DIR, "--crf", "19.5"]);
+    expect(await screen.findByText("Starting the encode")).toBeTruthy();
+  });
+});
+
+describe("queue", () => {
+  it("adds and removes films with the right commands", async () => {
+    finishQuickCommands();
+    const user = await renderApp();
+    await user.click(screen.getByRole("button", { name: /queue/i, pressed: false }));
+    expect(await screen.findByRole("heading", { name: "Encode queue" })).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Add films" }));
+    await user.click(screen.getByRole("checkbox", { name: /Beta Film/ }));
+    await user.click(screen.getByRole("button", { name: "Check and add" }));
+    fake.onStart = (action) => {
+      if (action.args[1] === "add") fake.queue = { ...fake.queue, txt: `${BETA_DIR}\n` };
+    };
+    const preflight = await dialog("Add to queue?");
+    await user.click(within(preflight).getByRole("button", { name: "Add to queue" }));
+    expect(actionFor("queue", "add")).toMatchObject({
+      args: ["queue", "add", BETA_DIR, "--no-start"],
+      cwd: WORK_DIR,
+    });
+    await waitFor(() =>
+      expect(actionFor("queue", "run")?.args).toEqual(["queue", "run", "--steps", "encode"]),
+    );
+
+    await user.click(await screen.findByRole("button", { name: /^Remove Beta Film/ }));
+    await waitFor(() => expect(actionFor("queue", "remove")?.args).toEqual(["queue", "remove", "1"]));
+  });
+
+  it("starts a leftover queue once at launch", async () => {
+    finishQuickCommands();
+    fake.queue = { txt: `${BETA_DIR}\n`, logTail: null, paused: false };
+    await renderApp();
+    await waitFor(() => expect(actionFor("queue", "run")).toBeTruthy());
+    await advance(20_000);
+    expect(fake.actions.filter((action) => action.args[1] === "run")).toHaveLength(1);
+  });
+
+  it("does not start a paused queue; Resume does", async () => {
+    finishQuickCommands();
+    fake.queue = { txt: `${BETA_DIR}\n`, logTail: null, paused: true };
+    fake.onStart = (action) => {
+      if (action.args[1] === "resume") fake.queue = { ...fake.queue, paused: false };
+    };
+    const user = await renderApp();
+    await advance(3000);
+    expect(fake.actions).toEqual([]);
+    await user.click(screen.getByRole("button", { name: /^Resume/ }));
+    await waitFor(() => expect(actionFor("queue", "run")).toBeTruthy());
+    expect(actionFor("queue", "resume")).toBeTruthy();
+    await waitFor(() => expect(toasts()).toContain("Queue resumed in the background."));
+  });
+
+  it("pauses a running queue", async () => {
+    finishQuickCommands();
+    fake.queue = { txt: `${BETA_DIR}\n`, logTail: null, paused: false };
+    fake.jobs = [queueRunnerJob()];
+    const user = await renderApp();
+    fake.onStart = (action) => {
+      if (action.args[1] === "pause") fake.queue = { ...fake.queue, paused: true };
+    };
+    await user.click(screen.getByRole("button", { name: /^More actions/ }));
+    await user.click(screen.getByRole("menuitem", { name: "Pause queue after this job" }));
+    expect(actionFor("queue", "pause")?.args).toEqual(["queue", "pause"]);
+    expect(actionFor("queue", "run")).toBeUndefined();
+    expect(await screen.findByRole("button", { name: "Resume queue" })).toBeTruthy();
+  });
+});
+
+describe("create film", () => {
+  it("opens from the sidebar and Ctrl+N, and returns focus when closed", async () => {
+    const user = await renderApp();
+    await user.click(screen.getByRole("button", { name: "Create film" }));
+    const create = await dialog("Create film");
+    expect(document.querySelector("#window-context")?.textContent).toBe("Create film");
+    await user.click(within(create).getByRole("button", { name: "Cancel" }));
+    await noDialog("Create film");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Create film" }));
+    await user.keyboard("{Control>}n{/Control}");
+    expect(await dialog("Create film")).toBeTruthy();
+  });
+
+  it("creates the film, selects it, opens VSView and imports its subtitles", async () => {
+    fakeTauri.pickedFiles = ["F:\\remux\\Gamma.mkv"];
+    const user = await renderApp();
+    await user.click(screen.getByRole("button", { name: "Create film" }));
+    const create = await dialog("Create film");
+    await user.click(within(create).getByRole("button", { name: "Choose files" }));
+    await user.click(within(create).getByRole("button", { name: "Create film" }));
+    const action = actionFor("new")!;
+    expect(action.args.slice(0, 3)).toEqual(["new", "F:\\remux\\Gamma.mkv", "--no-ask"]);
+    expect(action.cwd).toBe(WORK_DIR);
+
+    fake.films = [...fake.films, makeFilm({ folder: GAMMA, modified: 1 })];
+    await finish(action, "0");
+    await waitFor(() =>
+      expect(document.querySelector("#window-context")?.textContent).toBe("Gamma Film (2003)"),
+    );
+    expect(fake.openedVsView).toEqual([`${filmPath(GAMMA)}\\video.vpy`]);
+    await waitFor(() =>
+      expect(actionFor("subs-source")?.args).toEqual(["subs-source", "--dir", filmPath(GAMMA), "--pgs"]),
+    );
+  });
+});
+
+describe("command palette", () => {
+  it("opens with Ctrl+Shift+P and runs a tab command", async () => {
+    const user = await renderApp();
+    await user.keyboard("{Control>}{Shift>}p{/Shift}{/Control}");
+    const palette = await dialog("Command palette");
+    await user.type(within(palette).getByLabelText("Search commands"), "open final");
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(activeTab()).toBe("Final"));
+    await noDialog("Command palette");
+  });
+
+  it("lists film, tab, global and switch commands", async () => {
+    const user = await renderApp();
+    const labels = [...(await openPalette(user)).querySelectorAll(".commandlabel")].map(
+      (node) => node.textContent,
+    );
+    expect(labels).toEqual([
+      expect.stringMatching(/^Next step: /),
+      "Run mux",
+      "Run audio",
+      "Open film folder",
+      "Open video.vpy in VSView",
+      "Open Overview",
+      "Open Video",
+      "Open Audio",
+      "Open Subtitles",
+      "Open Mux",
+      "Open Tests",
+      "Open Encode",
+      "Open Final",
+      "Open job history",
+      "Create film",
+      "Open Queue",
+      "Open Batch",
+      "Open Tracker",
+      "Open Storage",
+      "Compare sources in VSView",
+      "Open Settings",
+      "Show keyboard shortcuts",
+      "Check for updates",
+      "Open GitHub repository",
+      "Switch to Beta Film",
+    ]);
+  });
+});
+
+describe("the open command palette", () => {
+  it("keeps its place while a running job redraws the app", async () => {
+    const scrolled = vi.spyOn(Element.prototype, "scrollIntoView");
+    fake.jobs = [engineJob({ dir: ALPHA_DIR, folder: ALPHA })];
+    const user = await renderApp();
+    const palette = await openPalette(user);
+    await advance(6000);
+    expect(scrolled).not.toHaveBeenCalled();
+    await user.keyboard("{ArrowDown}");
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    const chosen = () => palette.querySelector(".commanditem.active .commandlabel")?.textContent;
+    // Run mux and Run audio are off while the job runs: the keys skip them.
+    expect(chosen()).toBe("Open film folder");
+    await advance(6000);
+    expect(chosen()).toBe("Open film folder");
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    expect(palette.textContent).toContain("Ctrl+1");
+  });
+});
+
+describe("page shortcuts", () => {
+  it("open the queue and the settings", async () => {
+    const user = await renderApp();
+    await user.keyboard("{Control>}{Shift>}q{/Shift}{/Control}");
+    expect(await screen.findByRole("heading", { name: "Encode queue" })).toBeTruthy();
+    await user.keyboard("{Control>},{/Control}");
+    expect(await dialog("Settings")).toBeTruthy();
+  });
+});
+
+describe("dialogs opened from the title bar", () => {
+  it("opens Settings and returns focus to its button", async () => {
+    const user = await renderApp();
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    const settings = await screen.findByRole("dialog", { name: /settings/i });
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(settings.isConnected).toBe(false));
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Settings");
+  });
+
+  it("opens the tracker", async () => {
+    const user = await renderApp();
+    await user.click(screen.getByRole("button", { name: "Tracker" }));
+    expect(await screen.findByRole("dialog", { name: /tracker/i })).toBeTruthy();
+  });
+});
+
+describe("notification click", () => {
+  it("selects the film and opens the log of a failed job", async () => {
+    await renderApp();
+    await backendEvent("notification-clicked", {
+      filmId: BETA,
+      filmTitle: "Beta Film",
+      label: "Run mux",
+      logPath: "E:\\logs\\old.log",
+      ok: false,
+    });
+    expect(await dialog("Run mux: Beta Film")).toBeTruthy();
+    expect(document.querySelector("#window-context")?.textContent).toBe("Beta Film (2002)");
+  });
+});
+
+describe("exit", () => {
+  it("quits at once when nothing runs", async () => {
+    await renderApp();
+    await backendEvent("tray-exit-requested");
+    await waitFor(() => expect(fake.quits).toBe(1));
+    expect(fake.exitAcks).toBe(1);
+  });
+
+  it("stops the running jobs first when confirmed", async () => {
+    fake.jobs = [engineJob({ dir: ALPHA_DIR, folder: ALPHA })];
+    const user = await renderApp();
+    await backendEvent("window-close-requested");
+    const exit = await dialog("Exit enKode");
+    expect(exit.textContent).toContain("Encode: Alpha Film");
+    expect(fake.quits).toBe(0);
+    fake.jobs = [];
+    await user.click(within(exit).getByRole("button", { name: "Stop jobs and exit" }));
+    await waitFor(() => expect(fake.quits).toBe(1));
+    expect(fake.stopped).toEqual([9001]);
+  });
+
+  it("asks about unsaved changes before it exits", async () => {
+    const user = await renderApp();
+    await user.click(tab("Video"));
+    await user.type(screen.getByLabelText("CRF"), "1");
+    await backendEvent("tray-exit-requested");
+    await user.click(within(await dialog("Unsaved changes")).getByRole("button", { name: "Discard and close" }));
+    await waitFor(() => expect(fake.quits).toBe(1));
+  });
+});
+
+describe("comparisons", () => {
+  const compareBar = () => screen.queryByRole("region", { name: "Compare sources status" });
+
+  async function startSourceCompare() {
+    fakeTauri.pickedFiles = ["F:\\a.mkv", "F:\\b.mkv"];
+    const user = await renderApp();
+    await user.click(screen.getByRole("button", { name: /^Compare sources/ }));
+    const compare = await dialog("Compare sources");
+    await user.click(within(compare).getByRole("button", { name: /Choose videos/ }));
+    await user.click(within(compare).getByRole("button", { name: "Open in VSView" }));
+    await waitFor(() => expect(compareBar()).not.toBeNull());
+    return user;
+  }
+
+  it("compares sources in the background and opens VSView", async () => {
+    await startSourceCompare();
+    expect(compareBar()?.textContent).toContain("a · b");
+    fake.actions[0].exit = "0";
+    await advance(600);
+    expect(fake.openedVsView).toEqual(["E:\\logs\\compare.vpy"]);
+    expect(compareBar()).toBeNull();
+    expect(toasts()).toContain("Compare sources: opened in VSView.");
+  });
+
+  it("Edit cancels the running source comparison and reopens it", async () => {
+    const user = await startSourceCompare();
+    await user.click(within(compareBar()!).getByRole("button", { name: /^More actions/ }));
+    await user.click(screen.getByRole("menuitem", { name: "Edit and run again" }));
+    expect(fake.stopped).toEqual([fake.actions[0].pid]);
+    fake.actions[0].exit = "1";
+    await advance(600);
+    expect(compareBar()).toBeNull();
+    const reopened = await dialog("Compare sources");
+    expect(within(reopened).getByLabelText<HTMLInputElement>("Label for video 1").value).toBe("a");
+  });
+
+  it("shows a failed source comparison", async () => {
+    await startSourceCompare();
+    fake.actions[0].exit = "missing-script";
+    await advance(600);
+    expect(document.querySelector(".job-banner-failed")?.textContent).toContain("compare.vpy was not written");
+  });
+
+  it("updates the compare script when an extra line changes", async () => {
+    fake.films[0].state.encode.final = true;
+    fake.exitFor = (args) => (args[0] === "compare" ? "0" : null);
+    const user = await renderApp();
+    await user.click(tab("Final"));
+    await user.click(screen.getByRole("button", { name: "Compare in VSView" }));
+    await finish(actionFor("compare"), "0");
+    await user.keyboard("{Escape}");
+    await user.type(screen.getByLabelText("Path of a release to add"), "F:\\alt.mkv|Alt{Enter}");
+    await advance(700);
+    expect(actionFor("compare", "--no-ask", "--update")?.args).toEqual([
+      "compare",
+      "--no-ask",
+      "--update",
+      "F:\\alt.mkv|Alt",
+      "--dir",
+      ALPHA_DIR,
+    ]);
+    await waitFor(() => expect(screen.getByText(/compare.vpy updated/)).toBeTruthy());
+  });
+
+  it("runs the film comparison beside another job", async () => {
+    fake.films[1].state.encode.final = true;
+    const user = await renderApp();
+    await runCommand(user, "Run audio");
+    await user.keyboard("{Escape}");
+    await user.click(sidebarFilm("Beta Film"));
+    await user.click(tab("Final"));
+    await user.click(screen.getByRole("button", { name: "Compare in VSView" }));
+    await waitFor(() => expect(actionFor("compare")).toBeTruthy());
+    expect(actionFor("compare")?.args.slice(0, 2)).toEqual(["compare", "--no-ask"]);
+    expect(actionFor("compare")?.args.slice(-2)).toEqual(["--dir", BETA_DIR]);
+    await waitFor(() =>
+      expect(screen.getAllByRole("region", { name: "Active job" })).toHaveLength(2),
+    );
+    await finish(actionFor("compare"), "0");
+    expect(screen.getAllByRole("region", { name: "Active job" })).toHaveLength(1);
+    expect(jobBar()?.textContent).toContain("Run audio");
+  });
+});

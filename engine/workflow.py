@@ -1,0 +1,445 @@
+"""The encode step of a film: check and encode (with the audio/mux chain after it)."""
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+from . import paths
+from .core import _fmt_size, _read_json, _spawn_kwargs, die
+from .audio import dee_problems, extra_dubs, layout_problems, tool_problems
+from .langs import language_name
+from .subsync import language_code_problems
+from .config import (
+    TIER_GROUP, cll_mode, film_rc, film_tier, film_tune, fps_float, group_fits, group_names, load_film, name_group, rc_str, tune_str, update_film,
+)
+from .vpy import bake_method, clip_info, ensure_vpy, is_uhd, script_hash, target_size, wants_bake
+from .encoder import (
+    encode_can_resume, encode_rc, finish_encode, now_text, print_stats, write_encode_state, x265_stats,
+)
+from .hdr import (
+    apply_level6, cll_from_label, ensure_rpu_p81, extract_layers, inject_rpu, layer_files, measure_cll, refresh_max_cll,
+    refresh_static_hdr, rpu_frames, static_hdr,
+)
+from .quality import crf_kbps_at
+
+
+AUDIO_BYTES_EXT = {".flac", ".mka", ".eac3", ".ac3", ".aac", ".m4a", ".ec3", ".dts", ".thd", ".wav", ".mp4"}
+
+
+def audio_bytes(d):
+    """Total size of the audio files already made (to estimate the final mkv during the encode)."""
+    tot = 0
+    ad = d / "audio"
+    if ad.is_dir():
+        for p in ad.iterdir():
+            if p.is_file() and p.suffix.lower() in AUDIO_BYTES_EXT:
+                tot += p.stat().st_size
+    return tot
+
+
+def aq_problems(cfg):
+    """AQ mode 5 exists only in patched x265 builds; a distribution x265 stops with it after all the preparations."""
+    if paths.IS_WINDOWS or cfg.get("codec", "x265") != "x265" or str(film_tune(cfg).get("aq-mode")) != "5":
+        return []
+    try:
+        r = subprocess.run([str(paths.X265), "--version"], capture_output=True, text=True, errors="replace", timeout=30)
+        patched = "patman" in (r.stdout + r.stderr).lower()
+    except (OSError, subprocess.SubprocessError):
+        return ["x265 is missing: %s" % paths.X265]
+    return [] if patched else ["%s has no AQ mode 5: use the x265 of enKode (install.sh) or choose AQ mode 4" % paths.X265]
+
+
+def start_notify(d):
+    """Start film_notify.py detached (phone push on progress / finish / stall). FILM_NOTIFY=0 = off."""
+    if os.environ.get("FILM_NOTIFY", "1" if paths.IS_WINDOWS else "0") == "0":
+        return
+    nf = paths.ENTRY.with_name("film_notify.py")
+    if not nf.is_file():
+        return
+    exe = str(sys.executable)
+    if paths.IS_WINDOWS:
+        pyw = Path(sys.executable).with_name("pythonw.exe")
+        exe = str(pyw if pyw.is_file() else sys.executable)
+    try:
+        subprocess.Popen([exe, str(nf), "--dir", str(d), "--pid", str(os.getpid())],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         close_fds=True, **_spawn_kwargs(0x00000008 | 0x00000200, new_session=True))
+        print('notifications: started (ntfy; FILM_NOTIFY=0 disables them)')
+    except Exception as e:
+        print("notifications: couldn't start film_notify (%s)" % e)
+
+
+# ---------------------------------------------------------------- disk space
+def space_needed(cfg, d, resume=None, rcs=None, bake=None):
+    """Bytes this film still has to write for encode + audio + mux, at the moment the disk is fullest.
+
+    Files that already exist are not counted again. Estimates: the bitrate for 2-pass, the test curve for CRF,
+    else a share of the source."""
+    v, inf = cfg.get("video") or {}, cfg.get("info") or {}
+    rcs = rcs or film_rc(cfg)
+    bake = wants_bake(cfg) if bake is None else bake
+    seconds = int(inf.get("frames") or 0) / fps_float(cfg)
+    src = Path(cfg.get("source") or "")
+    src_size = src.stat().st_size if src.is_file() else 0
+    if resume:
+        video = resume["file"].stat().st_size
+    else:
+        kbps = rcs[1] if rcs[0] == "2pass" else None
+        if not kbps:
+            points = _read_json(d / "tests" / "crf_points.json").get("points") or []
+            kbps = crf_kbps_at(points, cfg.get("codec", "x265"), rcs[1]) if points else None
+        video = 1.1 * kbps * 125 * seconds if kbps and seconds else src_size * (0.4 if is_uhd(inf) else 0.8)
+    audio_new = audio_all = 0
+    for e in cfg.get("audio") or []:
+        if e.get("engine") == "skip":
+            continue
+        f = d / e["file"] if e.get("file") else None
+        if f and f.is_file():
+            audio_all += f.stat().st_size
+            continue
+        rate = float(e.get("bitrate") or 0) or 500 * int(e.get("channels") or 2)
+        audio_new += rate * 125 * seconds
+    audio_all += audio_new
+    final = video + audio_all
+    size = lambda q: q.stat().st_size if q.is_file() else 0
+    if resume and resume["stage"] == "done":
+        return int(audio_new + max(final, video if inf.get("hdr10plus") else 0))
+    if resume:
+        encode = video                                     # out.hevc is there, video_dv.hevc is not
+    elif bake:
+        layers = src_size * (0.25 if bake_method(cfg) == "map" else 1.05)
+        encode = max(0, layers - sum(size(q) for q in layer_files(d))) + 2 * video - size(d / "out.hevc")
+    else:
+        encode = video - size(d / ("video.264" if cfg.get("codec") == "x264" else "video.hevc"))
+    after = video + audio_new + max(final, video if inf.get("hdr10plus") else 0)
+    return int(max(encode, after))
+
+
+def space_error(cfg, d, **kw):
+    """Why the film's drive is too full for encode + audio + mux, or None."""
+    try:
+        need, free = space_needed(cfg, d, **kw) + 500 * 2 ** 20, shutil.disk_usage(str(d)).free
+    except (OSError, TypeError, ValueError, ZeroDivisionError):
+        return None
+    if free >= need:
+        return None
+    return 'not enough space on %s: %.1f GB free, this film still needs ~%.0f GB (encode, audio and final mkv)' % (
+        d.drive or d, free / 2 ** 30, need / 2 ** 30)
+
+
+# ---------------------------------------------------------------- checks before encoding
+def _check_colours(cfg, errs):
+    """Sources whose colours the encoder blocks cannot describe: refuse them instead of encoding wrong colours."""
+    v, inf = cfg.get("video") or {}, cfg.get("info") or {}
+    if inf.get("dv_profile") == 5:
+        errs.append("Dolby Vision profile 5 is not supported: its picture is IPT-PQ-C2 without an HDR10 base layer, and "
+                    "encoding it like HDR10 gives green/purple video. Use an HDR10, profile 7 or profile 8.1 source")
+        return
+    src = Path(cfg.get("source") or "")
+    if not src.is_file():
+        return
+    c = static_hdr(src)
+    if c["transfer"] == "arib-std-b67":
+        errs.append("HLG source: only HDR10 (PQ) and SDR are supported, the encode would be tagged with the wrong transfer")
+    elif (v.get("hdr") or v.get("dv")) and c["transfer"] not in ("", "smpte2084"):
+        errs.append("the encode would be tagged as HDR10 (PQ) but the source transfer is %s" % c["transfer"])
+    elif not (v.get("hdr") or v.get("dv")) and (c["transfer"] == "smpte2084" or c["primaries"] == "bt2020"):
+        errs.append("the source is %s but video.hdr is off: the encode would be tagged as BT.709 and show wrong colours" % (
+            "HDR10 (PQ)" if c["transfer"] == "smpte2084" else "SDR in BT.2020, which is not supported"))
+
+
+def film_check(cfg, d, resume=None):
+    """Checks before an encode (film check, and film encode itself) -> (errors, warnings).
+
+    resume: the finished encode that will be reused (encode_can_resume), so it is not counted as space to fill."""
+    errs, warns = [], []
+    name = cfg.get("name", "")
+    v = cfg.get("video") or {}
+    inf = cfg.get("info") or {}
+    grp, ver = name_group(name)
+    tier = film_tier(cfg)
+    if grp not in TIER_GROUP:
+        errs.append("group in name is '%s', not %s (rename the release)" % (grp, group_names()))
+    elif not group_fits(grp, tier):
+        errs.append('name says %s (%s) but the tier is %s' % (grp, TIER_GROUP[grp], tier))
+    if ver:
+        warns.append("name with version (-%s%s): only okay if it's the second variant of the release" % (grp, ver))
+    # crop / resolution
+    try:
+        crop = list(v.get("crop") or [0, 0, 0, 0])
+        if inf.get("width"):
+            aw, ah = inf["width"] - crop[0] - crop[1], inf["height"] - crop[2] - crop[3]
+            if aw <= 0 or ah <= 0:
+                errs.append('crop too large %s for source %sx%s' % (crop, inf["width"], inf["height"]))
+            else:
+                tw, th = target_size(cfg.get("codec", "x265"), inf, crop)
+                if (tw, th) != (v.get("width"), v.get("height")):
+                    warns.append("width/height %sx%s don't seem to come from crop %s (would give %dx%d); check film view / film vpy"
+                                 % (v.get("width"), v.get("height"), crop, tw, th))
+    except Exception as e:
+        warns.append("couldn't verify the crop: %s" % e)
+    # FEL, HDR, levels
+    _check_colours(cfg, errs)
+    if cfg.get("codec") == "x264" and v.get("width") and v.get("height"):
+        blocks = -(-int(v["width"]) // 16) * -(-int(v["height"]) // 16)
+        if blocks > 8192:
+            errs.append("%sx%s does not fit x264 level 4.1 (at most 1920x1088): lower video.width or use x265" % (
+                v["width"], v["height"]))
+        elif blocks * fps_float(cfg) > 245760:
+            warns.append("%sx%s at %.3g fps is above what x264 level 4.1 allows" % (v["width"], v["height"], fps_float(cfg)))
+    l5 = inf.get("l5") or {}
+    if v.get("dv") and l5 and v.get("crop"):
+        want = [int(l5.get(k) or 0) for k in ("left", "right", "top", "bottom")]
+        if any(abs(x - y) > 2 for x, y in zip(want, v["crop"])):
+            warns.append("crop %s is not the active area of the Dolby Vision metadata %s (left,right,top,bottom); the encode "
+                         "says the whole picture is active, so any bar left in it is treated as picture" % (v["crop"], want))
+    if wants_bake(cfg):
+        f = v.get("filters") or {}
+        skipped = [k for k in ("dirty_top", "dirty_bottom", "deinterlace") if f.get(k)]
+        if skipped:
+            warns.append("these filters are not applied to a FEL bake: %s" % ", ".join(skipped))
+    if inf.get("dv_profile") == 7 and str(inf.get("dv_el") or "").upper() == "FEL" and not v.get("bake"):
+        warns.append('source is DV P7 FEL but bake is off (video.bake=false): you encode only BL, you lose EL')
+    if cfg.get("codec", "x265") == "x264" and (v.get("hdr") or v.get("dv") or inf.get("hdr10") or inf.get("dv_profile")):
+        errs.append('HDR/DV source is not encoded with x264 (loses HDR/DV): choose codec x265')
+    if v.get("hdr"):
+        cm = cll_mode(cfg)
+        if cm == "source" and v.get("max_cll_from") not in ("masurat", "measured"):
+            warns.append('CLL/FALL fast mode: using source metadata (%s), not measured on encode; set cll_mode=full for a complete pass' % cll_from_label(v, "missing"))
+        elif cm == "off" and v.get("max_cll_from") not in ("masurat", "measured"):
+            warns.append('HDR without CLL/FALL measurement (cll_mode=off, max_cll from %s): L1 may underestimate MaxFALL; set "cll_mode": "full" or film encode --measure-cll' % cll_from_label(v))
+        if not v.get("max_cll"):
+            warns.append('HDR without video.max_cll: x265 gets fallback 1000,400')
+    full = space_error(cfg, d, resume=resume)
+    if full:
+        errs.append(full)
+    errs += layout_problems(cfg) + dee_problems(cfg) + aq_problems(cfg)
+    dubs = extra_dubs(cfg.get("audio"))
+    if dubs:
+        warns.append("extra dub: %s. Usual set: original language, one English dub, commentaries. Leave it out on the Audio page" % ", ".join(
+            "%s (track %d)" % (language_name(e.get("lang")), int(e.get("track") or 0) + 1) for e in dubs))
+    # subtitles / tags
+    has_subs = bool(cfg.get("subs")) or ((d / "subs").is_dir() and any((d / "subs").iterdir()))
+    if not has_subs:
+        warns.append('no subtitles: put .srt in subs\\ (with language in name: film.eng.srt) or mux takes text tracks from the source')
+    for i, have, better in language_code_problems(cfg.get("subs")):
+        if cfg["subs"][i].get("enabled", True):
+            warns.append("subtitle '%s' has the language code %s, its name says %s: correct it on the Subtitles page" % (
+                cfg["subs"][i].get("name"), have or "(none)", better))
+    warns += tool_problems(cfg)
+    if not cfg.get("tags"):
+        warns.append('no IMDb/TMDb tags (film tags tt... movie/...) - applied at mux')
+    # name already used by a release in _releases.csv
+    csvp = paths.WORKROOT / "_releases.csv"
+    try:
+        if csvp.is_file() and name:
+            for ln in csvp.read_text(encoding="utf-8", errors="replace").splitlines():
+                if ln.startswith(name + ","):
+                    warns.append("name already exists in _releases.csv (another release with the same name): if it's a new variant add -v2 / -2")
+                    break
+    except Exception:
+        pass
+    # zones from x265_extra: the ends must be inside the film, in order, without overlaps
+    extra = v.get("x265_extra") or ""
+    zm = re.search(r"--zones[ =]+(\S+)", extra)
+    if zm:
+        nfr = int(inf.get("frames") or 0)
+        prev_end = -1
+        for z in zm.group(1).strip("\"'").split("/"):
+            p = z.split(",")
+            try:
+                z0, z1 = int(p[0]), int(p[1])
+            except (ValueError, IndexError):
+                errs.append("unreadable zone in x265_extra: '%s' (write START,END,b=0.7)" % z)
+                continue
+            if z0 > z1:
+                errs.append('zone %d-%d: start is after end' % (z0, z1))
+            elif nfr and z1 >= nfr:
+                errs.append('zone %d-%d is outside the movie (it has %d frames, last is %d)' % (z0, z1, nfr, nfr - 1))
+            if z0 <= prev_end:
+                errs.append('zone %d-%d overlaps the previous one or is out of order' % (z0, z1))
+            prev_end = max(prev_end, z1)
+    return errs, warns
+
+
+def cmd_check(a):
+    cfg, d = load_film(a.dir)
+    errs, warns = film_check(cfg, d, resume=encode_can_resume(cfg, d))
+    for w in warns:
+        print('WARNING: ' + w)
+    for e in errs:
+        print('ERROR: ' + e)
+    if not errs and not warns:
+        print('film check: all good for %s (%s)' % (cfg.get("name"), d))
+    elif not errs:
+        print('film check: ok (warnings only)')
+    else:
+        sys.exit(1)
+
+
+def _clip_or_die(cfg, d, script):
+    """Measure the clip a script gives (frame count, chroma siting) before spending hours on it."""
+    print("checking %s (the first time the source is indexed, a few minutes)..." % script, flush=True)
+    clip = clip_info(d / script)
+    if clip.get("error") or not clip.get("frames"):
+        die("%s does not run: %s" % (script, clip.get("error") or "no frames"))
+    return clip
+
+
+def _use_measured_frames(cfg, d, frames):
+    """info.frames may come from the container's tags; from here on the measured count is the reference."""
+    old = int((cfg.get("info") or {}).get("frames") or 0)
+    if old == frames:
+        return
+    print("info.frames: %d -> %d (measured on the clip)" % (old, frames))
+    cfg.setdefault("info", {})["frames"] = frames
+    update_film(d, lambda current: current.setdefault("info", {}).update(frames=frames))
+
+
+def _matching_rpu(cfg, d, frames):
+    """p81.rpu with exactly one entry per frame; anything else would shift the metadata onto other frames."""
+    rpu = d / "p81.rpu"
+    old = rpu.is_file()
+    n = rpu_frames(ensure_rpu_p81(cfg, d))
+    if n != frames and old:
+        print("p81.rpu has %d frames, the clip %d: extracting it again" % (n, frames))
+        rpu.unlink()
+        n = rpu_frames(ensure_rpu_p81(cfg, d))
+    if n != frames:
+        die("the Dolby Vision metadata has %d frames and the clip %d, so it would not line up; nothing was encoded. "
+            "Check the source, and any filter in video.vpy that adds or drops frames" % (n, frames))
+    return rpu
+
+
+def _measure_metadata(cfg, d, a, rpu, script, var):
+    """MaxCLL/MaxFALL and Level 6 before x265 starts, as video.cll_mode asks."""
+    v, mode, force = cfg["video"], cll_mode(cfg), bool(getattr(a, "measure_cll", False))
+    refresh_max_cll(cfg, d, rpu)
+    if v.get("hdr") and (force or mode == "full"):
+        measure_cll(cfg, d, d / script, var, force=force)
+    elif v.get("hdr") and mode == "source":
+        print('CLL/FALL: fast mode - using source metadata (%s), no complete pass' % cll_from_label(v, "missing"))
+
+
+def _finish_bake(cfg, d, keep=False):
+    """out.hevc + p81.rpu -> video_dv.hevc, then drop the intermediates. Safe to repeat after a failure."""
+    out, done = d / "out.hevc", d / "video_dv.hevc"
+    apply_level6(cfg["video"], ensure_rpu_p81(cfg, d))
+    inject_rpu(cfg, d, out, done)
+    write_encode_state(d, output=done.name)
+    print('RPU P8.1 injected -> video_dv.hevc')
+    if keep:
+        return
+    freed = 0
+    for q in (d / "full.hevc", d / "bl.hevc", d / "el.hevc", d / "layers.json", out):
+        if q.is_file():
+            freed += q.stat().st_size
+            q.unlink(missing_ok=True)
+    rpu = d / "full.rpu"
+    if rpu.is_file():       # the source RPU, for the Dolby Vision graph in the description
+        try:
+            os.replace(rpu, d / "rpu_source.bin")
+        except OSError:
+            pass
+    print('cleaned intermediates: %.1f GB' % (freed / 1e9))
+
+
+def cmd_encode(a):
+    """Encode the video, then audio and mux. A finished encode with the same settings is reused (--force: not)."""
+    cfg, d = load_film(a.dir)
+    v, codec, limit = cfg["video"], cfg.get("codec", "x265"), a.limit
+    bitrate = getattr(a, "bitrate", None)
+    resume = None
+    if not limit and not getattr(a, "force", False):
+        resume = encode_can_resume(cfg, d, crf=a.crf, bitrate=bitrate, preset=a.preset, no_bake=a.no_bake)
+    if os.environ.get("FILM_SKIP_CHECK") != "1":
+        errs, warns = film_check(cfg, d, resume=resume)
+        for w in warns:
+            print('WARNING: ' + w)
+        if errs:
+            for e in errs:
+                print('ERROR: ' + e)
+            die('film check: %s (fix it, or FILM_SKIP_CHECK=1 skips the checks)' % "; ".join(errs))
+    if not limit:
+        start_notify(d)
+    if resume:
+        print("video: %s is already encoded with these settings (%s, %d frames, finished %s); continuing with %s. "
+              "film encode --force encodes it again" % (
+                  resume["file"].name, _fmt_size(resume["file"].stat().st_size), resume["frames"], resume["finished"],
+                  "audio and mux" if resume["stage"] == "done" else "the Dolby Vision RPU"))
+        if resume["stage"] == "inject":
+            _finish_bake(cfg, d, keep=a.keep)
+        _auto_after_encode(cfg, d, a)
+        return
+
+    if not limit:
+        refresh_static_hdr(cfg, d)
+    rcs = film_rc(cfg, crf=a.crf, bitrate=bitrate)
+    crf = rcs[1] if rcs[0] == "crf" else v.get("crf")
+    preset = a.preset or v["preset"]
+    bake = wants_bake(cfg) and not a.no_bake
+    if limit and bake:
+        print("--limit + bake don't combine; using the simple path")
+        bake = False
+    ensure_vpy(cfg, d)
+    clip = _clip_or_die(cfg, d, "video.vpy")
+    if not limit:
+        _use_measured_frames(cfg, d, clip["frames"])
+    print("tier: %s | %s | tune: %s" % (film_tier(cfg), rc_str(rcs), tune_str(cfg)))
+    qp = d / "qpfile.txt" if (d / "qpfile.txt").is_file() and not limit else None
+    write_encode_state(d, codec=codec, tier=film_tier(cfg), rc=rcs[0],
+                       crf=(rcs[1] if rcs[0] == "crf" else None), bitrate=(rcs[1] if rcs[0] == "2pass" else None),
+                       preset=preset, tune=film_tune(cfg), extra=v.get("x265_extra") or "", limit=limit,
+                       started=now_text(), finished=None, stats=None, build_key=None, script_key=None, frames=None,
+                       encoded=None, output=None, error=None)
+
+    script, rpu, what = "video.vpy", None, "encode %s" % codec
+    if bake:
+        script, what = "bake.vpy", "FEL bake encode"
+        extract_layers(cfg, d, clip["frames"])
+        rpu = _matching_rpu(cfg, d, clip["frames"])
+        baked = _clip_or_die(cfg, d, "bake.vpy")
+        if baked["frames"] != clip["frames"]:
+            die("the baked clip has %d frames, the source %d; nothing was encoded" % (baked["frames"], clip["frames"]))
+        clip = baked
+    elif codec == "x265" and v.get("dv"):
+        rpu = ensure_rpu_p81(cfg, d) if limit else _matching_rpu(cfg, d, clip["frames"])
+    if codec == "x265" and not limit:
+        _measure_metadata(cfg, d, a, (d / "full.rpu") if bake else rpu, script, "c" if bake else "clip")
+        if rpu and not bake:
+            apply_level6(v, rpu)
+
+    out = d / ("video.264" if codec == "x264" else "out.hevc" if bake else "video.hevc")
+    log = d / ("%s.log" % codec)
+    frames = min(limit, clip["frames"]) if limit else clip["frames"]
+    script_key = script_hash((d / script).read_text(encoding="utf-8", errors="replace"))
+    print("%s %s %s%s -> %s" % ("FEL bake" if bake else codec, rc_str(rcs), preset,
+                                " + RPU P8.1" if rpu and not bake else "", out.name))
+    if not encode_rc(cfg, d / script, out, log, crf, preset, rcs, qpfile=qp, dv_rpu=None if bake else rpu, limit=limit,
+                     total=frames, label=what, est_extra=audio_bytes(d), chromaloc=clip.get("chromaloc")):
+        die("%s stopped with an error; see %s" % (codec, log.name))
+    finish_encode(cfg, d, out, log, expected=frames, output=not bake)
+    write_encode_state(d, script_key=script_key)
+    print('done: %s (%.2f GB)' % (out, out.stat().st_size / 1e9))
+    if bake:
+        _finish_bake(cfg, d, keep=a.keep)
+    print_stats(x265_stats(log))
+    _auto_after_encode(cfg, d, a)
+
+
+def _auto_after_encode(cfg, d, a):
+    """After the encode: audio, then mux, each as its own command. Their failure is the failure of film encode."""
+    if getattr(a, "no_mux", False):
+        return
+    for step in ("audio", "mux"):
+        print("auto: film %s ..." % step, flush=True)
+        rc = subprocess.run([sys.executable, str(paths.ENTRY), step, "--dir", str(d), "--no-ask"]).returncode
+        if rc:
+            # no die() here: the step already reported its own reason
+            print("ERROR: film %s failed (exit code %d). The video encode is finished and safe: fix the problem and run "
+                  "film encode (or add the film to the queue) again; it continues from here" % (step, rc))
+            sys.exit(rc)

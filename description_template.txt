@@ -1,0 +1,28 @@
+[center][b][color=#6aaccf]{{ title }}{% if year %} ({{ year }}){% endif %}{% if tail %} — {{ tail }}{% endif %}[/color][/b][/center]
+
+[quote][b][color=#6aaccf]FILE NAME:[/color][/b] {{ basename_no_ext }} // [b][color=#6aaccf]BITRATE:[/color][/b] {{ video_bitrate }} kbps[/quote]
+
+
+{% if sources %}
+[quote][size=12]{{ sources }}
+[/size][/quote]
+{% endif %}
+
+{% if comps %}
+[b][color=#e74c3c]COMPS[/color][/b]
+{{ comps }}
+{% endif %}
+
+
+{% if notes %}
+[b][color=#e74c3c]NOTES[/color][/b]
+[list]
+{{ notes }}
+
+[/list]
+{% endif %}
+
+
+{{ logs }}
+
+[center][color=#e74c3c]▼[/color] Thank you all for the sources. Enjoy! [color=#e74c3c]▼[/color][/center]

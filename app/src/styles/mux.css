@@ -1,0 +1,113 @@
+/* ---------- mux ---------- */
+.muxbody {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.muxhead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.muxtitle {
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 640;
+  letter-spacing: -0.01em;
+}
+
+.muxsub {
+  margin-top: 4px;
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+
+.muxactions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.muxgrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  align-items: start;
+  gap: 8px;
+}
+
+.muxcard .form {
+  margin-top: 0;
+}
+
+.muxsuggest {
+  margin: 6px 0 12px;
+  text-align: left;
+}
+
+.muxcard .form + .tagrow {
+  margin-top: 12px;
+}
+
+.muxchapters {
+  margin-top: 14px;
+}
+
+.muxcheckhead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.muxcheckhead h2 {
+  margin: 0;
+}
+
+.muxsum {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.muxsum > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 11px;
+}
+
+.muxsum span {
+  color: var(--dim);
+}
+
+.muxsum b {
+  color: #d7deeb;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 500;
+  text-align: right;
+}
+
+.linkbtn {
+  color: var(--accent);
+  font-size: 11px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.linkbtn:disabled {
+  color: var(--dim);
+  text-decoration: none;
+}
