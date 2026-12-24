@@ -790,11 +790,11 @@ def cmd_deploy(a):
         die('merge failed')
     log = subprocess.run(git + [str(paths.TOOLS), "log", "--oneline", "-3"], capture_output=True, text=True).stdout
     print('deploy done. _tools is now at:\n' + log)
-    print('back to the previous version: git -C D:\\films\\_tools reset --hard HEAD@{1}')
+    print('back to the previous version: git -C "%s" reset --hard HEAD@{1}' % paths.TOOLS)
     # backup: origin (git.gay) + the GitHub mirror if it exists; no network does not break the deploy
     for rem in ("origin", "github"):
         if not subprocess.run(git + [str(paths.TOOLS), "remote", "get-url", rem], capture_output=True, text=True).stdout.strip():
             continue
         r = subprocess.run(git + [str(paths.TOOLS), "push", "-q", rem, "master", "dev"], capture_output=True, text=True)
-        print("push %s: %s" % (rem, "ok" if r.returncode == 0 else "DIDN'T work (%s) - run later: git -C D:\\films\\_tools push %s master dev"
-                                % ((r.stderr.strip().splitlines() or ["?"])[-1], rem)))
+        print("push %s: %s" % (rem, "ok" if r.returncode == 0 else "DIDN'T work (%s) - run later: git -C \"%s\" push %s master dev"
+                                % ((r.stderr.strip().splitlines() or ["?"])[-1], paths.TOOLS, rem)))

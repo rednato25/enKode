@@ -50,7 +50,7 @@ describe("tool updates", () => {
     expect([...panel.querySelectorAll("li > b")].map((node) => node.textContent)).toEqual(["truehdd", "FFmpeg / ffprobe", "VSView", "deew"]);
     expect(row(panel, "FFmpeg / ffprobe").textContent).toContain("9.1.1");
     expect(within(row(panel, "FFmpeg / ffprobe")).getByRole("button", { name: "Download" })).toBeTruthy();
-    expect(storedToolUpdates().updates).toHaveLength(4);
+    await waitFor(() => expect(storedToolUpdates().updates).toHaveLength(4));
   });
 
   it("updates truehdd before deew, tests both, and can go back", async () => {
