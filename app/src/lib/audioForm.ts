@@ -51,6 +51,37 @@ export const AUDIO_OUTPUTS: AudioOutput[] = [
   output("Leave out", "skip", "", "The track is not converted and not muxed."),
 ];
 
+const LOSSY = /^(?:DD\+?|AAC|DTS|Opus|MP[23]|Vorbis)(?: Atmos)?$/i;
+
+/**
+ * What makes sense for a track, in the order of the list; the rest is under
+ * "Other formats". Lossless mono and stereo become FLAC, more channels DD+,
+ * a commentary AAC. A lossy source is copied, not converted a second time.
+ */
+export function usualOutputs(
+  track: Pick<AudioTrackData, "src" | "channels">,
+  draft: Pick<AudioDraft, "engine" | "fmt" | "commentary">,
+): AudioOutput[] {
+  const channels = track.channels ?? 2;
+  // deew makes 1.0, 2.0, 5.1 and 7.1; dee_shim the layouts between them.
+  const ddp = SHIM_LAYOUTS[channels] ? "shim:ddp" : "deew:ddp";
+  const objects = /atmos|dts:x/i.test(track.src);
+  const values = [
+    "copy:",
+    ...(draft.commentary ? ["deew:aac", ddp] : []),
+    ...(!draft.commentary && !LOSSY.test(track.src.trim())
+      ? [...(channels <= 2 ? ["flac:flac"] : []), ...(objects ? ["deew:ddp-atmos"] : []), ddp]
+      : []),
+    "skip:",
+  ];
+  const chosen = audioOutput(draft);
+  if (chosen && !values.includes(chosen.value)) values.splice(-1, 0, chosen.value);
+  return values.flatMap((value) => {
+    const item = AUDIO_OUTPUTS.find((candidate) => candidate.value === value);
+    return item ? [item.value === "shim:ddp" ? { ...item, label: "DD+" } : item] : [];
+  });
+}
+
 /** Layouts dee_shim can make, by channel count (engine/audio.py SHIM_CHANNELS). */
 export const SHIM_LAYOUTS: Record<number, { value: string; label: string }[]> = {
   3: [

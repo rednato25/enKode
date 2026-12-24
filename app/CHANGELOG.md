@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.12 (2026-12-24)
+
+- Audio: the output list has only what fits the track: Copy source, FLAC for lossless mono and stereo, DD+ for more channels (with Atmos when the source has it), AAC for commentaries, Leave out. A lossy source offers only Copy source and Leave out. Everything else is under "Other formats…".
+
 ## 0.9.11 (2026-12-24)
 
 - Dirty lines: Detect measures a frame every six seconds over the whole film, instead of an average of 30 frames, and finds lines that are only there in a part of it. Each part gets its own repair, from its first frame to its last. Nearly black lines are copied from their neighbour. A dark corner of the picture is no longer taken for a dirty line.

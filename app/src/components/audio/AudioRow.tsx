@@ -1,4 +1,4 @@
-import { Fragment, memo, useId } from "react";
+import { Fragment, memo, useId, useState } from "react";
 import type { AudioTrackData, Film } from "../../data/types";
 import {
   AUDIO_NAME_PRESETS,
@@ -7,6 +7,7 @@ import {
   SHIM_LAYOUTS,
   suggestedBitrate,
   suggestedName,
+  usualOutputs,
   type AudioDraft,
 } from "../../lib/audioForm";
 import { translateEngineText } from "../../lib/plan";
@@ -25,6 +26,9 @@ interface AudioRowProps {
   onChange: (index: number, patch: Partial<AudioDraft>) => void;
   onOpenShimLog?: (relativePath: string) => void;
 }
+
+/** Not an output: shows the whole list. */
+const OTHER = "other";
 
 function status(track: AudioTrackData, draft: AudioDraft): { label: string; tone: string } {
   if (draft.engine === "skip") return { label: "Left out", tone: "" };
@@ -46,6 +50,8 @@ export const AudioRow = memo(function AudioRow({
   const id = useId();
   const number = track.track + 1;
   const chosen = audioOutput(draft);
+  const [allOutputs, setAllOutputs] = useState(false);
+  const outputs = allOutputs ? AUDIO_OUTPUTS : usualOutputs(track, draft);
   const title = track.title || `Audio track ${number}`;
   const source = [track.src, track.label, track.lang].filter(Boolean).join(" ");
   const flags = [draft.default && "default", draft.commentary && "commentary"].filter(Boolean).join(", ");
@@ -53,6 +59,10 @@ export const AudioRow = memo(function AudioRow({
   const change = (patch: Partial<AudioDraft>) => onChange(track.index, patch);
 
   const chooseOutput = (value: string) => {
+    if (value === OTHER) {
+      setAllOutputs(true);
+      return;
+    }
     const next = AUDIO_OUTPUTS.find((item) => item.value === value);
     if (!next) return;
     const rate = Number(draft.bitrate);
@@ -85,11 +95,12 @@ export const AudioRow = memo(function AudioRow({
             onChange={(event) => chooseOutput(event.target.value)}
           >
             {chosen ? null : <option value="">{`${draft.engine} ${draft.fmt}`.trim() || "Choose"}</option>}
-            {AUDIO_OUTPUTS.map((item) => (
+            {outputs.map((item) => (
               <option key={item.value} value={item.value}>
                 {item.label}
               </option>
             ))}
+            {allOutputs ? null : <option value={OTHER}>Other formats…</option>}
           </select>
         </td>
         <td>
