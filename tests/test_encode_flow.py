@@ -36,9 +36,11 @@ class Flow(unittest.TestCase):
         self.rpu_count, self.encoded, self.colours = 1000, 1000, dict(NO_COLOURS)
         self.encodes, self.children, self.child_rc = [], [], {}
         self.free = 900 * GB
+        self.trial = (None, [])
         for target, name, new in [
             (workflow, "clip_info", lambda script, on_index=None: dict(self.clip)),
             (workflow, "encode_rc", self.fake_encode),
+            (workflow, "trial_mux", lambda cfg, d: self.trial),
             (workflow, "start_notify", lambda d: None),
             (workflow, "aq_problems", lambda cfg: []),
             (workflow, "static_hdr", lambda src: self.colours),
@@ -112,6 +114,21 @@ class Flow(unittest.TestCase):
 
 
 class Encode(Flow):
+    def test_a_mux_that_would_fail_stops_the_encode_before_it_starts(self):
+        self.film()
+        self.trial = ("'fr-acc' is not a valid language tag", [])
+        self.assertEqual(self.encode(), 1)
+        self.assertIn("the mux would fail after the encode: 'fr-acc'", self.out)
+        self.assertEqual((self.encodes, self.children), ([], []))
+        self.trial = (None, ["mkvmerge: something odd"])
+        self.assertEqual(self.encode(), 0)
+        self.assertIn("WARNING: mkvmerge: something odd", self.out)
+
+    def test_a_short_or_video_only_encode_needs_no_trial(self):
+        self.film()
+        self.trial = ("no", [])
+        self.assertEqual(self.encode(no_mux=True), 0)
+
     def test_a_normal_encode_then_audio_then_mux(self):
         self.film()
         self.assertEqual(self.encode(), 0, )

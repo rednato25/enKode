@@ -43,7 +43,7 @@ Clone this repository, choose **I have the tools already**, and fill in the fold
 2. **Check the picture.** On **Video**, press **Before/after crop** and make sure no black bars are left.
 3. **Choose the CRF.** When the film moves to **Needs you**, open **Tests** and press **Use CRF**. A ratio of about 1.00 is the target.
 4. **Check the tracks.** Look through **Audio** and **Subtitles**. **Check sync** tells you which subtitle files are out of time.
-5. **Encode.** On **Encode**, start it or add it to the queue. Queued films go on to audio and mux by themselves.
+5. **Encode.** On **Encode**, start it or add it to the queue. The mux is tried on two seconds first, so a bad subtitle does not cost you hours. Queued films go on to audio and mux by themselves.
 6. **Release.** On **Final**, read the checks, finish the description, and press **Copy BBCode**.
 
 The large button on each film always shows the next step.

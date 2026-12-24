@@ -245,4 +245,6 @@ A change to the app also needs a new version, because the installed app is a bui
 | **Run mux** cannot be pressed | Point at the button to read why. A running job is the usual reason |
 | The first setup stopped | Press **Try again**: what is there is kept. The usual reason is the internet connection |
 | The tools of the setup are damaged, or you got DEE later | Run `powershell -ExecutionPolicy Bypass -File "%LOCALAPPDATA%\enKode\setup\setup.ps1" -Base <your enKode folder>` in a command window. Add `-Dee <folder>` for DEE. Films and settings stay |
+| **The mux would fail after the encode** | A subtitle, a language code or the chapters are refused by mkvmerge. The message says which; correct it on **Subtitles** or **Mux** |
+| Something else | **Commands → Report a problem**. Read the text, then post it on GitHub |
 | A picture on this page looks old | [Take the screenshots again](#the-project-page) |

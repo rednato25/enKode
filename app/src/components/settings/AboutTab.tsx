@@ -21,6 +21,7 @@ import { ConfirmDialog } from "../ConfirmDialog";
 import { Pill } from "../Pill";
 
 interface AboutTabProps {
+  onReport: () => void;
   engineCommit: string | undefined;
   platform: RuntimePlatform;
   /** Why an update cannot be installed now. */
@@ -32,7 +33,7 @@ type UpdateCheck =
   | { status: "ready"; info: AppUpdateInfo }
   | { status: "error"; message: string };
 
-export function AboutTab({ engineCommit, platform, blockedReason }: AboutTabProps) {
+export function AboutTab({ onReport, engineCommit, platform, blockedReason }: AboutTabProps) {
   const [version, setVersion] = useState("");
   const [check, setCheck] = useState<UpdateCheck>({ status: "checking" });
   const [installing, setInstalling] = useState<"download" | "install" | null>(null);
@@ -107,6 +108,9 @@ export function AboutTab({ engineCommit, platform, blockedReason }: AboutTabProp
             Engine {engineCommit || "unknown"}, {platformLabel(platform)}
           </div>
         </div>
+        <Button variant="ghost" onClick={onReport}>
+          Report a problem
+        </Button>
         <Button variant="ghost" title={REPOSITORY_URL} onClick={() => void openExternal(REPOSITORY_URL)}>
           Open repository
         </Button>

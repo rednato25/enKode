@@ -23,6 +23,7 @@ export interface CommandHandlers {
   openSettings: () => void;
   openShortcuts: () => void;
   openAbout: () => void;
+  reportProblem: () => void;
   openRepository: () => void;
 }
 
@@ -201,6 +202,13 @@ export function buildCommandItems(context: CommandContext, on: CommandHandlers):
       label: "Show keyboard shortcuts",
       keys: "?",
       run: on.openShortcuts,
+    },
+    {
+      id: "report-problem",
+      group: "Global",
+      label: "Report a problem",
+      hint: "Collects the facts and the log; you decide what to post",
+      run: on.reportProblem,
     },
     {
       id: "check-updates",

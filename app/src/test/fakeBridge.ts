@@ -329,6 +329,7 @@ export const fakeBridgeModule: Partial<typeof Bridge> = {
   openFolder: async (path) => {
     fake.openedFolders.push(path);
   },
+  systemInfo: async () => ({ os: "Windows 11 Pro (26100)", cpu: "Test CPU", memoryGb: 32, home: "C:\\Users\\maria", user: "maria", host: "MARIA-PC" }),
   setupInfo: async () => fake.setup,
   startSetup: async (request) => {
     fake.setupRequests.push(request);

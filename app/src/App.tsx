@@ -49,6 +49,8 @@ import { ENGINE_LEGACY_WARNING } from "./lib/engine";
 import { nextStep } from "./lib/filmStage";
 import { useAnyModalOpen } from "./lib/modalStack";
 import { openExternal } from "./lib/openExternal";
+import { queueJobId, reportJobs } from "./lib/reportJobs";
+import type { ReportJob } from "./components/ReportDialog";
 import { getPlatformCapabilities } from "./lib/platform";
 import type { BridgeSettings } from "./lib/settings";
 import { filmLabel } from "./lib/series";
@@ -61,6 +63,8 @@ const NO_FEATURES: readonly string[] = [];
 
 /** A job that a new film would have to wait for with an older engine. */
 const busyWithJobs = (jobs: EngineJob[], action: RunningAction | null) => action !== null || jobs.length > 0;
+
+const NO_JOBS: ReportJob[] = [];
 
 function App() {
   const { pushToast } = useToast();
@@ -391,6 +395,7 @@ function App() {
       openShortcuts: showShortcuts,
       openAbout,
       openRepository: () => void openExternal(REPOSITORY_URL),
+      reportProblem: () => dialog.openReport(),
     },
   );
 
@@ -500,6 +505,7 @@ function App() {
         recovery={recovery}
         onShowLog={logs.showFailedLog}
         onDismiss={() => slots.setFailedAction(null)}
+        onReport={() => dialog.openReport(failedAction?.id)}
       />
     ),
     engine: workspace.engine,
@@ -511,6 +517,10 @@ function App() {
     onOpenSettingsTab: openSettingsTab,
   };
 
+  const problemJobs = useMemo(
+    () => (dialogs.report ? reportJobs(failedAction, failures, history.entries, films) : NO_JOBS),
+    [dialogs.report, failedAction, failures, films, history.entries],
+  );
   const appDialogs = (
     <ErrorBoundary what="This window" floating onClose={dialog.closeDialogs}>
     <NewFilmDialogs
@@ -557,6 +567,7 @@ function App() {
       logs={logs}
       navigation={navigation}
       commandItems={commandItems}
+      reportJobs={problemJobs}
     />
     </ErrorBoundary>
   );
@@ -652,6 +663,7 @@ function App() {
               onRetry={queueControl.retry}
               onDismiss={queueControl.dismiss}
               onShowFailureLog={logs.showQueueFailureLog}
+              onReport={(failure) => dialog.openReport(queueJobId(failure))}
               onOpenFilm={navigation.selectFilm}
             />
           </section>

@@ -32,9 +32,10 @@ interface FailureBannersProps {
   recovery: FailureRecovery | null;
   onShowLog: (failed: FailedAction) => void;
   onDismiss: () => void;
+  onReport: () => void;
 }
 
-export function FailureBanners({ sourceCompare, failed, recovery, onShowLog, onDismiss }: FailureBannersProps) {
+export function FailureBanners({ sourceCompare, failed, recovery, onShowLog, onDismiss, onReport }: FailureBannersProps) {
   const { failure } = sourceCompare;
   const review = failed !== null && finalNeedsReview(failed);
   return (
@@ -65,6 +66,9 @@ export function FailureBanners({ sourceCompare, failed, recovery, onShowLog, onD
             ) : null}
             <Button size="sm" variant="ghost" onClick={() => onShowLog(failed)}>
               Show log
+            </Button>
+            <Button size="sm" variant="ghost" onClick={onReport}>
+              Report
             </Button>
             <Button size="sm" variant="ghost" onClick={onDismiss}>
               Dismiss

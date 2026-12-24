@@ -417,6 +417,7 @@ describe("command palette", () => {
       "Compare sources in VSView",
       "Open Settings",
       "Show keyboard shortcuts",
+      "Report a problem",
       "Check for updates",
       "Open GitHub repository",
       "Switch to Beta Film",

@@ -17,7 +17,7 @@ const settings = {
 const engine = { info: null, ready: false, issues: [], error: null };
 const open = (props: object = {}) =>
   render(
-    <SettingsDialog settings={settings} engine={engine} platform="windows" onClose={() => {}} onSave={() => {}} {...props} />,
+    <SettingsDialog settings={settings} engine={engine} platform="windows" onClose={() => {}} onReport={() => {}} onSave={() => {}} {...props} />,
   );
 
 describe("SettingsDialog", () => {

@@ -26,6 +26,7 @@ from .hdr import (
     refresh_static_hdr, rpu_frames, static_hdr,
 )
 from .quality import crf_kbps_at
+from .mux import trial_mux
 
 
 AUDIO_BYTES_EXT = {".flac", ".mka", ".eac3", ".ac3", ".aac", ".m4a", ".ec3", ".dts", ".thd", ".wav", ".mp4"}
@@ -271,9 +272,19 @@ def film_check(cfg, d, resume=None):
     return errs, warns
 
 
+def _add_trial(cfg, d, errs, warns):
+    """A mux that would fail after the encode is an error now."""
+    problem, notes = trial_mux(cfg, d)
+    if problem:
+        errs.append("the mux would fail after the encode: %s" % " ".join(problem.split()))
+    warns += [x for x in notes if x not in warns]
+
+
 def cmd_check(a):
     cfg, d = load_film(a.dir)
     errs, warns = film_check(cfg, d, resume=encode_can_resume(cfg, d))
+    if not errs:
+        _add_trial(cfg, d, errs, warns)
     for w in warns:
         print('WARNING: ' + w)
     for e in errs:
@@ -366,6 +377,9 @@ def cmd_encode(a):
         resume = encode_can_resume(cfg, d, crf=a.crf, bitrate=bitrate, preset=a.preset, no_bake=a.no_bake)
     if os.environ.get("FILM_SKIP_CHECK") != "1":
         errs, warns = film_check(cfg, d, resume=resume)
+        if not errs and not limit and not getattr(a, "no_mux", False):
+            print("trying the mux on two seconds of film...", flush=True)
+            _add_trial(cfg, d, errs, warns)
         for w in warns:
             print('WARNING: ' + w)
         if errs:

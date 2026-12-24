@@ -1,15 +1,20 @@
 """Final .mkv: mux, container tags, verification and the mux manifest / freshness check."""
 from __future__ import annotations
 
+import contextlib
+import copy
 import hashlib
+import io
 import json
 import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 from . import paths
 from .core import _file_sig, _read_json, _retry_busy, ask, atomic_write_text, die, progress_line, run
@@ -357,66 +362,15 @@ def _mux_messages(text, kind=None):
 MUX_VERIFY_FAILED = 3      # exit code: the final was written, but the verifier found errors
 
 
-def cmd_mux(a):
-    """Video + audio + subtitles + chapters -> <name>.mkv, then tags and the final checks.
+def _mux_args(cfg, d, a, vf, from_final, ready, src_meta, out):
+    """The mkvmerge arguments for a film -> (args, audio tracks, subtitle tracks, was film.json changed).
 
-    The new file is built as <name>.muxing.mkv and replaces the final only when it is complete. When film cleanup
-    removed the video stream, the video track is copied from the final itself.
-    Exit codes: 1 = no new final, 3 = the final is there but the verifier found errors."""
-    cfg, d = load_film(a.dir)
-    check_name_tier(cfg, d, force=getattr(a, "force_name", False))
-    vf = encoded_stream(cfg, d)
-    encode = _read_json(d / "encode.json")
-    from_final = video_track(vf) if vf.suffix.lower() == ".mkv" else None
-    if vf.suffix.lower() == ".mkv":
-        expected = int((encode.get("stats") or {}).get("frames") or 0)
-        if not from_final or from_final["frames"] != expected:
-            die("the video stream was cleaned up and %s has %s frames instead of %d, so it cannot replace it; film encode "
-                "--force encodes again" % (vf.name, (from_final or {}).get("frames") or "an unknown number of", expected))
-        print("video: copied from the final %s (the separate stream was cleaned up)" % vf.name)
-    ready, missing = audio_to_mux(cfg, d)
-    if missing:
-        text = _missing_audio_text(cfg, missing)
-        if not getattr(a, "allow_missing_audio", False):
-            die("audio is not ready: %s. Run film audio first (or film mux --allow-missing-audio to leave %s out)" % (
-                text, "it" if len(missing) == 1 else "them"))
-        print("WARNING: muxing without audio that was planned: " + text)
-    has_plus = False
-    try:
-        has_plus = has_hdr10plus(vf) if from_final else hdr10plus_inject(cfg, d, vf)
-    except (Exception, SystemExit) as e:
-        print('warning: HDR10+ was not applied: %s' % e)
-    if has_plus and "HDR10+" not in cfg["name"]:
-        print('WARNING: video has HDR10+, but the name says only HDR10 (film.json -> name: ...HDR10+...)')
-    elif not has_plus and "HDR10+" in cfg["name"] and not getattr(a, "force_name", False):
-        die("the name says HDR10+ but its metadata could not be added to the video (see above); rename the film or "
-            "use --force-name")
-    cfg, d = load_film(str(d))      # adding HDR10+ takes minutes: use film.json as it is now
-    ready, _ = audio_to_mux(cfg, d)
-    out = d / (cfg["name"] + ".mkv")
-    tmp = d / (cfg["name"] + ".muxing.mkv")
-    fpsd = fps_float(cfg)
+    Used for the real mux and for trial_mux, so the trial cannot pass where the mux would fail."""
     changed = False
-
-    src_path = Path(cfg["source"])
-    src_title, src_meta = source_mkv_meta(src_path)
-    norm_changes = normalize_subtitle_languages(cfg, d, src_meta)
-    if norm_changes:
-        changed = True
-        print('subs languages/names updated: ' + "; ".join(
-            "%s -> %s" % ((old_lang or "-") + " " + (old_name or "-"),
-                          new_lang + " " + new_name) for old_lang, old_name, new_lang, new_name in norm_changes))
-
-    # title: --title, else cfg["title"], else from the name, else the source title
-    if not getattr(a, "title", None):
-        a.title = cfg.get("title") or title_from_name(cfg["name"]) or src_title
-    if a.title and cfg.get("title") != a.title:
-        cfg["title"] = a.title
-        changed = True
-
+    fpsd, src_path = fps_float(cfg), Path(cfg["source"])
     vid = from_final["id"] if from_final else 0
     primaries, transfer = ("9", "16") if is_hdr(cfg) else ("1", "1")
-    args = ["-o", str(tmp)]
+    args = ["-o", str(out)]
     if from_final:      # only the picture: everything else comes from its own file, as in the first mux
         args += ["--video-tracks", str(vid), "--no-audio", "--no-subtitles", "--no-buttons", "--no-chapters",
                  "--no-attachments", "--no-global-tags", "--no-track-tags"]
@@ -553,10 +507,118 @@ def cmd_mux(a):
             args += ["--chapters", str(chx)]
     if a.title:
         args += ["--title", a.title]
-    if changed:
+    return args, na, ns, changed
+
+
+def trial_mux(cfg, d):
+    """The mux of this film with two seconds of black instead of the video, before hours of encoding.
+
+    Everything else is real: subtitle files, languages, names, chapters, tags, audio that is already converted.
+    -> (why mkvmerge refuses it, or None; [warnings]). Nothing in the film folder is changed."""
+    cfg = copy.deepcopy(cfg)
+    source = Path(cfg.get("source") or "")
+    if not source.is_file():
+        return None, []         # film check says so itself
+    said, warns = io.StringIO(), []
+    with tempfile.TemporaryDirectory(prefix="enkode-trial-") as folder:
+        t = Path(folder)
+        picture, sound = t / "video.264", t / "sound.flac"
+        for wanted, made in ((["-f", "lavfi", "-i", "color=s=640x360:r=24:d=2", "-pix_fmt", "yuv420p", "-c:v", "libx264"], picture),
+                             (["-f", "lavfi", "-i", "anullsrc=d=2"], sound)):
+            r = run([paths.FFMPEG, "-v", "error", "-y"] + wanted + [made])
+            if r.returncode or not made.is_file():
+                return None, ["the trial mux could not run: ffmpeg: %s" % (r.stderr or "").strip()[-200:]]
+        ready = []
+        for e in cfg.get("audio") or []:
+            if e.get("engine") == "skip":
+                continue
+            f = d / e["file"] if e.get("file") else None
+            ready.append(dict(e, file=str(f if f and f.is_file() else sound)))
+        cfg["chapters"] = bool(cfg.get("chapters", True)) and (d / "chapters.xml").is_file()
+        title, meta = source_mkv_meta(source)
+        a = SimpleNamespace(no_ask=True, pgs=None, title=cfg.get("title") or title_from_name(cfg["name"]) or title)
+        out = t / "trial.mkv"
+        with contextlib.redirect_stdout(said):
+            normalize_subtitle_languages(cfg, d, meta)
+            args, na, ns, _changed = _mux_args(cfg, d, a, picture, None, ready, meta, out)
+            rc, merged = run_mux_progress(["--stop-after-video-ends"] + args)
+        warns += [x[9:] for x in said.getvalue().splitlines() if x.startswith("WARNING: ")]
+        if rc > 1 or not out.is_file():
+            return (_mux_messages(merged, "error") or _mux_messages(merged) or "mkvmerge failed (%d)" % rc)[-600:].strip(), warns
+        warns += ["mkvmerge: " + x for x in _mux_messages(merged, "warning").splitlines() if x.strip()]
+        found = len(json.loads(run([paths.MKVMERGE, "-J", str(out)]).stdout or "{}").get("tracks") or [])
+        if found != 1 + na + ns:
+            warns.append("the trial mux has %d tracks instead of %d" % (found, 1 + na + ns))
+        try:
+            with contextlib.redirect_stdout(said):
+                apply_saved_tags(cfg, t, out)
+        except Exception as exc:
+            warns.append("the tags could not be written: %s" % exc)
+    return None, warns
+
+
+def cmd_mux(a):
+    """Video + audio + subtitles + chapters -> <name>.mkv, then tags and the final checks.
+
+    The new file is built as <name>.muxing.mkv and replaces the final only when it is complete. When film cleanup
+    removed the video stream, the video track is copied from the final itself.
+    Exit codes: 1 = no new final, 3 = the final is there but the verifier found errors."""
+    cfg, d = load_film(a.dir)
+    check_name_tier(cfg, d, force=getattr(a, "force_name", False))
+    vf = encoded_stream(cfg, d)
+    encode = _read_json(d / "encode.json")
+    from_final = video_track(vf) if vf.suffix.lower() == ".mkv" else None
+    if vf.suffix.lower() == ".mkv":
+        expected = int((encode.get("stats") or {}).get("frames") or 0)
+        if not from_final or from_final["frames"] != expected:
+            die("the video stream was cleaned up and %s has %s frames instead of %d, so it cannot replace it; film encode "
+                "--force encodes again" % (vf.name, (from_final or {}).get("frames") or "an unknown number of", expected))
+        print("video: copied from the final %s (the separate stream was cleaned up)" % vf.name)
+    ready, missing = audio_to_mux(cfg, d)
+    if missing:
+        text = _missing_audio_text(cfg, missing)
+        if not getattr(a, "allow_missing_audio", False):
+            die("audio is not ready: %s. Run film audio first (or film mux --allow-missing-audio to leave %s out)" % (
+                text, "it" if len(missing) == 1 else "them"))
+        print("WARNING: muxing without audio that was planned: " + text)
+    has_plus = False
+    try:
+        has_plus = has_hdr10plus(vf) if from_final else hdr10plus_inject(cfg, d, vf)
+    except (Exception, SystemExit) as e:
+        print('warning: HDR10+ was not applied: %s' % e)
+    if has_plus and "HDR10+" not in cfg["name"]:
+        print('WARNING: video has HDR10+, but the name says only HDR10 (film.json -> name: ...HDR10+...)')
+    elif not has_plus and "HDR10+" in cfg["name"] and not getattr(a, "force_name", False):
+        die("the name says HDR10+ but its metadata could not be added to the video (see above); rename the film or "
+            "use --force-name")
+    cfg, d = load_film(str(d))      # adding HDR10+ takes minutes: use film.json as it is now
+    ready, _ = audio_to_mux(cfg, d)
+    out = d / (cfg["name"] + ".mkv")
+    tmp = d / (cfg["name"] + ".muxing.mkv")
+    changed = False
+
+    src_path = Path(cfg["source"])
+    src_title, src_meta = source_mkv_meta(src_path)
+    norm_changes = normalize_subtitle_languages(cfg, d, src_meta)
+    if norm_changes:
+        changed = True
+        print('subs languages/names updated: ' + "; ".join(
+            "%s -> %s" % ((old_lang or "-") + " " + (old_name or "-"),
+                          new_lang + " " + new_name) for old_lang, old_name, new_lang, new_name in norm_changes))
+
+    # title: --title, else cfg["title"], else from the name, else the source title
+    if not getattr(a, "title", None):
+        a.title = cfg.get("title") or title_from_name(cfg["name"]) or src_title
+    if a.title and cfg.get("title") != a.title:
+        cfg["title"] = a.title
+        changed = True
+
+    args, na, ns, asked = _mux_args(cfg, d, a, vf, from_final, ready, src_meta, tmp)
+    use_chapters = "--chapters" in args
+    if changed or asked:
         save_film(cfg, d)
     print('content: video + %d audio + %d subs%s%s  | title: %s' % (
-        na, ns, ' + chapters' if use_chapters and chx.is_file() else "",
+        na, ns, ' + chapters' if use_chapters else "",
         "" if a.title else ' (no title)', a.title or "-"))
     print("mkvmerge -> %s" % out.name)
     tmp.unlink(missing_ok=True)

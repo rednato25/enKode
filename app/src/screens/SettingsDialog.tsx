@@ -52,6 +52,7 @@ interface SettingsDialogProps {
   onSave: (settings: BridgeSettings) => void;
   onTestNotification?: () => void;
   onOpenStorage?: () => void;
+  onReport: () => void;
 }
 
 function trimmed(draft: BridgeSettings): BridgeSettings {
@@ -80,6 +81,7 @@ export function SettingsDialog({
   onSave,
   onTestNotification,
   onOpenStorage,
+  onReport,
 }: SettingsDialogProps) {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const [draft, setDraft] = useState<BridgeSettings>(settings);
@@ -255,7 +257,7 @@ export function SettingsDialog({
               />
             ) : null}
             {tab === "about" ? (
-              <AboutTab engineCommit={engine.info?.commit} platform={platform} blockedReason={updateBlockedReason} />
+              <AboutTab onReport={onReport} engineCommit={engine.info?.commit} platform={platform} blockedReason={updateBlockedReason} />
             ) : null}
           </div>
 

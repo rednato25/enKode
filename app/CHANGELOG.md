@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.9 (2026-12-24)
+
+- Trial mux: before an encode, and in the check when you start or queue one, the real mux runs on two seconds of black with your subtitles, languages, names, chapters and tags. What mkvmerge would refuse after hours of encoding stops the encode before it starts. It takes about two seconds.
+- Report a problem, in Commands, in Settings > About and next to a failed job: collects versions, settings and the end of the log. Your user name, folders, API keys and release groups are taken out, and film names unless you want them in. You see the whole text; enKode sends nothing.
+
 ## 0.9.8 (2026-12-24)
 
 - Beta. Setup on Windows: the first start asks for a folder and installs everything into it: the engine, Python with VapourSynth and VSView, x264, x265, FFmpeg, FFMS2, MKVToolNix and the audio and HDR tools. Every download is checked where its site gives a checksum, and every tool is tried. No administrator is needed.

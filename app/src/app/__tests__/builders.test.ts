@@ -26,6 +26,7 @@ const handlers = () => ({
   openShortcuts: vi.fn(),
   openAbout: vi.fn(),
   openRepository: vi.fn(),
+    reportProblem: vi.fn(),
 }) satisfies CommandHandlers;
 
 const context: CommandContext = {

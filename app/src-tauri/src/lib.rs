@@ -97,6 +97,7 @@ pub fn run() {
             setup::setup_info,
             setup::start_setup,
             setup::read_setup_paths,
+            tools::system_info,
             tools::probe_tools,
             tools::open_folder,
             vsview::open_vsview,

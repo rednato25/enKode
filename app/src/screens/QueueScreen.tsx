@@ -48,6 +48,7 @@ interface QueueScreenProps {
   onRetry: (failure: QueueFailure) => void;
   onDismiss: (failure: QueueFailure) => void;
   onShowFailureLog: (failure: QueueFailure) => void;
+  onReport: (failure: QueueFailure) => void;
   onOpenFilm: (filmId: string) => void;
 }
 
@@ -78,6 +79,7 @@ export function QueueScreen({
   onStart,
   onRetry,
   onDismiss,
+  onReport,
   onShowFailureLog,
   onOpenFilm,
 }: QueueScreenProps) {
@@ -227,6 +229,7 @@ export function QueueScreen({
         onDismiss={onDismiss}
         onLog={onShowFailureLog}
         onOpenFilm={onOpenFilm}
+        onReport={onReport}
       />
 
       <section className="card qlistcard">

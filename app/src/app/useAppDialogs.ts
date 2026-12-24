@@ -16,6 +16,8 @@ export interface DialogState {
   jobs: boolean;
   commands: boolean;
   shortcuts: boolean;
+  /** Report a problem, about the job with this id or about none. */
+  report: { job: string | null } | null;
 }
 
 export type DialogName = keyof DialogState;
@@ -32,6 +34,7 @@ export type DialogAction =
   | { type: "openNewFilm" }
   | { type: "openSettings"; tab: SettingsTab }
   | { type: "openStop"; target: StopTarget }
+  | { type: "openReport"; job: string | null }
   | { type: "openLog"; log: LogDialogState }
   | { type: "showJobLog"; log: LogDialogState }
   | { type: "settleLog"; path: string; close: boolean; title?: string };
@@ -49,6 +52,7 @@ export const NO_DIALOGS: DialogState = {
   jobs: false,
   commands: false,
   shortcuts: false,
+  report: null,
 };
 
 /** Create film, Settings and the stop confirmation: at most one is open. */
@@ -76,6 +80,8 @@ function changes(state: DialogState, action: DialogAction): Partial<DialogState>
       return { ...FORMS_CLOSED, log: null, settings: action.tab };
     case "openStop":
       return { ...FORMS_CLOSED, log: null, stop: action.target };
+    case "openReport":
+      return { ...FORMS_CLOSED, log: null, commands: false, report: { job: action.job } };
     case "openLog":
       return { log: action.log };
     case "showJobLog":
@@ -105,6 +111,7 @@ export interface DialogActions {
   openNewFilm: () => void;
   openSettings: (tab: SettingsTab) => void;
   openStop: (target: StopTarget) => void;
+  openReport: (job?: string | null) => void;
   /** Open a log and leave everything else as it is. */
   openLog: (log: LogDialogState) => void;
   /** Open a log over the film workspace: closes the forms and the queue page. */
@@ -128,6 +135,7 @@ export function useAppDialogs(): { dialogs: DialogState; actions: DialogActions 
       openNewFilm: () => dispatch({ type: "openNewFilm" }),
       openSettings: (tab) => dispatch({ type: "openSettings", tab }),
       openStop: (target) => dispatch({ type: "openStop", target }),
+      openReport: (job = null) => dispatch({ type: "openReport", job }),
       openLog: (log) => dispatch({ type: "openLog", log }),
       showJobLog: (log) => dispatch({ type: "showJobLog", log }),
       settleLog: (path, close, title) => dispatch({ type: "settleLog", path, close, title }),

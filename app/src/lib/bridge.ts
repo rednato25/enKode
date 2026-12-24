@@ -1,3 +1,4 @@
+import type { SystemInfo } from "./problemReport";
 import { isTauri, invoke } from "@tauri-apps/api/core";
 
 export interface EnvironmentInfo {
@@ -558,6 +559,11 @@ export interface VsviewLoad {
 /** The newest load of a VSView started at `since` or later; null until it has begun. */
 export async function readVsviewLoad(since: number): Promise<VsviewLoad | null> {
   return invoke<VsviewLoad | null>("vsview_load", { since });
+}
+
+/** For a problem report. Home, user and host are only used to take them out. */
+export async function systemInfo(): Promise<SystemInfo> {
+  return invoke<SystemInfo>("system_info");
 }
 
 export interface SetupInfo {

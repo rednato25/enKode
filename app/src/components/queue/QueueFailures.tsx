@@ -14,6 +14,7 @@ interface QueueFailuresProps {
   onDismiss: (failure: QueueFailure) => void;
   onLog: (failure: QueueFailure) => void;
   onOpenFilm: (filmId: string) => void;
+  onReport: (failure: QueueFailure) => void;
 }
 
 /** Entries the runner gave up on. The queue skips them until the user decides. */
@@ -26,6 +27,7 @@ export function QueueFailures({
   onDismiss,
   onLog,
   onOpenFilm,
+  onReport,
 }: QueueFailuresProps) {
   if (!failures.length) return null;
   const blocked = canSettle ? undefined : "Update the engine to use this (film deploy).";
@@ -61,6 +63,9 @@ export function QueueFailures({
                     Show log
                   </Button>
                 ) : null}
+                <Button size="sm" variant="ghost" onClick={() => onReport(failure)}>
+                  Report
+                </Button>
                 <Button
                   size="sm"
                   variant="ghost"

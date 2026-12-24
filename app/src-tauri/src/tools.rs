@@ -54,6 +54,53 @@ fn default_environment() -> EnvironmentInfo {
     }
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SystemInfo {
+    os: String,
+    cpu: String,
+    memory_gb: u64,
+    /// The last three are only there so that a report can leave them out.
+    home: String,
+    user: String,
+    host: String,
+}
+
+/// For a problem report.
+#[tauri::command]
+pub async fn system_info() -> Result<SystemInfo, String> {
+    blocking(|| {
+        use sysinfo::{CpuRefreshKind, MemoryRefreshKind, RefreshKind, System};
+        let system = System::new_with_specifics(
+            RefreshKind::new()
+                .with_cpu(CpuRefreshKind::new())
+                .with_memory(MemoryRefreshKind::everything()),
+        );
+        let home = dirs::home_dir().ok_or("The home folder is unknown.")?;
+        let text = |value: Option<String>| value.unwrap_or_default().trim().to_string();
+        Ok(SystemInfo {
+            os: format!(
+                "{} ({})",
+                text(System::long_os_version()),
+                text(System::kernel_version())
+            ),
+            cpu: system
+                .cpus()
+                .first()
+                .map(|cpu| cpu.brand().trim().to_string())
+                .unwrap_or_default(),
+            memory_gb: (system.total_memory() as f64 / 1024f64.powi(3)).round() as u64,
+            user: home
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            home: home.to_string_lossy().into_owned(),
+            host: text(System::host_name()),
+        })
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn detect_environment() -> Result<EnvironmentInfo, String> {
     blocking(move || Ok(default_environment())).await

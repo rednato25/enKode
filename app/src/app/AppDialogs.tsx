@@ -4,6 +4,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { JobHistoryDialog } from "../components/JobHistoryDialog";
 import { MuxPreflightDialog } from "../components/MuxPreflightDialog";
 import { MuxReceiptDialog } from "../components/MuxReceiptDialog";
+import { ReportDialog, type ReportJob } from "../components/ReportDialog";
 import { SourceCompareDialog } from "../components/SourceCompareDialog";
 import { ShortcutsDialog } from "../components/ShortcutsDialog";
 import { StorageDialog } from "../components/storage/StorageDialog";
@@ -86,6 +87,8 @@ interface AppDialogsProps {
   logs: JobLogsController;
   navigation: NavigationController;
   commandItems: CommandPaletteItem[];
+  /** Failed jobs, the newest first. */
+  reportJobs: ReportJob[];
 }
 
 /** Every dialog of the app. Later ones open on top of earlier ones. */
@@ -117,6 +120,7 @@ export function AppDialogs({
   logs,
   navigation,
   commandItems,
+  reportJobs,
 }: AppDialogsProps) {
   const { log } = dialogs;
   return (
@@ -134,6 +138,7 @@ export function AppDialogs({
           onClose={() => dialog.close("settings")}
           onSave={onSaveSettings}
           onTestNotification={onTestNotification}
+          onReport={() => dialog.openReport()}
           onOpenStorage={() => {
             dialog.close("settings");
             dialog.open("storage");
@@ -240,6 +245,16 @@ export function AppDialogs({
           onOpenLog={logs.showHistoryLog}
           onOpenFilm={navigation.openHistoryFilm}
           onClose={() => dialog.close("jobs")}
+        />
+      ) : null}
+      {dialogs.report ? (
+        <ReportDialog
+          jobs={reportJobs}
+          initialJob={dialogs.report.job}
+          films={films}
+          engine={engine}
+          settings={paths}
+          onClose={() => dialog.close("report")}
         />
       ) : null}
       {dialogs.shortcuts ? <ShortcutsDialog onClose={() => dialog.close("shortcuts")} /> : null}
