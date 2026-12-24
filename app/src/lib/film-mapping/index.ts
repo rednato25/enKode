@@ -9,7 +9,7 @@ import { formatDecimal } from "./format";
 import { buildBadges, buildSubtitle, groupFromName, parseTitle } from "./identity";
 import { jobPhaseForFilm, phaseLabel } from "./jobs";
 import { parseJsonc, type JobPhase, type RawAudio, type RawEncodeJson, type RawFilmJson } from "./raw";
-import { parseTestProgress, parseTests } from "./tests";
+import { parseIndexProgress, parseTestProgress, parseTests } from "./tests";
 import { checklistItemsFromState, nextLabelFor, nextTabFor, statusFromNext, workflowFromChecklist } from "./workflow";
 
 function shimLogForTrack(
@@ -255,6 +255,7 @@ export function mapLiveFilm(
     encodeCrf: videoConfig.crf,
     encodeBitrate: videoConfig.bitrate,
     encodeKbps: filmState.encode.stats?.kbps,
+    indexProgress: activePhase === "encode" ? parseIndexProgress(bundle.prepareJson) : undefined,
     testProgress: activePhase === "test" ? parseTestProgress(bundle.testsProgressJson) : undefined,
     testSample: filmState.tests.sample ?? undefined,
     crfModel: crfModelFor(bundle, filmState, config, tests),

@@ -346,6 +346,27 @@ class RunnerLock(QueueCase):
                 self.assertEqual(state.running_jobs_info(), [])
 
 
+class Mux(QueueCase):
+    """film queue addmux: only audio and mux, while other films are encoded."""
+
+    def test_a_film_without_a_finished_video_is_refused(self) -> None:
+        self.queue("addmux", self.a, code=1)
+        self.assertFalse(self.txt.exists() and self.lines())
+
+    def test_a_finished_video_goes_on_without_encoding_and_a_final_is_muxed_again(self) -> None:
+        with mock.patch.object(jobs_queue, "encode_can_resume", return_value={"stage": "done"}):
+            self.queue("addmux", self.a)
+            self.assertEqual(self.lines(), ["%s\tmux" % self.a])
+            self.queue("run")
+        self.assertEqual([c[2:] for c in self.commands], [["encode", "--dir", str(self.a)]])
+        (self.a / "Demo.A.2020.mkv").write_bytes(b"x")
+        self.queue("addmux", self.a)
+        self.assertEqual(json.loads(self.queue("list", json=True))["items"][0]["kind"], "mux")
+        self.queue("run")
+        self.assertEqual([c[2:] for c in self.commands], [["mux", "--dir", str(self.a), "--no-ask"]])
+        self.assertTrue((self.a / "Demo.A.2020.mkv").is_file())      # not moved away as before an encode
+
+
 class DiskSpace(QueueCase):
     def test_no_room_marks_the_entry_failed_without_starting(self) -> None:
         self.write(self.a)

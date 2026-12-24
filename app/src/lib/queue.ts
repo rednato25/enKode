@@ -21,6 +21,8 @@ export function sampleArgs(sample: SampleRequest | undefined): string[] {
 }
 
 export interface QueueTestParse {
+  /** Only audio and mux of a finished video. */
+  mux?: boolean;
   spec?: QueueTestSpec;
   error?: string;
 }
@@ -215,6 +217,14 @@ export function buildQueueAddArgs(filmPath: string, options: QueueAddOptions = {
   return args;
 }
 
+/** Audio and mux of a film whose video is finished. */
+export function buildQueueAddMuxArgs(filmPath: string): string[] {
+  return ["queue", "addmux", filmPath, "--no-start"];
+}
+
+export const QUEUE_MUX_LABEL = "Audio and mux";
+export const QUEUE_MUX_HINT = "Another job is running. The mux goes in the queue and runs when its turn comes.";
+
 /**
  * Add a queued test without letting film.py open its own visible console
  * runner. The caller starts the app's hidden runner only after the add exits.
@@ -291,6 +301,7 @@ export function parseQueueTestSpec(raw: string): QueueTestParse {
   const tab = raw.indexOf("\t");
   if (tab < 0) return {};
   const payload = raw.slice(tab + 1).trim();
+  if (payload === "mux") return { mux: true };
   if (!payload.startsWith("test ")) return { error: "Unknown queue entry" };
   try {
     const data = JSON.parse(payload.slice(5)) as Partial<QueueTestSpec> & { chunks?: unknown };

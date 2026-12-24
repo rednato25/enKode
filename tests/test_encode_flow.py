@@ -37,7 +37,7 @@ class Flow(unittest.TestCase):
         self.encodes, self.children, self.child_rc = [], [], {}
         self.free = 900 * GB
         for target, name, new in [
-            (workflow, "clip_info", lambda script: dict(self.clip)),
+            (workflow, "clip_info", lambda script, on_index=None: dict(self.clip)),
             (workflow, "encode_rc", self.fake_encode),
             (workflow, "start_notify", lambda d: None),
             (workflow, "aq_problems", lambda cfg: []),

@@ -21,6 +21,9 @@ export function encodeProgress(film: Film): EncodeProgress | null {
     const { percent = null, fps = null, secondsLeft = null } = film.testProgress ?? {};
     return percent === null ? null : { percent, fps, remainingSeconds: secondsLeft };
   }
+  if (film.jobPhase === "encode" && film.indexProgress) {
+    return { percent: film.indexProgress.percent, fps: null, remainingSeconds: film.indexProgress.secondsLeft };
+  }
   if (film.jobPhase !== "encode" || !film.encode) return null;
   const { percent, fps, secondsLeft, pass } = film.encode.progress;
   // The first of two passes says nothing about the speed of the second.
@@ -73,6 +76,8 @@ export interface QueueJob {
   test: QueueTestSpec | undefined;
   /** The runner works on it now. */
   active: boolean;
+  /** Only audio and mux. */
+  mux?: boolean;
 }
 
 export interface QueueEstimate {
@@ -89,8 +94,8 @@ function jobSeconds(job: QueueJob, films: readonly Film[], perTest: number | nul
     return left ?? (perTest === null ? null : perTest * testCount(test) * sampleShare(test, film));
   }
   if (!film) return null;
-  if (active && film.jobPhase !== "encode") return AFTER_VIDEO_SECONDS;
-  const live = active ? encodeProgress(film) : null;
+  if (job.mux || (active && film.jobPhase !== "encode")) return AFTER_VIDEO_SECONDS;
+  const live = active && !film.indexProgress ? encodeProgress(film) : null;
   if (live?.remainingSeconds != null) return live.remainingSeconds;
   const whole = estimateEncodeSeconds(film, films);
   // Without a usable speed this is the first pass: half of the work.

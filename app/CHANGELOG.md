@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.7 (2026-12-24)
+
+- Queue mux: while another film is encoded, "Run mux" on Mux, Subtitles and Encode becomes "Queue mux". Only audio and mux run; the video is not encoded again.
+- Encode: the index of the source shows its percentage in the strip, the queue and the log. Before, it said only "Running".
+- New films with a progressive H.264 or HEVC source are opened with FFMS2, which indexes faster than BestSource. The index is made once and kept. Films made before stay with BestSource.
+- Subtitles: a word after the language in a file name ("fr-acc", "de-forced") is no longer taken as part of the language code, which stopped the mux after the encode. The check before an encode refuses such codes.
+- When BestSource makes an index again, the log says why.
+
 ## 0.9.6 (2026-12-24)
 
 - Tests and Encode show again what 0.1 CRF means for the film, in kb/s and in size.

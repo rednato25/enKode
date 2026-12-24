@@ -210,6 +210,8 @@ export interface Film {
   encodeKbps?: number;
   /** Set while tests run. */
   testProgress?: TestProgress;
+  /** Set while the source is indexed before an encode. */
+  indexProgress?: { percent: number; secondsLeft: number | null };
   testSample?: TestSample;
   /** Curve of the base CRF tests; same tests, same object. */
   crfModel?: CrfModel | null;

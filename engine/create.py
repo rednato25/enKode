@@ -6,14 +6,15 @@ import contextlib
 import io
 import json
 import os
+import time
 import re
 import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
 
-from . import paths
-from .core import ask, atomic_write_text, die, lower_priority, num
+from . import indexing, paths
+from .core import ask, atomic_write_text, die, lower_priority, num, progress_line
 from .config import (
     COMPACT_KBPS, MASTER_DISPLAY, default_tune, film_rc, group_for, group_tier, name_group, rc_str, read_film,
     save_film, tune_str,
@@ -102,6 +103,7 @@ def cmd_new(a):
 
     # crop: --crop "left,right,top,bottom", else from L5 (DV), else measured automatically on bright frames
     crop, crop_from = [0, 0, 0, 0], "manual"
+    indexer = "ffms2" if indexing.suits(inf) else None
     if a.crop:
         p = [int(x) for x in a.crop.split(",")]
         if len(p) != 4:
@@ -112,7 +114,14 @@ def cmd_new(a):
         crop = [l["left"], l["right"], l["top"], l["bottom"]]
         crop_from = "L5"
     elif not getattr(a, "no_autocrop", False):
-        ac = autocrop_probe(src)
+        if indexer:
+            t0 = time.time()
+            if not indexing.prepare(src, lambda p: print(progress_line("Crop: indexing source", p, 100, t0=t0), flush=True)):
+                indexer = None
+        ac = autocrop_probe(src, ffms2=True) if indexer else autocrop_probe(src)
+        if indexer and (not ac.get("ok") or abs(ac.get("total", 0) - inf["frames"]) > max(2, inf["frames"] // 1000)):
+            print("FFMS2 does not see the whole film (%s of %s frames): using BestSource" % (ac.get("total", 0), inf["frames"]))
+            indexer, ac = None, autocrop_probe(src)
         if ac.get("ok"):
             crop, crop_from = ac["crop"], "auto"
             print('auto crop: %s (left,right,top,bottom) from %d bright frames -> %dx%d' % (
@@ -254,6 +263,7 @@ def cmd_new(a):
             "crf": crf,
             "preset": a.preset or "veryslow",
             "bake": bool(bake),
+            **({"indexer": indexer} if indexer else {}),
             "hdr": bool(inf["hdr10"]),
             "dv": bool(dv),
             "max_cll": max_cll,

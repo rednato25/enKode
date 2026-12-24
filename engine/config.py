@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 from fractions import Fraction
+import os
 from pathlib import Path
 
 from . import paths
@@ -79,7 +80,7 @@ TUNE_NOTES_X264 = {
 def _load_groups():
     """The user's release groups: groups.json in the tools folder, {"NAME": "compact" | "transparent" | "any"}."""
     try:
-        data = json.loads((paths.TOOLS / "groups.json").read_text(encoding="utf-8"))
+        data = json.loads(Path(os.environ.get("ENKODE_GROUPS") or paths.TOOLS / "groups.json").read_text(encoding="utf-8"))
         found = {str(k): v for k, v in data.items() if v in ("compact", "transparent", "any") and re.fullmatch(r"\w+", str(k))}
     except (OSError, ValueError, AttributeError):
         found = {}

@@ -5,6 +5,7 @@ tonemapping and the tab titles. Nothing here reads StaxRip logs.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -30,6 +31,7 @@ def _plugin(windows: str, linux: str) -> str:
 
 
 BESTSOURCE = _tool_path_value("bestsource", _plugin("bestsource.dll", "libbestsource.so"))
+FFMS2 = _tool_path_value("ffms2", _plugin("ffms2/ffms2.dll", "ffms2/libffms2.so"))
 PLACEBO = _tool_path_value("placebo", _plugin("libvs_placebo.dll", "libvs_placebo.so"))
 
 # _Matrix from frame props -> the name for zimg
@@ -72,6 +74,19 @@ def open_clip(path: Path, index_cache: bool = True):
     core = _core()
     if not hasattr(core, "bs"):
         raise RuntimeError("BestSource is not available in VSView's VapourSynth; install vsview[recommended].")
+    return open_source(core, path)
+
+
+def open_source(core, path):
+    """BestSource, or FFMS2 when the engine has indexed this file with it (engine/indexing.py)."""
+    base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".cache") / "enkode-index"
+    key = hashlib.sha1(os.path.normcase(os.path.abspath(str(path))).encode("utf-8")).hexdigest()[:20]
+    index = base / (key + ".ffindex")
+    if index.is_file() and index.stat().st_mtime >= Path(path).stat().st_mtime:
+        if not hasattr(core, "ffms2") and FFMS2.is_file():
+            core.std.LoadPlugin(str(FFMS2), altsearchpath=True)
+        if hasattr(core, "ffms2"):
+            return core.ffms2.Source(str(path), cachefile=str(index))
     return core.bs.VideoSource(str(path))
 
 

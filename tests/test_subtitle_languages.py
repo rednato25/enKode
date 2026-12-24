@@ -41,6 +41,23 @@ class SubtitleLanguageDiscovery(unittest.TestCase):
         (backup / "Film.2020.fre.srt").write_text("x", encoding="utf-8")
         self.assertEqual(list(self.discovered()), ["Film.2020.eng.srt"])
 
+    def test_a_word_after_the_language_is_no_part_of_the_code(self) -> None:
+        for name in ("Film.fr-acc.srt", "Film.de-forced.srt", "Film.es-419.srt", "Film.zh-hans.srt", "Film.sr-Latn-RS.srt"):
+            self.put(name)
+        rows = self.discovered()
+        self.assertEqual({k: v["lang"] for k, v in rows.items()}, {
+            "Film.fr-acc.srt": "fre", "Film.de-forced.srt": "ger", "Film.es-419.srt": "es-419",
+            "Film.zh-hans.srt": "zh-Hans", "Film.sr-Latn-RS.srt": "sr-Latn-RS"})
+        self.assertTrue(rows["Film.de-forced.srt"]["forced"])
+        self.assertEqual(rows["Film.fr-acc.srt"]["name"], "French")
+
+    def test_the_check_refuses_a_code_that_mkvmerge_refuses(self) -> None:
+        from engine import langs
+        for code in ("eng", "fre", "pt-BR", "es-ES", "fr-FR", "zh-Hant", "und"):
+            self.assertTrue(langs.known_language_tag(code), code)
+        for code in ("fr-acc", "en-forced", "xx-YY", "French subs"):
+            self.assertFalse(langs.known_language_tag(code), code)
+
     def test_fr_fr_and_other_missing_regional_tags_are_named(self) -> None:
         names = [
             "Film.2020.fr-FR.srt",

@@ -12,6 +12,8 @@ export interface BusyState {
   filmBusy: boolean;
   /** The forms of the selected film are locked. */
   editBusy: boolean;
+  /** Only jobs of other films are in the way: this one can wait in the queue. */
+  canQueue: boolean;
   /** Why a new job cannot start now. */
   blockedReason: string | undefined;
 }
@@ -40,6 +42,7 @@ export function busyState(input: {
     globalBusy,
     filmBusy,
     editBusy: filmBusy || !engineReady,
+    canQueue: engineReady && jobsRunning && !filmBusy,
     blockedReason: !engineReady
       ? "Engine not ready."
       : saving

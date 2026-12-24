@@ -223,8 +223,8 @@ def main():
     cps.add_argument("--json", action="store_true", help="output JSON")
     cps.set_defaults(func=cmd_copy_settings)
 
-    q = sub.add_parser("queue", help='queue (queue.txt in _work): add/addtest/list/remove/move/clear/retry/dismiss/pause/resume/start; no action = run')
-    q.add_argument("dirs", nargs="*", help='[add|addtest|list|remove|move|clear|retry|dismiss|pause|resume|start|run] + movie folders (name from _work or path)')
+    q = sub.add_parser("queue", help='queue (queue.txt in _work): add/addtest/addmux/list/remove/move/clear/retry/dismiss/pause/resume/start; no action = run')
+    q.add_argument("dirs", nargs="*", help='[add|addtest|addmux|list|remove|move|clear|retry|dismiss|pause|resume|start|run] + movie folders (name from _work or path)')
     q.add_argument("--steps", default="encode", help='encode,audio (default: encode)')
     q.add_argument("--crf", type=float, default=None, help='on add: writes CRF to film.json; on run: CRF for all')
     q.add_argument("--no-start", action="store_true", help="on add: only add, don't start the queue")
@@ -286,6 +286,7 @@ def main():
     ac.add_argument("--samples", type=int, default=None)
     ac.add_argument("--src", default=None, help=argparse.SUPPRESS)
     ac.add_argument("--json", action="store_true", help=argparse.SUPPRESS)
+    ac.add_argument("--ffms2", action="store_true", help=argparse.SUPPRESS)
     ac.set_defaults(func=cmd_autocrop)
 
     ed = sub.add_parser("edges", parents=[common], help="dirty lines: measure the edges, add rektlvls/bbmod to film.json")

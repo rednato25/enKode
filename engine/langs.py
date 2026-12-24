@@ -89,6 +89,16 @@ def normalize_lang(value):
     return raw
 
 
+def known_language_tag(value):
+    """A code mkvmerge accepts: a known language, optionally with a script (Hans), a region (BR, 419) or both.
+    Other endings are words from a file name ("fr-acc", "de-forced"), which stop the mux."""
+    tag = normalize_lang(value)
+    if tag in LANG_VARIANTS or tag in PRETTY_LANGS or tag == "und":
+        return True
+    return bool(re.fullmatch(r"[A-Za-z]{2,3}(?:-[A-Za-z]{4})?(?:-(?:[A-Za-z]{2}|\d{3}))?", tag)
+                and language_base_code(tag) in PRETTY_LANGS)
+
+
 def language_base_code(value):
     tag = normalize_lang(value)
     if not tag:

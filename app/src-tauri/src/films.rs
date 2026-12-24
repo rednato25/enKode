@@ -32,6 +32,8 @@ pub struct FilmBundle {
     tests_variants_json: Option<String>,
     tests_crf_points_json: Option<String>,
     tests_progress_json: Option<String>,
+    /// How far the index of the source is, while an encode gets ready.
+    prepare_json: Option<String>,
     description_txt: Option<String>,
     description_prev_txt: Option<String>,
     final_verify_json: Option<String>,
@@ -151,6 +153,7 @@ pub async fn read_film_bundle(film_dir: String) -> Result<FilmBundle, String> {
             tests_variants_json: read_optional(&tests_dir.join("variants.json")),
             tests_crf_points_json: read_optional(&tests_dir.join("crf_points.json")),
             tests_progress_json: read_optional(&tests_dir.join("progress.json")),
+            prepare_json: read_optional(&dir.join("prepare.json")),
             description_txt: read_optional(&dir.join("descriere.txt")),
             description_prev_txt: read_optional(&dir.join("descriere.prev.txt")),
             final_verify_json: read_optional(&dir.join("final_verify.json")),
@@ -215,6 +218,9 @@ fn hash_directory_entries(
         }
         let name = name.to_lowercase();
         // Written all the time while tests run; the state needs only to know that they exist.
+        if skip_live_logs && name == "prepare.json" {
+            continue;
+        }
         if skip_live_logs && label == "tests" && (name.ends_with(".log") || name == "progress.json") {
             if name != "progress.json" {
                 rows.push((name, 0, 0));

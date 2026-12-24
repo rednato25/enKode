@@ -16,6 +16,7 @@ import {
   formatQueueTestSpec,
   parseQueueItems,
   parseQueueTestSpec,
+  QUEUE_MUX_LABEL,
   QUEUED_ENCODE_PIPELINE,
   queueControlPlan,
   resolveQueueFilm,
@@ -99,12 +100,12 @@ export function QueueScreen({
     let found = false;
     return shown.map((raw) => {
       const film = resolveQueueFilm(raw, films);
-      const { spec: test, error } = parseQueueTestSpec(raw);
+      const { spec: test, mux, error } = parseQueueTestSpec(raw);
       const active = Boolean(
         !found && runnerActive && film?.jobPhase && (film.jobPhase === "test") === Boolean(test),
       );
       if (active) found = true;
-      return { raw, film, test, error, active };
+      return { raw, film, test, mux, error, active };
     });
   }, [films, runnerActive, shown]);
   const activeIndex = jobs.findIndex((job) => job.active);
@@ -145,12 +146,12 @@ export function QueueScreen({
   const firstMovable = activeIndex + 1;
   const { drag, gripProps } = useRowDrag({ listRef, firstMovable, onMove: move });
 
-  const rows: QueueRowView[] = jobs.map(({ raw, film, test, error, active }, index) => ({
+  const rows: QueueRowView[] = jobs.map(({ raw, film, test, mux, error, active }, index) => ({
     raw,
     index,
     title: film ? `${filmLabel(film)}${film.year ? ` (${film.year})` : ""}` : (raw.split("\t")[0].split(/[\\/]/).pop() ?? raw),
     filmId: film?.id ?? null,
-    detail: test ? [formatQueueTestSpec(test), active && film ? testStep(film) : null].filter(Boolean).join(" · ") : film?.encodeRc === "2pass" ? `Encode at ${(film.encodeBitrate ?? 0).toLocaleString("en-US")} kb/s` : `Encode at CRF ${film?.encodeCrf ?? "?"}`,
+    detail: test ? [formatQueueTestSpec(test), active && film ? testStep(film) : null].filter(Boolean).join(" · ") : mux ? QUEUE_MUX_LABEL : film?.encodeRc === "2pass" ? `Encode at ${(film.encodeBitrate ?? 0).toLocaleString("en-US")} kb/s` : `Encode at CRF ${film?.encodeCrf ?? "?"}`,
     detailTitle: test?.variants.length ? test.variants.join("; ") : undefined,
     running: active && film ? { label: phaseText(film), percent: encodeProgress(film)?.percent ?? null } : null,
     problem: error ? `${error}. Remove it and queue the tests again.` : film ? null : "This folder is not in the film list.",

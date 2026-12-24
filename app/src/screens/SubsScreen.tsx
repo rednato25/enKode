@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { QUEUE_MUX_HINT } from "../lib/queue";
 import type { Film } from "../data/types";
 import { Button } from "../components/Button";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -29,6 +30,8 @@ interface SubsScreenProps {
   onDiscover: () => void;
   onImportSource: () => void;
   onRemux: (pgs: boolean | null) => void;
+  /** Set while another film keeps the encoder busy. */
+  onQueueMux?: () => void;
   onRemoveSelected: (indexes: number[]) => void;
 }
 
@@ -43,6 +46,7 @@ function SubsForm({
   onDiscover,
   onImportSource,
   onRemux,
+  onQueueMux,
   onRemoveSelected,
 }: SubsScreenProps) {
   const tracks = film.subs ?? [];
@@ -178,11 +182,11 @@ function SubsForm({
             {saving ? "Saving…" : "Save"}
           </Button>
           <Button
-            disabled={Boolean(locked) || Boolean(blockedReason) || !videoReady}
-            title={locked ?? blockedReason ?? (videoReady ? "film mux" : "The video is not encoded yet.")}
-            onClick={() => onRemux(null)}
+            disabled={Boolean(locked) || (Boolean(blockedReason) && !onQueueMux) || !videoReady}
+            title={locked ?? (!videoReady ? "The video is not encoded yet." : onQueueMux ? QUEUE_MUX_HINT : (blockedReason ?? "film mux"))}
+            onClick={() => (onQueueMux ? onQueueMux() : onRemux(null))}
           >
-            Run mux
+            {onQueueMux ? "Queue mux" : "Run mux"}
           </Button>
         </div>
       </div>

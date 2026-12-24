@@ -42,6 +42,11 @@ const TEXT: Record<MuxPreflightMode | "resume", { title: string; confirm: string
     confirm: "Continue",
     what: "Keeps the encoded video, converts audio and writes the final MKV.",
   },
+  queueMux: {
+    title: "Queue the mux?",
+    confirm: "Add to queue",
+    what: "When its turn comes: converts missing audio and writes the final MKV. The video is not encoded again.",
+  },
   queue: {
     title: "Add to queue?",
     confirm: "Add to queue",
@@ -67,7 +72,7 @@ export function MuxPreflightDialog({
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   // The Mux page has its own editor; an encode is the last moment before hours of work.
-  const asksTags = mode !== "mux";
+  const asksTags = mode !== "mux" && mode !== "queueMux";
   const titleId = useId();
   const { title, confirm, what } = TEXT[mode === "encode" && resume ? "resume" : mode];
   const report = preflightReport(film, mode, loading ? null : check);

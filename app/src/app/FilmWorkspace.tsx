@@ -5,7 +5,7 @@ import { MovedFinalBanner } from "../components/MovedFinalBanner";
 import { Tabs, type TabItem } from "../components/Tabs";
 import { TABS } from "../data/fixtures";
 import type { Film, TabKey } from "../data/types";
-import { resumesEncodes, supportsAutoTests, supportsTestSample } from "../lib/engineFeatures";
+import { resumesEncodes, supportsAutoTests, supportsQueueMux, supportsTestSample } from "../lib/engineFeatures";
 import type { FilmStage, NextStep } from "../lib/filmStage";
 import type { EngineInfo } from "../lib/bridge";
 import type { BridgeSettings } from "../lib/settings";
@@ -114,6 +114,8 @@ function TabContent({
   /** What every form needs to lock itself and say why. */
   const locks = { film, busy: busy.editBusy, blockedReason: busy.blockedReason };
   const features = new Set(engineFeatures);
+  /** Set while another film is worked on: "Run mux" becomes "Queue mux". */
+  const queueMux = busy.canQueue && supportsQueueMux(features) ? queueControl.addMux : undefined;
   /** Tests and Encode both lead to an encode of this film. */
   const encodeProps = {
     films,
@@ -176,6 +178,7 @@ function TabContent({
           onDiscover={actions.discoverSubtitles}
           onImportSource={actions.importSourceSubtitles}
           onRemux={actions.muxWithPgs}
+          onQueueMux={queueMux}
           onRemoveSelected={actions.removeSubtitles}
         />
       );
@@ -192,6 +195,7 @@ function TabContent({
           groups={groups}
           onSave={actions.saveMux}
           onMux={actions.runMux}
+          onQueueMux={queueMux}
           onShowDescription={() => navigation.selectTab("final")}
           onRefreshWorkspace={onRefreshWorkspace}
         />
@@ -264,6 +268,7 @@ function TabContent({
           onLog={logs.showEncodeLog}
           onStop={control.stopSelectedFilm}
           onReencode={navigation.openReencode}
+          onQueueMux={queueMux}
           // With the CRF of the finished video the engine keeps it; another one would encode again.
           onFinish={() => actions.startEncode({ crf: crf === null ? null : String(crf), noMux: false, resume: true })}
         />

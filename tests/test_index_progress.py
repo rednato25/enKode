@@ -1,0 +1,112 @@
+"""The index of the source: a bar, a file for the app, and the reason when it is made again."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from engine import indexing, paths, vpy  # noqa: E402
+
+
+class Index(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory(prefix="enkode-index-")
+        self.addCleanup(tmp.cleanup)
+        self.d = Path(tmp.name)
+
+    def test_progress_is_shown_and_the_file_goes_away(self) -> None:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), vpy.IndexProgress(self.d, None) as index:
+            index.update(0)
+            index.update(41)
+            self.assertEqual(json.loads((self.d / "prepare.json").read_text())["percent"], 41)
+        self.assertIn("Indexing source [", out.getvalue())
+        self.assertIn("41.0%", out.getvalue())
+        self.assertFalse((self.d / "prepare.json").exists())
+
+    def test_the_reason_for_a_new_index_is_said(self) -> None:
+        old, new = (b"a" * 20, 5), (b"b" * 20, 5)
+        for states, said in (((old, new), "another version"), ((old, (b"a" * 20, 6)), "another size"),
+                             ((old, old), "could not be read")):
+            out = io.StringIO()
+            with mock.patch.object(vpy, "_index_state", side_effect=states), contextlib.redirect_stdout(out):
+                with vpy.IndexProgress(self.d, "x.mkv") as index:
+                    index.update(0)
+            self.assertIn(said, out.getvalue())
+
+    def test_clip_info_passes_the_percentage_on(self) -> None:
+        child = self.d / "child.py"
+        child.write_text("print('#index 0'); print('#index 57'); print('{\"frames\": 7}')", encoding="utf-8")
+        seen = []
+        with mock.patch.object(paths, "VSPY", sys.executable), mock.patch.object(paths, "ENTRY", child):
+            self.assertEqual(vpy.clip_info("x.vpy", on_index=seen.append), {"frames": 7})
+        self.assertEqual(seen, [0, 57])
+
+
+class Ffms2(unittest.TestCase):
+    """New films open their source with FFMS2; films made before keep BestSource."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory(prefix="enkode-ffms2-")
+        self.addCleanup(tmp.cleanup)
+        self.d = Path(tmp.name)
+        for name in ("ffms2.dll", "ffmsindex.exe", "src.mkv"):
+            (self.d / name).write_bytes(b"x")
+        for target, name, value in ((paths, "FFMS2", self.d / "ffms2.dll"), (paths, "FFMSINDEX", self.d / "ffmsindex.exe")):
+            patcher = mock.patch.object(target, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        env = mock.patch.dict(os.environ, {"LOCALAPPDATA": str(self.d)})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def inf(self, codec="h264", order="progressive", dv=None):
+        return {"vcodec": codec, "dv_profile": dv, "raw": {"streams": [{"codec_type": "video", "field_order": order}]}}
+
+    def test_only_progressive_h264_and_hevc(self) -> None:
+        self.assertTrue(indexing.suits(self.inf()) and indexing.suits(self.inf("hevc", dv=8)))
+        for inf in (self.inf("vc1"), self.inf("mpeg2video"), self.inf(order="tt"), self.inf("hevc", dv=7)):
+            self.assertFalse(indexing.suits(inf))
+
+    def test_a_film_keeps_the_filter_it_was_made_with(self) -> None:
+        v = {"crop": [0, 0, 0, 0], "width": 1920, "height": 1080, "crf": 19, "filters": {}}
+        film = {"source": str(self.d / "src.mkv"), "codec": "x264", "video": v, "info": {"width": 1920, "height": 1080}}
+        self.assertIn("core.bs.VideoSource(SRC)", vpy.build_vpy(film))
+        v["indexer"] = "ffms2"
+        text = vpy.build_vpy(film)
+        self.assertIn("core.ffms2.Source(SRC, cachefile=", text)
+        self.assertNotIn("bs.VideoSource", text)
+        self.assertIn("bs.VideoSource(p)", vpy.build_vpy(film, src=["a.mkv", "b.mkv"], scene_frames=250))
+        v["filters"] = {"deinterlace": "bwdif"}
+        self.assertFalse(indexing.uses_ffms2(film))
+
+    def test_an_index_is_made_once(self) -> None:
+        child = self.d / "child.py"
+        child.write_text("import sys; print('Indexing, please wait... 40%', end='\\r'); open(sys.argv[3], 'wb').write(b'index')",
+                         encoding="utf-8")
+        real, runs, seen = indexing.subprocess.Popen, [], []
+
+        def fake(cmd, **kw):
+            runs.append(cmd)
+            return real([sys.executable, str(child), *cmd[1:]], **kw)
+
+        with mock.patch.object(indexing.subprocess, "Popen", side_effect=fake):
+            self.assertTrue(indexing.prepare(self.d / "src.mkv", seen.append))
+            self.assertTrue(indexing.prepare(self.d / "src.mkv", seen.append))
+        self.assertEqual((len(runs), seen), (1, [40]))
+        self.assertEqual([p.suffix for p in (self.d / "enkode-index").iterdir()], [".ffindex"])
+
+
+if __name__ == "__main__":
+    unittest.main()

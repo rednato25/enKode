@@ -26,7 +26,7 @@ interface MuxPreflightState {
 }
 
 interface MuxReceiptState {
-  mode: Exclude<MuxPreflightMode, "queue">;
+  mode: Exclude<MuxPreflightMode, "queue" | "queueMux">;
   film: Film;
 }
 
@@ -112,7 +112,7 @@ export function useMuxPreflight(paths: BridgeSettings, selectedFilm: Film | unde
   const confirmPreflight = useCallback(() => {
     if (!preflight) return;
     const { mode, film } = preflight;
-    if (mode !== "queue") pendingReceipt.current = { mode, film };
+    if (mode !== "queue" && mode !== "queueMux") pendingReceipt.current = { mode, film };
     setPreflight(null);
     preflight.pending();
   }, [preflight]);

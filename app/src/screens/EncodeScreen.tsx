@@ -9,6 +9,7 @@ import { readActionLog } from "../lib/bridge";
 import { predictCrf, videoSizeMb } from "../lib/crfModel";
 import { encodeRateLabel } from "../lib/film-mapping/encode";
 import { cllWillBeMeasured } from "../lib/hdrInfo";
+import { QUEUE_MUX_HINT } from "../lib/queue";
 import { normalizeActionLog } from "../lib/logText";
 import { formatClock, formatDuration, formatKbps, formatSize, formatStamp, formatThousands } from "../lib/units";
 
@@ -29,6 +30,8 @@ interface EncodeScreenProps {
   onReencode: () => void;
   /** Audio, mux and checks for the finished video. */
   onFinish: () => void;
+  /** Set while another film keeps the encoder busy. */
+  onQueueMux?: () => void;
 }
 
 const LOG_LINES = 8;
@@ -209,6 +212,7 @@ export function EncodeScreen({
   onStop,
   onReencode,
   onFinish,
+  onQueueMux,
 }: EncodeScreenProps) {
   const data = film.encode!;
   const { progress, running, interrupted } = data;
@@ -275,11 +279,11 @@ export function EncodeScreen({
             {canFinish ? (
               <Button
                 variant="primary"
-                disabled={Boolean(blockedReason)}
-                title={blockedReason ?? "The finished video is kept (film encode)."}
-                onClick={onFinish}
+                disabled={Boolean(blockedReason) && !onQueueMux}
+                title={onQueueMux ? QUEUE_MUX_HINT : (blockedReason ?? "The finished video is kept (film encode).")}
+                onClick={onQueueMux ?? onFinish}
               >
-                Resume audio + mux
+                {onQueueMux ? "Queue audio + mux" : "Resume audio + mux"}
               </Button>
             ) : null}
           </div>
@@ -289,7 +293,7 @@ export function EncodeScreen({
           <ResultTable film={film} expected={expected} />
         ) : (
           <>
-            <ProgressBar value={preparing ? (paused ? 0 : null) : progress.percent} live={running && !paused} />
+            <ProgressBar value={film.indexProgress && running ? film.indexProgress.percent : preparing ? (paused ? 0 : null) : progress.percent} live={running && !paused} />
             {interrupted ? (
               <div className="ratepanel-note">
                 The encoder is no longer running, so the video is incomplete. An encode cannot continue from the middle: start it
@@ -298,7 +302,7 @@ export function EncodeScreen({
             ) : null}
             {preparing ? (
               <div className="ratepanel-note">
-                {preparingText(film)}
+                {film.indexProgress ? `Indexing the source: ${film.indexProgress.percent}%. This is done once per source.` : preparingText(film)}
               </div>
             ) : (
               <RunningFacts film={film} expected={expected} paused={paused} />

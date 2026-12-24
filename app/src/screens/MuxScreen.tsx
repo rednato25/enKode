@@ -7,6 +7,7 @@ import { Pill } from "../components/Pill";
 import { TagFields } from "../components/tags/TagFields";
 import { useEditorRegistration } from "../lib/editorGuard";
 import { useSmoothWheelScroll } from "../lib/useSmoothWheelScroll";
+import { QUEUE_MUX_HINT } from "../lib/queue";
 import { DEFAULT_GROUPS, type ReleaseGroups } from "../lib/newFilm";
 import { filmTags, tagErrors as findTagErrors, tagPairs, type TagIds } from "../lib/tagForm";
 import { loadTagSelection, saveTagSelection, type TagSelection } from "../lib/tagSelection";
@@ -23,6 +24,8 @@ interface MuxScreenProps {
   groups?: ReleaseGroups;
   onSave: (pairs: string[]) => Promise<boolean>;
   onMux: () => void;
+  /** Set while another film keeps the encoder busy. */
+  onQueueMux?: () => void;
   onShowDescription: () => void;
   onRefreshWorkspace: () => void | Promise<void>;
 }
@@ -42,6 +45,7 @@ export function MuxScreen({
   groups = DEFAULT_GROUPS,
   onSave,
   onMux,
+  onQueueMux,
   onShowDescription,
   onRefreshWorkspace,
 }: MuxScreenProps) {
@@ -110,7 +114,7 @@ export function MuxScreen({
     !chapterBlocked &&
     (pairs.length > 0 || chaptersEditor.dirty || chaptersEditor.canSave);
   const canMux =
-    !busy && !blockedReason && !combinedDirty && tagErrors.length === 0 && muxErrors.length === 0;
+    !busy && (!blockedReason || Boolean(onQueueMux)) && !combinedDirty && tagErrors.length === 0 && muxErrors.length === 0;
   const discardChanges = () => {
     setTitle(film.containerTitle ?? "");
     setTagEdit(null);
@@ -194,16 +198,18 @@ export function MuxScreen({
             variant="primary"
             disabled={!canMux}
             title={
-              blockedReason ??
+              (onQueueMux ? undefined : blockedReason) ??
               (combinedDirty
                 ? "Save your changes first."
                 : muxErrors.length
                   ? muxErrors.join(" ")
-                  : "Run film mux --no-ask")
+                  : onQueueMux
+                    ? QUEUE_MUX_HINT
+                    : "Run film mux --no-ask")
             }
-            onClick={onMux}
+            onClick={onQueueMux ?? onMux}
           >
-            Run mux
+            {onQueueMux ? "Queue mux" : "Run mux"}
           </Button>
         </div>
       </div>

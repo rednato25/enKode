@@ -15,5 +15,8 @@ export const resumesEncodes = (features: Features) =>
 /** `film test --chunks` keeps the scenes apart and state says what they are. */
 export const supportsTestSample = (features: Features) => features.has("test_sample");
 
+/** `film queue addmux`. */
+export const supportsQueueMux = (features: Features) => features.has("queue_mux");
+
 /** `film cleanup --json` lists and deletes intermediates. */
 export const supportsCleanup = (features: Features) => features.has("cleanup");

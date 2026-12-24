@@ -184,6 +184,8 @@ else:
         extra=(VSPLUGINS / "libbestsource.so",))
 VSS = _tool_path("vsscript", _VSS_DEFAULT)
 BESTSOURCE = _tool_path("bestsource", _BEST_DEFAULT)
+FFMS2 = _tool_path("ffms2", VSPLUGINS / "ffms2" / ("ffms2.dll" if IS_WINDOWS else "libffms2.so"))
+FFMSINDEX = FFMS2.with_name(_exe_name("ffmsindex"))
 X265 = _resolve_tool("x265", TOOLS / "bin" / _exe_name("x265"), "x265")
 X264 = _resolve_tool("x264", TOOLS / "bin" / _exe_name("x264"), "x264")
 FEL = _resolve_tool("felbaker", TOOLS / "felbaker" / ("felbaker.dll" if IS_WINDOWS else "libfelbaker.so"), "felbaker")

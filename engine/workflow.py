@@ -11,12 +11,13 @@ from pathlib import Path
 from . import paths
 from .core import _fmt_size, _read_json, _spawn_kwargs, die
 from .audio import dee_problems, extra_dubs, layout_problems, tool_problems
-from .langs import language_name
+from .indexing import prepare, uses_ffms2
+from .langs import known_language_tag, language_name
 from .subsync import language_code_problems
 from .config import (
     TIER_GROUP, cll_mode, film_rc, film_tier, film_tune, fps_float, group_fits, group_names, load_film, name_group, rc_str, tune_str, update_film,
 )
-from .vpy import bake_method, clip_info, ensure_vpy, is_uhd, script_hash, target_size, wants_bake
+from .vpy import IndexProgress, bake_method, clip_info, ensure_vpy, is_uhd, script_hash, target_size, wants_bake
 from .encoder import (
     encode_can_resume, encode_rc, finish_encode, now_text, print_stats, write_encode_state, x265_stats,
 )
@@ -230,6 +231,10 @@ def film_check(cfg, d, resume=None):
         if cfg["subs"][i].get("enabled", True):
             warns.append("subtitle '%s' has the language code %s, its name says %s: correct it on the Subtitles page" % (
                 cfg["subs"][i].get("name"), have or "(none)", better))
+    for s in cfg.get("subs") or []:
+        if s.get("enabled", True) and s.get("lang") and not known_language_tag(s["lang"]):
+            errs.append("subtitle '%s' has the language code %s, which mkvmerge refuses: correct it on the Subtitles page" % (
+                s.get("name") or s.get("file"), s["lang"]))
     warns += tool_problems(cfg)
     if not cfg.get("tags"):
         warns.append('no IMDb/TMDb tags (film tags tt... movie/...) - applied at mux')
@@ -284,7 +289,10 @@ def cmd_check(a):
 def _clip_or_die(cfg, d, script):
     """Measure the clip a script gives (frame count, chroma siting) before spending hours on it."""
     print("checking %s (the first time the source is indexed, a few minutes)..." % script, flush=True)
-    clip = clip_info(d / script)
+    with IndexProgress(d, cfg.get("source")) as index:
+        if uses_ffms2(cfg):
+            prepare(cfg["source"], index.update)
+        clip = clip_info(d / script, on_index=index.update)
     if clip.get("error") or not clip.get("frames"):
         die("%s does not run: %s" % (script, clip.get("error") or "no frames"))
     return clip

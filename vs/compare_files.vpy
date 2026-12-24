@@ -200,13 +200,13 @@ def open_fast(path: Path):
     core = cl._core()
     if not hasattr(core, "bs"):
         raise RuntimeError("BestSource is not available in VSView's VapourSynth; install vsview[recommended].")
-    cl._report(f"{path.name}: BestSource (same source filter as the encode)")
+    cl._report(f"{path.name}: the same source filter as the encode")
     if path.suffix.lower() == ".json":
         sample = json.loads(path.read_text(encoding="utf-8"))
         scenes = [core.bs.VideoSource(str(path.parent / item["file"])) for item in sample["items"]]
         clip = core.std.Splice([scene[:sample["length"]] for scene in scenes])
         return core.std.AssumeFPS(clip, scenes[0])
-    return core.bs.VideoSource(str(path))
+    return cl.open_source(core, path)
 
 
 def detect_crop(clip, thresh: float = 18.0, samples: int = 9):

@@ -11,7 +11,7 @@ from .core import die
 from .config import _set_bool, edits_film, load_film, save_film
 from .langs_data import PRETTY_LANGS, SUB_LANG_ALIASES
 from .langs import (
-    _split_sub_markers, _with_sub_markers, language_base_code, language_label_is_bare, language_name,
+    _split_sub_markers, _with_sub_markers, known_language_tag, language_base_code, language_label_is_bare, language_name,
     language_tag_from_label, normalize_lang, pretty_sub_name, source_language_tag,
 )
 
@@ -57,8 +57,11 @@ def discover_subs(d):
             # compact alias table. normalize_lang knows the base language and
             # preserves the region; accept it only when the base is known.
             tag = normalize_lang(candidate)
-            if language_base_code(tag) in PRETTY_LANGS:
+            if known_language_tag(tag):
                 lang = tag
+            elif language_base_code(tag) in PRETTY_LANGS:    # fr-acc, de-forced: a language and a note
+                lang = language_base_code(tag)
+                toks += candidate.split("-")[1:]
         if lang is None:
             lang = "und"
         sdh = any(t in ("sdh", "deaf") or "sdh" in t for t in toks)

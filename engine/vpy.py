@@ -1,17 +1,21 @@
 """VapourSynth scripts: video.vpy / bake.vpy builders, target size, clip info and the _vdump Y4M writer."""
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
+import time
 from fractions import Fraction
 from pathlib import Path
 
 from . import paths
-from .core import _py_str, atomic_write_text, die
+from .core import _py_str, atomic_write_text, die, progress_line
 from .config import load_film
+from .indexing import script_lines
 
 
 # ---------------------------------------------------------------- vpy generator
@@ -69,8 +73,13 @@ def build_vpy(cfg, src=None, fmt=None, view=None, scene_frames=0):
     for line in _filter_imports(f):
         out.append(line)
     out.append("")
-    out.append('if not hasattr(core, "bs"):')
-    out.append('    core.std.LoadPlugin(%s, altsearchpath=True)' % _py_str(paths.BESTSOURCE))
+    whole = not scenes and src == str(cfg["source"])
+    if whole:
+        opened = script_lines(cfg)
+        out += opened[:2]
+    else:
+        out.append('if not hasattr(core, "bs"):')
+        out.append('    core.std.LoadPlugin(%s, altsearchpath=True)' % _py_str(paths.BESTSOURCE))
     out += _filter_plugins(f)
     out.append("")
     if scenes:
@@ -78,7 +87,7 @@ def build_vpy(cfg, src=None, fmt=None, view=None, scene_frames=0):
         out.append("clip = core.std.Splice([core.bs.VideoSource(p)[:%d] for p in SRC])" % scene_frames)
         out.append("clip = core.std.AssumeFPS(clip, fpsnum=%d, fpsden=%d)" % (fps.numerator, fps.denominator))
     else:
-        out.append("clip = core.bs.VideoSource(SRC)")
+        out.append(opened[2] if whole else "clip = core.bs.VideoSource(SRC)")
     out.append('clip = core.std.SetFrameProp(clip, prop="_FieldBased", intval=%d)' % (1 if f.get("deinterlace") else 0))
     if not (v.get("hdr") or v.get("dv")):
         # SDR: keep explicit BT.709 props so VSView displays the source correctly
@@ -335,18 +344,79 @@ def vpy_frames(vpy):
         return None
 
 
-def clip_info(vpy):
+def _index_file(source):
+    """The index BestSource keeps for the first track of a source (Windows)."""
+    local, p = os.environ.get("LOCALAPPDATA"), Path(source)
+    if not local or not p.drive.endswith(":"):
+        return None
+    return Path(local) / "bsindex" / p.drive[0] / (str(p)[3:] + ".0.bsindex")
+
+
+def _index_state(source):
+    """(version of the library, size of the source) an index was made for; None without a readable index."""
+    try:
+        with open(_index_file(source), "rb") as f:
+            head = f.read(28)
+        return (head[:20], int.from_bytes(head[20:28], "little")) if len(head) == 28 else None
+    except (OSError, TypeError):
+        return None
+
+
+class IndexProgress:
+    """How far the index of the source is: a bar in the log, and prepare.json in the film folder for the app.
+    Afterwards it says why an index that was already there was made again."""
+
+    def __init__(self, d, source):
+        self.path, self.source, self.t0, self.last = Path(d) / "prepare.json", source, None, None
+        self.before = _index_state(source) if source else None
+
+    def __enter__(self):
+        self.path.unlink(missing_ok=True)
+        return self
+
+    def update(self, percent):
+        now = time.time()
+        if self.last is None or percent < self.last:      # another file starts
+            self.t0 = now
+        if percent == self.last:
+            return
+        self.last = percent
+        spent = now - self.t0
+        left = round(spent * (100 - percent) / percent) if percent and spent > 2 else None
+        print(progress_line("Indexing source", percent, 100, t0=self.t0), flush=True)
+        with contextlib.suppress(OSError):
+            atomic_write_text(self.path, json.dumps({"kind": "index", "percent": percent, "seconds_left": left}))
+
+    def __exit__(self, *_exc):
+        with contextlib.suppress(OSError):
+            self.path.unlink(missing_ok=True)
+        if self.last is not None and self.before:
+            after = _index_state(self.source)
+            why = ("it could not be read" if not after or after == self.before else
+                   "another version of BestSource made it" if after[0] != self.before[0] else
+                   "the source had another size")
+            print("the source had an index, but it was made again: %s" % why, flush=True)
+
+
+def clip_info(vpy, on_index=None):
     """{frames, width, height, format, chromaloc} of a script, measured in a separate process (so no source file stays
     open here), or {'error': ...} when the script does not run."""
-    r = subprocess.run([str(paths.VSPY), str(paths.ENTRY), "_vdump", str(vpy), "--info"], capture_output=True,
-                       text=True, encoding="utf-8", errors="replace")
-    for line in reversed((r.stdout or "").splitlines()):
+    lines = []
+    with subprocess.Popen([str(paths.VSPY), str(paths.ENTRY), "_vdump", str(vpy), "--info"], stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace") as r:
+        for line in r.stdout:
+            m = re.match(r"#index (\d+)", line)
+            if not m:
+                lines.append(line.rstrip())
+            elif on_index:
+                on_index(min(100, int(m.group(1))))
+    for line in reversed(lines):
         if line.startswith("{"):
             try:
                 return json.loads(line)
             except ValueError:
                 break
-    msg = ((r.stderr or "") + (r.stdout or "")).strip().splitlines()
+    msg = "\n".join(lines).strip().splitlines()
     return {"error": msg[-1] if msg else "exit code %d" % r.returncode}
 
 
@@ -398,6 +468,14 @@ def vdump_cli(argv):
     if len(rest) != 1:
         die("_vdump: usage: film.py _vdump <script.vpy> [--frames N | --info]")
     if info:
+        import vapoursynth as vs
+
+        def report(_kind, message):
+            m = re.search(r"index progress\s+(\d+)%", str(message))
+            if m:
+                print("#index " + m.group(1), flush=True)
+
+        vs.core.add_log_handler(report)
         clip = vpy_info(rest[0])
         print(json.dumps({"frames": int(clip.num_frames), "width": int(clip.width), "height": int(clip.height),
                           "format": clip.format.name if clip.format else None,

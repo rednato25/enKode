@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+import os
 import json
+import os
 import sys
+import os
 import tempfile
+import os
 import types
+import os
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -22,7 +27,7 @@ class Groups(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             if text is not None:
                 (Path(tmp) / "groups.json").write_text(text, encoding="utf-8")
-            with mock.patch.object(paths, "TOOLS", Path(tmp)):
+            with mock.patch.object(paths, "TOOLS", Path(tmp)), mock.patch.dict(os.environ, {"ENKODE_GROUPS": ""}):
                 return config._load_groups()
 
     def test_the_file_and_its_fallback(self):

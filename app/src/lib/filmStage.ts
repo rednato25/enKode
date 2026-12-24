@@ -35,6 +35,7 @@ const PHASE: Record<NonNullable<Film["jobPhase"]>, string> = {
 };
 
 export function phaseText(film: Film): string {
+  if (film.jobPhase === "encode" && film.indexProgress) return "Indexing source";
   return film.jobPhase ? PHASE[film.jobPhase] : "";
 }
 

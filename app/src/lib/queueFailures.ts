@@ -1,5 +1,5 @@
 import { normalizePath } from "./engine";
-import { formatQueueTestSpec, parseQueueTestSpec, queueItemPath, type QueueTestSpec } from "./queue";
+import { formatQueueTestSpec, parseQueueTestSpec, QUEUE_MUX_LABEL, queueItemPath, type QueueTestSpec } from "./queue";
 
 /** `film queue list --json`; only the parts the app uses. */
 export interface QueueListPayload {
@@ -43,7 +43,7 @@ export function queueFailures(
       raw,
       dir,
       folder: dir.split(/[\\/]/).pop() ?? dir,
-      label: spec ? formatQueueTestSpec(spec) : "Encode",
+      label: spec ? formatQueueTestSpec(spec) : parseQueueTestSpec(raw).mux ? QUEUE_MUX_LABEL : "Encode",
       reason: note?.reason ?? null,
       at: note?.at ?? null,
       log: note?.log || null,

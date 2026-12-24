@@ -68,7 +68,7 @@ def own_groups(engine_root: Path) -> dict[str, str]:
     """The user's release groups with their tier, as engine/config.py reads them."""
     tools = Path(load_tool_paths(engine_root).get("tools_dir") or engine_root).expanduser()
     try:
-        data = json.loads((tools / "groups.json").read_text(encoding="utf-8"))
+        data = json.loads((tools / (os.environ.get("ENKODE_GROUPS") or "groups.json")).read_text(encoding="utf-8"))
         found = {str(k): v for k, v in data.items() if v in ("compact", "transparent", "any")}
     except (OSError, ValueError, AttributeError):
         found = {}

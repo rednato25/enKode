@@ -28,6 +28,7 @@ export interface FilmBundle {
   testsCrfPointsJson: string | null;
   /** Only while film test runs. */
   testsProgressJson?: string | null;
+  prepareJson?: string | null;
   descriptionTxt: string | null;
   descriptionPrevTxt: string | null;
   finalVerifyJson: string | null;

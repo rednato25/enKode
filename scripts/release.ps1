@@ -24,6 +24,8 @@ $env:CARGO_ENCODED_RUSTFLAGS = @(
     "--remap-path-prefix=$cargoHome=cargo", "--remap-path-prefix=$rustup=rustup", "--remap-path-prefix=$root=enkode",
     '-Clink-arg=/PDBALTPATH:%_PDB%') -join [char]0x1f
 
+$env:ENKODE_GROUPS = 'none'      # the tests use the built-in release groups, not yours
+
 function Step($name, [scriptblock]$run) {
     Write-Host "== $name" -ForegroundColor Cyan
     $global:LASTEXITCODE = 0

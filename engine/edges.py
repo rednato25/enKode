@@ -8,7 +8,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import paths
+from . import indexing, paths
 from .core import _py_str, _vsview_open, die, progress_line
 from .config import load_film, save_film, update_film
 from .vpy import target_size, write_vpy
@@ -179,15 +179,18 @@ def margins_apply(rektlvls, awf, clip, rows, cols, bb):
 AUTOCROP_SAMPLES = 60
 
 
-def autocrop_measure(src, samples=AUTOCROP_SAMPLES, progress=False):
+def _index_ready(cfg):
+    """Open the film with FFMS2? Makes the index first when it is missing, with a bar."""
+    return indexing.uses_ffms2(cfg) and indexing.prepare(
+        cfg["source"], lambda p: print(progress_line("Indexing source", p, 100), flush=True))
+
+
+def autocrop_measure(src, samples=AUTOCROP_SAMPLES, progress=False, ffms2=False):
     """Black bars measured on bright frames spread over the film (in the VapourSynth python).
     For each side: the minimum over the frames (never cuts picture), rounded up to even (4:2:0)."""
     import numpy as np
     import vapoursynth as vs
-    core = vs.core
-    if not hasattr(core, "bs"):
-        core.std.LoadPlugin(str(paths.BESTSOURCE), altsearchpath=True)
-    clip = core.bs.VideoSource(str(src))
+    clip = indexing.open_clip(vs.core, src, ffms2)
     t_measure = time.time()
     n, w, h = clip.num_frames, clip.width, clip.height
     sc = 1 << (clip.format.bits_per_sample - 8)
@@ -227,17 +230,17 @@ def autocrop_measure(src, samples=AUTOCROP_SAMPLES, progress=False):
             notes.append('%s varies: %d px on %d%% of frames, %d px on the rest (IMAX / alternate format in some scenes); set %d so as not to cut the picture' % (CROP_SIDE_LABELS.get(k, k), med, share, lo, lo + lo % 2))
         out[k] = lo + (lo % 2)
     crop = [out["st"], out["dr"], out["sus"], out["jos"]]
-    return {"ok": True, "crop": crop, "frames": used, "size": [w, h], "notes": notes,
+    return {"ok": True, "crop": crop, "frames": used, "size": [w, h], "notes": notes, "total": n,
             "active": [w - crop[0] - crop[1], h - crop[2] - crop[3]]}
 
 
-def autocrop_probe(src):
+def autocrop_probe(src, ffms2=False):
     """From the normal python: run the measurement in the VapourSynth python and return the dict."""
     if not paths.VSPY.is_file():
         return {"ok": False, "msg": "can't find %s" % paths.VSPY}
     print('crop: measuring black bars on %d frames (first run indexes the source, 1-3 min)...' % AUTOCROP_SAMPLES, flush=True)
     p = subprocess.Popen(
-        [str(paths.VSPY), str(paths.ENTRY), "autocrop", "--src", str(src), "--json"],
+        [str(paths.VSPY), str(paths.ENTRY), "autocrop", "--src", str(src), "--json"] + (["--ffms2"] if ffms2 else []),
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         text=True, encoding="utf-8", errors="replace", bufsize=1,
     )
@@ -260,7 +263,8 @@ def cmd_autocrop(a):
         try:
             import vapoursynth  # noqa
         except ImportError:
-            sys.exit(subprocess.run([str(paths.VSPY), str(paths.ENTRY), "autocrop", "--src", a.src, "--json"]).returncode)
+            sys.exit(subprocess.run([str(paths.VSPY), str(paths.ENTRY), "autocrop", "--src", a.src, "--json"]
+                                    + (["--ffms2"] if getattr(a, "ffms2", False) else [])).returncode)
         import vapoursynth as vs
         t_index = time.time()
 
@@ -270,12 +274,13 @@ def cmd_autocrop(a):
                 print(progress_line("Crop: indexing source", int(m.group(1)), 100, t0=t_index), flush=True)
 
         vs.core.add_log_handler(_index_progress)
-        print(progress_line("Crop: indexing source", 0, 100), flush=True)
-        res = autocrop_measure(a.src, a.samples or AUTOCROP_SAMPLES, progress=True)
+        if not getattr(a, "ffms2", False):
+            print(progress_line("Crop: indexing source", 0, 100), flush=True)
+        res = autocrop_measure(a.src, a.samples or AUTOCROP_SAMPLES, progress=True, ffms2=getattr(a, "ffms2", False))
         print("AUTOCROP " + json.dumps(res))
         return
     cfg, d = load_film(a.dir)
-    res = autocrop_probe(cfg["source"])
+    res = autocrop_probe(cfg["source"], ffms2=_index_ready(cfg))
     if not res.get("ok"):
         die("autocrop: " + res.get("msg", "?"))
     v = cfg["video"]
@@ -315,9 +320,7 @@ def build_edges_view_vpy(cfg, edge_lines):
                 imports.append(_imp)
     out += imports
     out.append("")
-    out.append('if not hasattr(core, "bs"):')
-    out.append('    core.std.LoadPlugin(%s, altsearchpath=True)' % _py_str(paths.BESTSOURCE))
-    out.append("clip = core.bs.VideoSource(SRC)")
+    out += indexing.script_lines(cfg)
     out.append('clip = core.std.SetFrameProp(clip, prop="_FieldBased", intval=0)')
     if not (v.get("hdr") or v.get("dv")):
         out.append("clip = core.std.SetFrameProps(clip, _Matrix=1, _Transfer=1, _Primaries=1)   # SDR BT.709")
@@ -376,10 +379,7 @@ def cmd_edges(a):
 
     crop = tuple(cfg["video"]["crop"])
     core = vs.core
-    if not hasattr(core, "bs"):
-        core.std.LoadPlugin(str(paths.BESTSOURCE), altsearchpath=True)
-    src = cfg["source"]
-    clip = core.bs.VideoSource(src)
+    clip = indexing.open_clip(core, cfg["source"], _index_ready(cfg))
     before = core.std.Crop(clip, *crop) if any(crop) else clip
     w, h = before.width, before.height
     ns = a.samples or MARGIN_SAMPLES

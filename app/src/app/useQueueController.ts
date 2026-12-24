@@ -14,6 +14,7 @@ import { ENGINE_LEGACY_WARNING } from "../lib/engine";
 import { errorText } from "../lib/errors";
 import {
   buildQueueAddArgs,
+  buildQueueAddMuxArgs,
   buildQueueAddTestArgs,
   buildQueueRunArgs,
   isQueueRunnerForEngine,
@@ -274,6 +275,21 @@ export function useQueueController({
     [autoStart, requestPreflight, runCommand, selectedFilm],
   );
 
+  /** Audio and mux of the selected film, after the jobs that wait or run now. */
+  const addMux = useCallback(() => {
+    const path = selectedFilm?.path;
+    if (!path) return;
+    requestPreflight(
+      "queueMux",
+      () =>
+        runCommand("Add to queue", buildQueueAddMuxArgs(path), {
+          done: `The mux of ${selectedFilm.title} is in the queue.`,
+          after: autoStart,
+        }),
+      { film: selectedFilm },
+    );
+  }, [autoStart, requestPreflight, runCommand, selectedFilm]);
+
   const addTests = useCallback(
     (value: string, variants: string[], mode: "crf" | "bitrate" = "crf", sample?: SampleRequest) => {
       if (!selectedFilm?.path) return;
@@ -383,6 +399,7 @@ export function useQueueController({
     () => ({
       working,
       addFilm,
+      addMux,
       addEncode,
       addTests,
       remove,
@@ -400,6 +417,7 @@ export function useQueueController({
     [
       addEncode,
       addFilm,
+      addMux,
       addTests,
       autoStart,
       dismiss,

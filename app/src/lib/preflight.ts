@@ -4,7 +4,7 @@ import { parseFilmCheck } from "./batch";
 import type { CommandResult } from "./bridge";
 import { rateText } from "./filmSettings";
 
-export type PreflightMode = "mux" | "encode" | "queue";
+export type PreflightMode = "mux" | "encode" | "queue" | "queueMux";
 
 const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 const count = (value: number, one: string) => `${value} ${one}${value === 1 ? "" : "s"}`;
@@ -38,7 +38,7 @@ export function preflightReport(film: Film, mode: PreflightMode, check: CommandR
   const missingAudio = (film.audio ?? []).filter(
     (track) => !["skip", "manual"].includes(track.engine) && (!track.file || !audioFiles.has(fileName(track.file))),
   );
-  if (mode === "mux") {
+  if (mode === "mux" || mode === "queueMux") {
     if (!film.videoReady) problems.push("The video is not encoded yet. Encode it first.");
     if (missingAudio.length) {
       const names = missingAudio.map((track) => track.mkvName || track.title || `track ${track.track + 1}`);

@@ -43,7 +43,7 @@ QUEUE_HEADER = (
 QUEUE_LEGACY_HEADER = ("# coada film:", "# Editezi oricand", "# CRF-ul e cel din film.json")
 QUEUE_FAIL_MARK = "# FAILED "
 QUEUE_LEGACY_FAIL_MARK = "# ESUAT "
-QUEUE_ACTIONS = ("add", "addtest", "list", "remove", "clear", "pause", "resume", "move", "start", "run",
+QUEUE_ACTIONS = ("add", "addtest", "addmux", "list", "remove", "clear", "pause", "resume", "move", "start", "run",
                  "retry", "dismiss")
 EXIT_MOVED = 3   # --expect: the position holds another folder now
 EXIT_VERIFY = 3  # from film encode / film mux: the final .mkv is written, but the verifier found errors
@@ -65,6 +65,7 @@ def _queue_parse(raw):
     """Return (folder path, test spec or None, error or None) for one queue line.
 
     Normal lines are folder paths. A queued test is the folder, a tab, then
+    ``mux`` (audio and mux of a finished video) or
     ``test {json}`` with mode/value/variants (the same arguments as film test;
     value ``auto`` lets film test choose the CRFs).
     """
@@ -73,6 +74,8 @@ def _queue_parse(raw):
     if not sep:
         return path, None, None
     payload = payload.strip()
+    if payload == "mux":
+        return path, {"mode": "mux"}, None
     if not payload.startswith("test "):
         return path, None, "unknown queue entry suffix"
     try:
@@ -130,7 +133,9 @@ def _queue_label(raw):
         d = _queue_dir(raw)
         c = json.loads(strip_jsonc((d / "film.json").read_text(encoding="utf-8")))
         label = "%s  (%s, %s)" % (d.name, c.get("codec", "x265"), rc_str(film_rc(c)))
-        if spec:
+        if spec and spec["mode"] == "mux":
+            label += "  [mux]"
+        elif spec:
             label += "  [tests: %s]" % _queue_test_summary(spec)
         return label
     except Exception:
@@ -497,6 +502,15 @@ def _queue_add_film(x, crf=None):
     queue_add(dd)
 
 
+def _queue_add_mux(x):
+    dd = _queue_resolve(x)
+    cfg = read_film(dd)
+    if not encode_can_resume(cfg, dd) and not (dd / (cfg["name"] + ".mkv")).is_file():
+        die("%s has no finished video for the present settings: film queue add encodes it" % dd.name)
+    if not any(_same_entry(str(dd), y) for y in _queue_read()):     # a waiting encode ends with the mux anyway
+        queue_add(str(dd) + "\tmux")
+
+
 def _queue_check_position(q, position, expect):
     """--expect: the position must still hold the folder the caller saw there."""
     if expect is None:
@@ -568,7 +582,7 @@ def _queue_failed_action(a, args, retry):
 
 def _queue_entry_info(raw):
     _path, spec, error = _queue_parse(raw)
-    return {"raw": raw, "dir": str(_queue_dir(raw)), "kind": "test" if "\t" in raw else "encode",
+    return {"raw": raw, "dir": str(_queue_dir(raw)), "kind": "encode" if "\t" not in raw else "mux" if (spec or {}).get("mode") == "mux" else "test",
             "spec": spec, "error": error}
 
 
@@ -657,7 +671,7 @@ def cmd_queue(a):
         print('queue started in a new window (--steps %s)' % (a.steps or "encode"))
         if QUEUE_PAUSE.exists():
             print('queue is PAUSED: film queue resume to start it')
-    elif act in ("add", "addtest"):
+    elif act in ("add", "addtest", "addmux"):
         _queue_add(a, args or ["."], act)
     else:
         _queue_run(a, args)
@@ -672,6 +686,8 @@ def _queue_add(a, args, act):
         try:
             if act == "add":
                 _queue_add_film(x, a.crf)
+            elif act == "addmux":
+                _queue_add_mux(x)
             else:
                 queue_add(queue_test_line(_queue_resolve(x), a.test_mode, a.test_value, a.variant,
                                   getattr(a, "chunks", None), getattr(a, "resample", False)))
@@ -846,6 +862,14 @@ def _queue_entry(a, steps, raw, log):
         log('ERROR: %s: film.json cannot be read: %s' % (dd.name, exc))
         return dd.name, "film.json cannot be read: %s" % exc
     name = cfg.get("name", dd.name)
+
+    if spec is not None and spec["mode"] == "mux":
+        # Without a final, film encode goes on from the finished video: audio first, then the mux.
+        if not (dd / (name + ".mkv")).is_file():
+            if not encode_can_resume(cfg, dd):
+                return name, "the video is not encoded with the present settings; add the encode to the queue"
+            return name, _queue_child("encode", ["encode", "--dir", str(dd)], dd, log)
+        return name, _queue_child("mux", ["mux", "--dir", str(dd), "--no-ask"], dd, log)
 
     if spec is not None:
         cmd = ["test", "--dir", str(dd)] + (["--abr", spec["value"]] if spec["mode"] == "bitrate" else [spec["value"]])

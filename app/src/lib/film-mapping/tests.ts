@@ -1,4 +1,4 @@
-import type { TestData, TestProgress, TestRowData } from "../../data/types";
+import type { Film, TestData, TestProgress, TestRowData } from "../../data/types";
 import type { FilmBundle } from "../bridge";
 import { normalizeTestCrfInput } from "../testCrfDefaults";
 import { formatDecimal, formatThousands } from "./format";
@@ -32,6 +32,17 @@ export function parseTestProgress(text: string | null | undefined): TestProgress
       secondsLeft: number(raw.seconds_left),
       fps: number(raw.fps),
     };
+  } catch {
+    return undefined;
+  }
+}
+
+/** prepare.json, there only while the source is indexed. */
+export function parseIndexProgress(text: string | null | undefined): Film["indexProgress"] {
+  try {
+    const raw = JSON.parse(text ?? "null") as { percent?: unknown; seconds_left?: unknown } | null;
+    if (typeof raw?.percent !== "number") return undefined;
+    return { percent: raw.percent, secondsLeft: typeof raw.seconds_left === "number" ? raw.seconds_left : null };
   } catch {
     return undefined;
   }
