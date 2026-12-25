@@ -1297,25 +1297,71 @@ def _path_expr(path: Path | None) -> str:
     return "None" if path is None else f"Path({str(path)!r})"
 
 
-_FOLLOW_HELPER = '''def _follow(c, total, offset, moves, speed):
-    # frame n of the source -> frame of this file. Each move (frame, seen): from that frame on, show the
-    # picture that was at "seen" with the moves written before it.
+_FOLLOW_HELPER = '''def _closest(c, ref, frame, guesses):
+    # the frame of c that looks like frame `frame` of ref, at most 6 away from one of the guesses
+    try:
+        import numpy as np
+
+        def small(clip, n):
+            f = core.resize.Bilinear(clip[n], 160, 72, format=vs.GRAYS).get_frame(0)
+            a = np.array(f[0], dtype=np.float64).ravel()
+            a -= a.mean()
+            return a / (np.linalg.norm(a) + 1e-9)
+
+        # found once, kept next to the script: every reload would read these frames again
+        import json
+        import os
+        kept, store = {}, os.path.join(os.path.dirname(os.path.abspath(__file__)), "compare_sync.json")
+        key = "%s %s %s %s %s" % (c.num_frames, ref.num_frames, c.height, frame, guesses)
+        try:
+            with open(store, encoding="utf-8") as f:
+                kept = json.load(f)
+            if key in kept:
+                return int(kept[key])
+        except (OSError, ValueError, TypeError):
+            kept = {}
+
+        want, seen = small(ref, frame), {}
+
+        def score(w):
+            if w not in seen:
+                seen[w] = float(want @ small(c, w)) if 0 <= w < c.num_frames else -1.0
+            return seen[w] - 1e-6 * min(abs(w - g) for g in guesses)
+
+        best = max(guesses, key=score)
+        around = [best] if score(best) > 0.9 else guesses
+        best = max(sorted({w for g in around for w in range(g - 6, g + 7)}), key=score)
+        kept[key] = best
+        try:
+            with open(store, "w", encoding="utf-8") as f:
+                json.dump(dict(list(kept.items())[-200:]), f, indent=1)
+        except OSError:
+            pass
+        return best
+    except Exception:
+        return guesses[0]
+
+
+def _follow(c, ref, offset, moves, speed):
+    # frame n of the source -> frame of this file. Each move (frame, seen): from that frame on, start at the
+    # picture seen at "seen" in this tab. It may have been read without the other moves or with those before
+    # it applied: the pictures tell which.
     parts = [(0, offset)]
 
-    def at(n):
-        start, first = max((p for p in parts if p[0] <= n), default=parts[0])
+    def at(n, among):
+        start, first = max((p for p in among if p[0] <= n), default=among[0])
         return first + int((n - start) * speed + 1e-6)
 
     for frame, seen in moves:
-        first = at(seen)
-        parts[:] = [p for p in parts if p[0] != frame] + [(frame, first)]
+        first = _closest(c, ref, frame, [at(seen, parts[:1]), at(seen, parts)])
+        parts[1:] = [p for p in parts[1:] if p[0] != frame] + [(frame, first)]
     black = core.std.BlankClip(c, length=1)
 
     def pick(n):
-        w = at(n)
+        w = at(n, parts)
         return c[w] if 0 <= w < c.num_frames else black
 
-    return core.std.FrameEval(core.std.BlankClip(c, length=total), pick)'''
+    return core.std.FrameEval(core.std.BlankClip(c, length=ref.num_frames), pick)'''
 
 
 def build_compare_script(
@@ -1467,7 +1513,7 @@ def build_compare_script(
         speed = frame_speed(info, infos[0])
         if index and (info.moves or speed != 1):
             lines.append(
-                f"c{index} = _follow(c{index}, c0.num_frames, {offset}, {list(info.moves)!r}, {round(speed, 8)!r})"
+                f"c{index} = _follow(c{index}, c0, {offset}, {list(info.moves)!r}, {round(speed, 8)!r})"
             )
         elif offset > 0:
             lines.append(f"c{index} = c{index}[{offset}:]")

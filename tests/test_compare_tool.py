@@ -312,7 +312,7 @@ class CliAndInputTests(unittest.TestCase):
         clip = FakeClip(1920, 872, 5000)
 
         def shown(moves: list[tuple[int, int]], n: int, speed: float = 1) -> object:
-            out = scope["_follow"](clip, 4000, -100, moves, speed)
+            out = scope["_follow"](clip, FakeClip(1920, 872, 4000), -100, moves, speed)
             self.assertEqual(out.num_frames, 4000)
             return out.ops[0][1](n).ops[-1]
 
@@ -320,9 +320,12 @@ class CliAndInputTests(unittest.TestCase):
         self.assertEqual(shown([], 150), ("frame", 50))
         self.assertEqual(shown([(1000, 1020)], 999), ("frame", 899))
         self.assertEqual(shown([(1000, 1020)], 1000), ("frame", 920))
-        # the second one is read with the first applied; an earlier one written later leaves it alone
+        # without pictures to look at, every move is read on the tab without moves
+        self.assertEqual(shown([(1000, 1020), (2000, 2005)], 2010), ("frame", 1915))
+        self.assertEqual(shown([(2000, 2005), (1000, 1020)], 2010), ("frame", 1915))
+        # the pictures decide between that and the tab with the moves before it applied
+        scope["_closest"] = lambda _c, _ref, _frame, guesses: guesses[-1]
         self.assertEqual(shown([(1000, 1020), (2000, 2005)], 2010), ("frame", 1935))
-        self.assertEqual(shown([(1000, 1020), (2000, 2005), (500, 510)], 2010), ("frame", 1935))
         self.assertEqual(shown([(1000, 1020)], 1024, 25 / 24), ("frame", shown([(1000, 1020)], 1000, 25 / 24)[1] + 25))
 
     def test_frame_speed_only_for_doubled_frames(self) -> None:
