@@ -97,7 +97,7 @@ The Queue page contains two kinds of jobs. **Add film** adds an encode job for a
 
 ### Release page (Final tab)
 
-Order: status line, sticky bar (section links, what is missing, save state, **Copy BBCode**), Description, Compare and slow.pics, Tags, Quality checks, Tools. Sections are separated by hairlines, not cards. Command names appear only in tooltips. The page keeps its scroll position per film.
+Order: status line, sticky bar (section links, what is missing, save state, **Copy BBCode**), Description, Compare and slow.pics, Tags, Quality checks, Tools. Sections are separated by hairlines, not cards. Command names appear only in tooltips. The page keeps its scroll position per film. In **Extra files** each row has **Sync**, which opens its sync points under the row: `Frame in Source` and `Same picture in <name>`, for a release that loses sync later in the film.
 
 The description is a form (`components/description`) over `film describe`: rows for sources, comparisons and notes on the left, the rendered BBCode on the right. `lib/descriptionSession.ts` holds one session per film outside React; it saves 700 ms after an edit, when the tab or film changes and when the window loses focus, and keeps an unsaved draft in localStorage. A text edited by hand opens as text; **Turn into editable form** shows what is kept and changed before anything is written. `lib/descriptionText.ts` builds the same text as the engine, so preview and Copy do not wait for it; if `source_line`, `comp_line` or the default template change in `engine/description.py`, change it there too.
 

@@ -82,6 +82,7 @@ describe("per-film comparison history", () => {
     expect(compareExtraSummary("F:\\Alt.mkv|DON | 313")).toBe("DON · 313");
     expect(compareExtraSummary("F:\\Alt.mkv|jus (WEB-DL) |")).toBe("jus (WEB-DL)");
     expect(compareExtraSummary("F:\\Downloads\\Alt.mkv")).toBe("Alt.mkv");
+    expect(compareExtraSummary("F:\\Alt.mkv|aBD @460=512|-722")).toBe("aBD · -722 · 1 sync point");
   });
 
   it("shortens stored timestamps for the list", () => {
@@ -93,10 +94,17 @@ describe("per-film comparison history", () => {
 
 describe("compare rows", () => {
   it.each([
-    ["F:\\a.mkv|DON | 313", { path: "F:\\a.mkv", label: "DON", offset: 313 }, "F:\\a.mkv|DON|+313"],
-    ["F:\\a.mkv|jus (WEB-DL)|-23", { path: "F:\\a.mkv", label: "jus (WEB-DL)", offset: -23 }, "F:\\a.mkv|jus (WEB-DL)|-23"],
-    ["F:\\a.mkv", { path: "F:\\a.mkv", label: "", offset: 0 }, "F:\\a.mkv"],
-    ["F:\\a.mkv|+12", { path: "F:\\a.mkv", label: "", offset: 12 }, "F:\\a.mkv|+12"],
+    ["F:\\a.mkv|DON | 313", { path: "F:\\a.mkv", label: "DON", offset: 313, points: [] }, "F:\\a.mkv|DON|+313"],
+    ["F:\\a.mkv|jus (WEB-DL)|-23", { path: "F:\\a.mkv", label: "jus (WEB-DL)", offset: -23, points: [] }, "F:\\a.mkv|jus (WEB-DL)|-23"],
+    ["F:\\a.mkv", { path: "F:\\a.mkv", label: "", offset: 0, points: [] }, "F:\\a.mkv"],
+    ["F:\\a.mkv|+12", { path: "F:\\a.mkv", label: "", offset: 12, points: [] }, "F:\\a.mkv|+12"],
+    [
+      "F:\\a.mkv|aBD@460=512 @900=990|-722",
+      { path: "F:\\a.mkv", label: "aBD", offset: -722, points: [{ frame: 460, seen: 512 }, { frame: 900, seen: 990 }] },
+      "F:\\a.mkv|aBD @460=512 @900=990|-722",
+    ],
+    ["F:\\a.mkv|@460=512", { path: "F:\\a.mkv", label: "", offset: 0, points: [{ frame: 460, seen: 512 }] }, "F:\\a.mkv|@460=512"],
+    ["F:\\a.mkv|LK@GRPB", { path: "F:\\a.mkv", label: "LK@GRPB", offset: 0, points: [] }, "F:\\a.mkv|LK@GRPB"],
   ])("%s", (line, row, text) => {
     expect(parseExtraLine(line)).toEqual(row);
     expect(formatExtraLine(row)).toBe(text);

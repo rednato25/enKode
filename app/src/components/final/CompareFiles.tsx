@@ -1,19 +1,19 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { sourceGroup } from "../../lib/description";
-import { formatExtraLine, parseExtraLine, parseExtraLines, type CompareFile } from "../../lib/compareUpdate";
+import { formatExtraLine, parseExtraLine, parseExtraLines, type CompareFile, type SyncPoint } from "../../lib/compareUpdate";
 import { Button } from "../Button";
 import { Icon } from "../Icon";
 
 interface CompareFilesProps {
-  /** One `path|Name|+N` per line, the form film.py takes. */
+  /** One `path|Name @frame=seen|+N` per line, the form film.py takes. */
   text: string;
   onChange: (text: string) => void;
 }
 
 const fileName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 
-/** Releases to compare with: name and frame offset per file. */
+/** Releases to compare with: name, frame offset and sync points per file. */
 export function CompareFiles({ text, onChange }: CompareFilesProps) {
   const [asText, setAsText] = useState(false);
   const [path, setPath] = useState("");
@@ -54,36 +54,14 @@ export function CompareFiles({ text, onChange }: CompareFilesProps) {
         />
       ) : (
         <>
-          {files.map((file, index) => {
-            const name = file.label || fileName(file.path);
-            return (
-              <div className="cmprow" key={index}>
-                <span className="cmppath mono" title={file.path}>
-                  {fileName(file.path)}
-                </span>
-                <input
-                  className="dinput"
-                  value={file.label}
-                  aria-label={`Name for ${fileName(file.path)}`}
-                  placeholder="Name on image"
-                  spellCheck={false}
-                  onChange={(event) => change(index, { label: event.target.value.replace(/\|/g, "") })}
-                />
-                <span className="cmpoffset" role="group" aria-label={`Offset of ${name} in frames`}>
-                  <button type="button" className="diconbtn" aria-label={`${name}: one frame less`} onClick={() => change(index, { offset: file.offset - 1 })}>
-                    <Icon name="minus" size={12} />
-                  </button>
-                  <OffsetInput value={file.offset} label={`Offset of ${name}`} onChange={(offset) => change(index, { offset })} />
-                  <button type="button" className="diconbtn" aria-label={`${name}: one frame more`} onClick={() => change(index, { offset: file.offset + 1 })}>
-                    <Icon name="plus" size={12} />
-                  </button>
-                </span>
-                <button type="button" className="diconbtn" aria-label={`Remove ${name}`} title="Remove from the comparison" onClick={() => write(files.filter((_file, at) => at !== index))}>
-                  <Icon name="close" size={10} />
-                </button>
-              </div>
-            );
-          })}
+          {files.map((file, index) => (
+            <CompareRow
+              key={`${index}-${file.path}`}
+              file={file}
+              onChange={(patch) => change(index, patch)}
+              onRemove={() => write(files.filter((_file, at) => at !== index))}
+            />
+          ))}
           <div className="cmpadd">
             <input
               className="dinput"
@@ -110,6 +88,122 @@ export function CompareFiles({ text, onChange }: CompareFilesProps) {
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+interface CompareRowProps {
+  file: CompareFile;
+  onChange: (patch: Partial<CompareFile>) => void;
+  onRemove: () => void;
+}
+
+function CompareRow({ file, onChange, onRemove }: CompareRowProps) {
+  const [open, setOpen] = useState(false);
+  const panel = useId();
+  const name = file.label || fileName(file.path);
+  const count = file.points.length;
+  return (
+    <div className="cmpitem">
+      <div className="cmprow">
+        <span className="cmppath mono" title={file.path}>
+          {fileName(file.path)}
+        </span>
+        <input
+          className="dinput"
+          value={file.label}
+          aria-label={`Name for ${fileName(file.path)}`}
+          placeholder="Name on image"
+          spellCheck={false}
+          onChange={(event) => onChange({ label: event.target.value.replace(/\|/g, "") })}
+        />
+        <span className="cmpoffset" role="group" aria-label={`Offset of ${name} in frames`}>
+          <button type="button" className="diconbtn" aria-label={`${name}: one frame less`} onClick={() => onChange({ offset: file.offset - 1 })}>
+            <Icon name="minus" size={12} />
+          </button>
+          <OffsetInput value={file.offset} label={`Offset of ${name}`} onChange={(offset) => onChange({ offset })} />
+          <button type="button" className="diconbtn" aria-label={`${name}: one frame more`} onClick={() => onChange({ offset: file.offset + 1 })}>
+            <Icon name="plus" size={12} />
+          </button>
+        </span>
+        <button
+          type="button"
+          className="cmpsync"
+          aria-expanded={open}
+          aria-controls={panel}
+          aria-label={`Sync points of ${name}${count ? `, ${count} set` : ""}`}
+          title="For a release that loses sync later in the film"
+          onClick={() => setOpen(!open)}
+        >
+          <Icon name="chevron" size={11} />
+          Sync{count ? <span className="cmpsynccount">{count}</span> : null}
+        </button>
+        <button type="button" className="diconbtn" aria-label={`Remove ${name}`} title="Remove from the comparison" onClick={onRemove}>
+          <Icon name="close" size={10} />
+        </button>
+      </div>
+      {open ? <SyncPoints id={panel} name={name} points={file.points} onChange={(points) => onChange({ points })} /> : null}
+    </div>
+  );
+}
+
+interface PointDraft {
+  frame: string;
+  seen: string;
+}
+
+const EMPTY_POINT: PointDraft = { frame: "", seen: "" };
+const pointDrafts = (points: SyncPoint[]): PointDraft[] =>
+  points.length ? points.map(({ frame, seen }) => ({ frame: String(frame), seen: String(seen) })) : [EMPTY_POINT];
+/** The rows with both frames filled in; a half typed one is not used yet. */
+const finishedPoints = (drafts: PointDraft[]): SyncPoint[] =>
+  drafts.filter(({ frame, seen }) => frame && seen).map(({ frame, seen }) => ({ frame: Number(frame), seen: Number(seen) }));
+
+function SyncPoints({ id, name, points, onChange }: { id: string; name: string; points: SyncPoint[]; onChange: (points: SyncPoint[]) => void }) {
+  const [drafts, setDrafts] = useState(() => pointDrafts(points));
+  // Changed from outside, as with "Use" in the history.
+  if (JSON.stringify(finishedPoints(drafts)) !== JSON.stringify(points)) setDrafts(pointDrafts(points));
+  const update = (next: PointDraft[]) => {
+    setDrafts(next.length ? next : [EMPTY_POINT]);
+    onChange(finishedPoints(next));
+  };
+  const type = (index: number, patch: Partial<PointDraft>) =>
+    update(drafts.map((draft, at) => (at === index ? { ...draft, ...patch } : draft)));
+  const digits = (text: string) => text.replace(/\D/g, "").slice(0, 7);
+  const last = drafts[drafts.length - 1];
+  return (
+    <div className="cmppoints" id={id} role="group" aria-label={`Sync points of ${name}`}>
+      <p className="dhint">
+        Find the same picture in both VSView tabs and type the two frame numbers. It stays in sync from there until the next point.
+      </p>
+      {drafts.map((draft, index) => (
+        <div className="cmppoint" key={index}>
+          <label>
+            Frame in Source
+            <input className="dinput mono" inputMode="numeric" value={draft.frame} onChange={(event) => type(index, { frame: digits(event.target.value) })} />
+          </label>
+          <label>
+            Same picture in {name}
+            <input className="dinput mono" inputMode="numeric" value={draft.seen} onChange={(event) => type(index, { seen: digits(event.target.value) })} />
+          </label>
+          <button
+            type="button"
+            className="diconbtn"
+            aria-label={`Remove sync point ${index + 1} of ${name}`}
+            title="Remove this point"
+            disabled={drafts.length === 1 && !draft.frame && !draft.seen}
+            onClick={() => update(drafts.filter((_draft, at) => at !== index))}
+          >
+            <Icon name="close" size={10} />
+          </button>
+        </div>
+      ))}
+      <div className="cmppointadd">
+        <button type="button" className="linkbtn" disabled={!last.frame || !last.seen} onClick={() => setDrafts([...drafts, EMPTY_POINT])}>
+          Add point
+        </button>
+        <span className="dhint">Press Ctrl+R in VSView before you look for the next one.</span>
+      </div>
     </div>
   );
 }

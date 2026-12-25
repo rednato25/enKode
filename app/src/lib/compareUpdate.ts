@@ -7,23 +7,43 @@ export function parseExtraLines(text: string): string[] {
     .filter(Boolean);
 }
 
+/** From source frame `frame` on, show the picture seen at frame `seen` of the file's tab. */
+export interface SyncPoint {
+  frame: number;
+  seen: number;
+}
+
 export interface CompareFile {
   path: string;
   label: string;
   /** Frames: `+N` skips the first N, `-N` adds N at the start. */
   offset: number;
+  /** For a release with other cuts; written after the name as `@frame=seen`. */
+  points: SyncPoint[];
 }
 
-/** `path|Name|+N` as a row; the name and the offset are optional. */
+/** `path|Name @frame=seen|+N` as a row; all but the path are optional. */
 export function parseExtraLine(line: string): CompareFile {
   const [path = "", ...rest] = line.split("|").map((part) => part.trim());
   const offset = extraOffset(line);
   if (offset !== null && rest.length) rest.pop();
-  return { path: path.replace(/^"|"$/g, ""), label: rest.join("|"), offset: offset ?? 0 };
+  const { label, points } = splitSyncPoints(rest.join("|"));
+  return { path: path.replace(/^"|"$/g, ""), label, offset: offset ?? 0, points };
 }
 
-export function formatExtraLine({ path, label, offset }: CompareFile): string {
-  return [path, label.trim(), offset ? `${offset > 0 ? "+" : ""}${offset}` : ""].filter(Boolean).join("|");
+function splitSyncPoints(text: string): { label: string; points: SyncPoint[] } {
+  const match = text.match(/^(.*?)((?:\s*@\d+=\d+)+)$/);
+  if (!match) return { label: text, points: [] };
+  const points = [...match[2].matchAll(/@(\d+)=(\d+)/g)].map((point) => ({
+    frame: Number(point[1]),
+    seen: Number(point[2]),
+  }));
+  return { label: match[1].trim(), points };
+}
+
+export function formatExtraLine({ path, label, offset, points }: CompareFile): string {
+  const name = [label.trim(), ...points.map(({ frame, seen }) => `@${frame}=${seen}`)].filter(Boolean).join(" ");
+  return [path, name, offset ? `${offset > 0 ? "+" : ""}${offset}` : ""].filter(Boolean).join("|");
 }
 
 export interface CompareEditorDraft {
@@ -82,9 +102,10 @@ export function compareExtraSummary(line: string): string {
   const [pathPart, labelPart = "", ...offsetParts] = line.split("|");
   const filename =
     pathPart.trim().replace(/\\/g, "/").split("/").filter(Boolean).pop() ?? pathPart.trim();
-  const label = labelPart.trim() || filename || "Extra";
+  const { label, points } = splitSyncPoints(labelPart.trim());
   const offset = offsetParts.join("|").trim();
-  return offset ? `${label} · ${offset}` : label;
+  const synced = points.length ? `${points.length} sync ${points.length === 1 ? "point" : "points"}` : "";
+  return [label || filename || "Extra", offset, synced].filter(Boolean).join(" · ");
 }
 
 /** Compact timestamp for the history rows; invalid values are shown unchanged. */

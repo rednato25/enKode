@@ -161,13 +161,86 @@
   justify-content: space-between;
 }
 
+.cmpitem {
+  border-top: 1px solid var(--line);
+}
+
 .cmprow {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 170px auto 26px;
+  grid-template-columns: minmax(0, 1fr) 170px auto 74px 26px;
   align-items: center;
   gap: 8px;
   padding: 4px 0;
-  border-top: 1px solid var(--line);
+}
+
+.cmpsync {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.cmpsync:hover,
+.cmpsync[aria-expanded="true"] {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.cmpsync:focus-visible {
+  outline: 2px solid var(--focus);
+}
+
+.cmpsync svg {
+  transform: rotate(-90deg);
+  transition: transform var(--dur) var(--ease);
+}
+
+.cmpsync[aria-expanded="true"] svg {
+  transform: none;
+}
+
+.cmpsynccount {
+  color: var(--accent);
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.cmppoints {
+  padding: 4px 0 14px 16px;
+}
+
+.cmppoints p {
+  margin: 0 0 8px;
+}
+
+.cmppoint {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.cmppoint label {
+  display: grid;
+  gap: 4px;
+  width: 190px;
+  color: var(--muted);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+
+.cmppointadd {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
 }
 
 .cmppath {
