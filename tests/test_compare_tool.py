@@ -324,7 +324,7 @@ class CliAndInputTests(unittest.TestCase):
         self.assertEqual(shown([(1000, 1020), (2000, 2005)], 2010), ("frame", 1915))
         self.assertEqual(shown([(2000, 2005), (1000, 1020)], 2010), ("frame", 1915))
         # the pictures decide between that and the tab with the moves before it applied
-        scope["_closest"] = lambda _c, _ref, _frame, guesses: guesses[-1]
+        scope["_closest"] = lambda _c, _ref, _frame, guesses: guesses[1]
         self.assertEqual(shown([(1000, 1020), (2000, 2005)], 2010), ("frame", 1935))
         self.assertEqual(shown([(1000, 1020)], 1024, 25 / 24), ("frame", shown([(1000, 1020)], 1000, 25 / 24)[1] + 25))
 

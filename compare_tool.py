@@ -1298,21 +1298,17 @@ def _path_expr(path: Path | None) -> str:
 
 
 _FOLLOW_HELPER = '''def _closest(c, ref, frame, guesses):
-    # the frame of c that looks like frame `frame` of ref, at most 6 away from one of the guesses
+    # The frame of c that looks like frame `frame` of ref. The guesses can be far off, so the tool that writes
+    # this script runs it once with ENKODE_SYNC_SEARCH, which searches wide and keeps the result next to the
+    # script. VSView waits only a few seconds: there, a point that was not searched yet gets a short look.
     try:
-        import numpy as np
-
-        def small(clip, n):
-            f = core.resize.Bilinear(clip[n], 160, 72, format=vs.GRAYS).get_frame(0)
-            a = np.array(f[0], dtype=np.float64).ravel()
-            a -= a.mean()
-            return a / (np.linalg.norm(a) + 1e-9)
-
-        # found once, kept next to the script: every reload would read these frames again
         import json
         import os
+        import numpy as np
+
+        reach = int(os.environ.get("ENKODE_SYNC_SEARCH") or 0)
         kept, store = {}, os.path.join(os.path.dirname(os.path.abspath(__file__)), "compare_sync.json")
-        key = "%s %s %s %s %s" % (c.num_frames, ref.num_frames, c.height, frame, guesses)
+        key = "2: %s %s %s %s %s" % (c.num_frames, ref.num_frames, c.height, frame, guesses)
         try:
             with open(store, encoding="utf-8") as f:
                 kept = json.load(f)
@@ -1321,22 +1317,41 @@ _FOLLOW_HELPER = '''def _closest(c, ref, frame, guesses):
         except (OSError, ValueError, TypeError):
             kept = {}
 
-        want, seen = small(ref, frame), {}
+        def pictures(clip, first, last):
+            small = core.resize.Bilinear(clip[first:last + 1], 160, 72, format=vs.GRAYS)
+            for n, f in enumerate(small.frames(close=True), first):
+                a = np.array(f[0], dtype=np.float64).ravel()
+                a -= a.mean()
+                yield n, a / (np.linalg.norm(a) + 1e-9)
 
-        def score(w):
-            if w not in seen:
-                seen[w] = float(want @ small(c, w)) if 0 <= w < c.num_frames else -1.0
-            return seen[w] - 1e-6 * min(abs(w - g) for g in guesses)
-
-        best = max(guesses, key=score)
-        around = [best] if score(best) > 0.9 else guesses
-        best = max(sorted({w for g in around for w in range(g - 6, g + 7)}), key=score)
-        kept[key] = best
-        try:
+        want = next(pictures(ref, frame, frame))[1]
+        score, best, good = {}, guesses[0], False
+        for width in (6, 30, 120, 500, 1500):
+            if width > 6 and width > reach:
+                break
+            todo = sorted({w for g in guesses for w in range(g - width, g + width + 1)
+                           if 0 <= w < c.num_frames and w not in score})
+            i = 0
+            while i < len(todo):
+                j = i
+                while j + 1 < len(todo) and todo[j + 1] == todo[j] + 1:
+                    j += 1
+                for w, a in pictures(c, todo[i], todo[j]):
+                    score[w] = float(want @ a)
+                i = j + 1
+            if not score:
+                continue
+            best = max(score, key=score.get)
+            # a match at the edge of what was read may go on outside it
+            good = score[best] > 0.97 and all(w in score for w in (best - 1, best + 1) if 0 <= w < c.num_frames)
+            if good:
+                break
+        if reach and not good:
+            print("  sync point %d: no matching picture found nearby (best %.2f)" % (frame, score.get(best, 0)), flush=True)
+        if good or reach:
+            kept[key] = best
             with open(store, "w", encoding="utf-8") as f:
-                json.dump(dict(list(kept.items())[-200:]), f, indent=1)
-        except OSError:
-            pass
+                json.dump(dict(list(kept.items())[-300:]), f, indent=1)
         return best
     except Exception:
         return guesses[0]
@@ -1353,7 +1368,7 @@ def _follow(c, ref, offset, moves, speed):
         return first + int((n - start) * speed + 1e-6)
 
     for frame, seen in moves:
-        first = _closest(c, ref, frame, [at(seen, parts[:1]), at(seen, parts)])
+        first = _closest(c, ref, frame, [at(seen, parts[:1]), at(seen, parts), at(frame, parts)])
         parts[1:] = [p for p in parts[1:] if p[0] != frame] + [(frame, first)]
     black = core.std.BlankClip(c, length=1)
 
@@ -1717,6 +1732,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         except SyntaxError as exc:
             raise CompareError(f"Internal error: generated compare script is invalid: {exc}") from exc
         _write_script(vpy, script)
+        if any(info.moves for info in infos):
+            print("Looking for the sync points in the pictures (new ones can take a while)...", flush=True)
+            subprocess.run(
+                [str(tools.vspy), "-c", "import runpy, sys; runpy.run_path(sys.argv[1])", str(vpy)],
+                env={**os.environ, "ENKODE_SYNC_SEARCH": "1500"},
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
 
         print("")
         print(f"Final geometry: {geometry.target_w}x{geometry.target_h}")
