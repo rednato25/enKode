@@ -246,6 +246,7 @@ def compare_items(config):
             rest.pop()
         name = release_name(path)
         label = " ".join("|".join(rest).strip(" |").split())
+        label = re.sub(r"(?:\s*@\d+=\d+)+$", "", label)      # the frame moves of compare-tool
         items.append({"name": name, "label": label or release_group(name) or name,
                       "own": is_own_release(name) or _in_work_folder(path)})
     return items

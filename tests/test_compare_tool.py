@@ -111,8 +111,8 @@ class FakeClip:
         return FakeFrame(dict(self._props))
 
     def __getitem__(self, item: object) -> "FakeClip":
-        if not isinstance(item, slice):
-            raise TypeError("the fake only supports slicing")
+        if isinstance(item, int):
+            return self._clone(num_frames=1, ops=(("frame", item),))
         start = 0 if item.start is None else int(item.start)
         stop = self.num_frames if item.stop is None else min(int(item.stop), self.num_frames)
         return self._clone(
@@ -150,6 +150,9 @@ class FakeStd:
 
     def BlankClip(self, clip: FakeClip, length: int) -> FakeClip:
         return clip._clone(num_frames=int(length), ops=clip.ops + (("blank", int(length)),))
+
+    def FrameEval(self, clip: FakeClip, eval: object) -> FakeClip:
+        return clip._clone(ops=(("frame_eval", eval),))
 
     def Interleave(self, clips: list[FakeClip]) -> FakeClip:
         self.core.interleaved = list(clips)
@@ -295,6 +298,41 @@ class CliAndInputTests(unittest.TestCase):
         self.assertEqual(
             ct.parse_input_arg("/vids/b.mkv|A|B"), ct.InputSpec("/vids/b.mkv", "A|B", 0)
         )
+
+    def test_moves_are_read_from_the_label(self) -> None:
+        spec = ct.parse_input_arg("/vids/b.mkv|aBD @46000=46120 @90000=90310|-722")
+        self.assertEqual((spec.label, spec.offset), ("aBD", -722))
+        self.assertEqual(spec.moves, ((46000, 46120), (90000, 90310)))
+        self.assertEqual(ct.parse_input_arg("/vids/b.mkv|LK@GRPB").label, "LK@GRPB")
+
+    def test_follow_shows_the_picture_seen_in_the_tab(self) -> None:
+        core = FakeCore({})
+        scope: dict[str, object] = {"core": core}
+        exec(ct._FOLLOW_HELPER, scope)
+        clip = FakeClip(1920, 872, 5000)
+
+        def shown(moves: list[tuple[int, int]], n: int, speed: float = 1) -> object:
+            out = scope["_follow"](clip, 4000, -100, moves, speed)
+            self.assertEqual(out.num_frames, 4000)
+            return out.ops[0][1](n).ops[-1]
+
+        self.assertEqual(shown([], 50), ("blank", 1))
+        self.assertEqual(shown([], 150), ("frame", 50))
+        self.assertEqual(shown([(1000, 1020)], 999), ("frame", 899))
+        self.assertEqual(shown([(1000, 1020)], 1000), ("frame", 920))
+        # the second one is read with the first applied; an earlier one written later leaves it alone
+        self.assertEqual(shown([(1000, 1020), (2000, 2005)], 2010), ("frame", 1935))
+        self.assertEqual(shown([(1000, 1020), (2000, 2005), (500, 510)], 2010), ("frame", 1935))
+        self.assertEqual(shown([(1000, 1020)], 1024, 25 / 24), ("frame", shown([(1000, 1020)], 1000, 25 / 24)[1] + 25))
+
+    def test_frame_speed_only_for_doubled_frames(self) -> None:
+        from dataclasses import replace
+        first = replace(make_info("a.mkv", 1920, 1080, fps="24/1"), duration=8113.0)
+        doubled = replace(first, fps_text="25/1", duration=8034.0)
+        faster = replace(first, fps_text="25/1", duration=8113.0 * 24 / 25)
+        self.assertAlmostEqual(ct.frame_speed(doubled, first), 25 / 24)
+        self.assertEqual(ct.frame_speed(faster, first), 1.0)
+        self.assertEqual(ct.frame_speed(replace(first, fps_text="24000/1001"), first), 1.0)
 
     def test_collect_inputs_expands_folder_dedupes_and_rejects_missing(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -509,7 +547,7 @@ class ScriptGenerationTests(unittest.TestCase):
             second_path = str(root / "second.mkv")
             infos = [
                 make_info(first_path, 1920, 1038, fps="30000/1001", offset=3),
-                make_info(second_path, 1920, 1036, fps="25/1", offset=-2),
+                make_info(second_path, 1920, 1036, fps="25/1", offset=-2, duration=119.9),
             ]
             script, _geometry, _tools = self._script_and_tools(
                 root, infos=infos, use_bestsource=[False, True], interleave=True

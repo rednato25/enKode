@@ -106,6 +106,19 @@ function Probe([string]$f) {
     [pscustomobject]@{ Path = $f; W = [int]$w; H = [int]$h; Fps = ([string]$fr).Trim(); Dur = [double]($dur -as [double]) }
 }
 
+# frames of $e per frame of $first: 25/24 for a 24 fps film stored as 25 fps with doubled frames (same duration),
+# 1 for the same frames played faster (same frame count)
+function Speed($e, $first) {
+    $f = @($e, $first | ForEach-Object { if ($_.Fps -match '^(\d+)/(\d+)$' -and [int]$Matches[2]) { [double]$Matches[1] / [double]$Matches[2] } else { 0.0 } })
+    if (-not $f[0] -or -not $f[1] -or $e.Dur -le 0 -or $first.Dur -le 0) { return 1.0 }
+    $r = $f[0] / $f[1]
+    if ([math]::Abs($r - 1) -lt 0.01) { return 1.0 }
+    $time = [math]::Abs([math]::Log($e.Dur / $first.Dur))
+    $count = [math]::Abs([math]::Log($e.Dur * $f[0] / ($first.Dur * $f[1])))
+    if ($time -lt $count) { return $r }
+    return 1.0
+}
+
 # short name, used both on the tab and as the burned-in label
 function ShortName([string]$path) {
     $n = [IO.Path]::GetFileNameWithoutExtension($path)
@@ -153,8 +166,11 @@ if ($InputFiles.Count -eq 0) {
 # "path|Name" = your name for that file (on the tab, in the image and on slow.pics)
 # "path|Name|+24" or "path||-12" = frame offset: +N skips the first N frames of the file,
 # -N prepends N black frames (pushes it back)
+# "path|Name @46000=46120 @90000=90310|-12" = for a release with other cuts: from frame 46000 on, show the
+# picture seen at 46120 in its tab, and so on; each one is read with those before it applied
 $Labels = @{}
 $Offsets = @{}
+$Moves = @{}
 $files = @()
 foreach ($i0 in $InputFiles) {
     $i = $i0
@@ -168,6 +184,10 @@ foreach ($i0 in $InputFiles) {
         $files += $rp
         if ($lab -match '^(.*?)\s*\|\s*([+-]?\d+)$') { $lab = $Matches[1].Trim(); $Offsets[$rp.ToLowerInvariant()] = [int]$Matches[2] }
         elseif ($lab -match '^[+-]\d+$') { $Offsets[$rp.ToLowerInvariant()] = [int]$lab; $lab = '' }
+        if ($lab -match '^(.*?)((?:\s*@\d+=\d+)+)$') {
+            $lab = $Matches[1].Trim()
+            $Moves[$rp.ToLowerInvariant()] = @([regex]::Matches($Matches[2], '@(\d+)=(\d+)') | ForEach-Object { '({0}, {1})' -f $_.Groups[1].Value, $_.Groups[2].Value })
+        }
         if ($lab) { $Labels[$rp.ToLowerInvariant()] = $lab }
     } else {
         Write-Host "does not exist: $i" -ForegroundColor Yellow
@@ -478,6 +498,27 @@ $inv = [Globalization.CultureInfo]::InvariantCulture
 [void]$sb.AppendLine('        c.set_output(idx)')
 [void]$sb.AppendLine('')
 [void]$sb.AppendLine('')
+[void]$sb.AppendLine('def _follow(c, total, offset, moves, speed):')
+[void]$sb.AppendLine('    # frame n of the source -> frame of this file. Each move (frame, seen): from that frame on, show the')
+[void]$sb.AppendLine('    # picture that was at "seen" with the moves written before it.')
+[void]$sb.AppendLine('    parts = [(0, offset)]')
+[void]$sb.AppendLine('')
+[void]$sb.AppendLine('    def at(n):')
+[void]$sb.AppendLine('        start, first = max((p for p in parts if p[0] <= n), default=parts[0])')
+[void]$sb.AppendLine('        return first + int((n - start) * speed + 1e-6)')
+[void]$sb.AppendLine('')
+[void]$sb.AppendLine('    for frame, seen in moves:')
+[void]$sb.AppendLine('        first = at(seen)')
+[void]$sb.AppendLine('        parts[:] = [p for p in parts if p[0] != frame] + [(frame, first)]')
+[void]$sb.AppendLine('    black = core.std.BlankClip(c, length=1)')
+[void]$sb.AppendLine('')
+[void]$sb.AppendLine('    def pick(n):')
+[void]$sb.AppendLine('        w = at(n)')
+[void]$sb.AppendLine('        return c[w] if 0 <= w < c.num_frames else black')
+[void]$sb.AppendLine('')
+[void]$sb.AppendLine('    return core.std.FrameEval(core.std.BlankClip(c, length=total), pick)')
+[void]$sb.AppendLine('')
+[void]$sb.AppendLine('')
 [void]$sb.AppendLine('clips = []')
 for ($k = 0; $k -lt $info.Count; $k++) {
     $e = $info[$k]
@@ -516,7 +557,13 @@ for ($k = 0; $k -lt $info.Count; $k++) {
     }
     [void]$sb.AppendLine(('c{0} = core.std.AssumeFPS(c{0}, fpsnum={1}, fpsden={2})' -f $k, $fpsN, $fpsD))
     $off = [int]$Offsets[([string]$e.Path).ToLowerInvariant()]
-    if ($off -gt 0) { [void]$sb.AppendLine(('c{0} = c{0}[{1}:]' -f $k, $off)) }
+    $mv = @($Moves[([string]$e.Path).ToLowerInvariant()] | Where-Object { $_ })
+    $speed = Speed $e $info[0]
+    if ($k -gt 0 -and ($mv.Count -or $speed -ne 1.0)) {
+        [void]$sb.AppendLine([string]::Format([Globalization.CultureInfo]::InvariantCulture,
+            'c{0} = _follow(c{0}, c0.num_frames, {1}, [{2}], {3:0.########})', $k, $off, ($mv -join ', '), $speed))
+    }
+    elseif ($off -gt 0) { [void]$sb.AppendLine(('c{0} = c{0}[{1}:]' -f $k, $off)) }
     elseif ($off -lt 0) { [void]$sb.AppendLine(('c{0} = core.std.BlankClip(c{0}, length={1}) + c{0}' -f $k, (-$off))) }
     # labels require the same chroma position on all clips
     [void]$sb.AppendLine(('c{0} = core.std.SetFrameProp(c{0}, prop="_ChromaLocation", intval=0)' -f $k))

@@ -90,6 +90,7 @@ class InputSpec:
     path_text: str
     label: str = ""
     offset: int = 0
+    moves: tuple[tuple[int, int], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -102,6 +103,7 @@ class MediaInfo:
     fps_text: str
     duration: float
     is_vpy: bool
+    moves: tuple[tuple[int, int], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -165,7 +167,10 @@ def parse_crop(text: str | None) -> Crop:
 
 
 def parse_input_arg(value: str) -> InputSpec:
-    """Parse PS1-style ``path|Label|+N`` input (label and offset are optional)."""
+    """Parse PS1-style ``path|Label|+N`` input (label and offset are optional).
+
+    ``Label @46000=46120``: from frame 46000 on, show the picture seen at 46120 in this file's tab.
+    """
 
     if not value or not value.strip():
         raise ValueError("An --input value cannot be empty.")
@@ -178,7 +183,12 @@ def parse_input_arg(value: str) -> InputSpec:
     if rest and re.fullmatch(r"[+-]?\d+", rest[-1].strip()):
         offset = int(rest.pop().strip())
     label = "|".join(rest).strip()
-    return InputSpec(path_text=path_text, label=label, offset=offset)
+    moves: tuple[tuple[int, int], ...] = ()
+    match = re.fullmatch(r"(.*?)((?:\s*@\d+=\d+)+)", label)
+    if match:
+        label = match.group(1).strip()
+        moves = tuple((int(a), int(b)) for a, b in re.findall(r"@(\d+)=(\d+)", match.group(2)))
+    return InputSpec(path_text=path_text, label=label, offset=offset, moves=moves)
 
 
 def collect_inputs(values: Sequence[str]) -> list[InputSpec]:
@@ -212,7 +222,7 @@ def collect_inputs(values: Sequence[str]) -> list[InputSpec]:
         if key in seen:
             continue
         seen.add(key)
-        specs.append(InputSpec(path_text=str(resolved), label=parsed.label, offset=parsed.offset))
+        specs.append(InputSpec(path_text=str(resolved), label=parsed.label, offset=parsed.offset, moves=parsed.moves))
     if len(specs) < 2:
         raise CompareError(
             "At least two input files are required. Pass --input once per file "
@@ -304,6 +314,21 @@ def parse_fps(value: str | None) -> tuple[int, int] | None:
         return None
     num, den = int(match.group(1)), int(match.group(2))
     return (num, den) if num > 0 and den > 0 else None
+
+
+def frame_speed(info: MediaInfo, first: MediaInfo) -> float:
+    """Frames of info per frame of first: 25/24 for a 24 fps film stored as 25 fps with doubled frames
+    (same duration), 1 for the same frames played faster (same frame count)."""
+
+    a, b = parse_fps(info.fps_text), parse_fps(first.fps_text)
+    if not a or not b or info.duration <= 0 or first.duration <= 0:
+        return 1.0
+    ratio = (a[0] / a[1]) / (b[0] / b[1])
+    if abs(ratio - 1) < 0.01:
+        return 1.0
+    time = abs(math.log(info.duration / first.duration))
+    count = abs(math.log(info.duration * ratio / first.duration))
+    return ratio if time < count else 1.0
 
 
 def ffms2_expected_frames(fps_text: str | None, duration: float) -> int:
@@ -1272,6 +1297,27 @@ def _path_expr(path: Path | None) -> str:
     return "None" if path is None else f"Path({str(path)!r})"
 
 
+_FOLLOW_HELPER = '''def _follow(c, total, offset, moves, speed):
+    # frame n of the source -> frame of this file. Each move (frame, seen): from that frame on, show the
+    # picture that was at "seen" with the moves written before it.
+    parts = [(0, offset)]
+
+    def at(n):
+        start, first = max((p for p in parts if p[0] <= n), default=parts[0])
+        return first + int((n - start) * speed + 1e-6)
+
+    for frame, seen in moves:
+        first = at(seen)
+        parts[:] = [p for p in parts if p[0] != frame] + [(frame, first)]
+    black = core.std.BlankClip(c, length=1)
+
+    def pick(n):
+        w = at(n)
+        return c[w] if 0 <= w < c.num_frames else black
+
+    return core.std.FrameEval(core.std.BlankClip(c, length=total), pick)'''
+
+
 def build_compare_script(
     infos: Sequence[MediaInfo],
     geometry: GeometryPlan,
@@ -1372,6 +1418,9 @@ def build_compare_script(
         "        c.set_output(idx)",
         "",
         "",
+        _FOLLOW_HELPER,
+        "",
+        "",
         "clips = []",
     ]
     for index, (info, file_geo) in enumerate(zip(infos, geometry.files)):
@@ -1415,7 +1464,12 @@ def build_compare_script(
             f"c{index} = core.std.AssumeFPS(c{index}, fpsnum={geometry.fps_num}, fpsden={geometry.fps_den})"
         )
         offset = int(info.offset)
-        if offset > 0:
+        speed = frame_speed(info, infos[0])
+        if index and (info.moves or speed != 1):
+            lines.append(
+                f"c{index} = _follow(c{index}, c0.num_frames, {offset}, {list(info.moves)!r}, {round(speed, 8)!r})"
+            )
+        elif offset > 0:
             lines.append(f"c{index} = c{index}[{offset}:]")
         elif offset < 0:
             lines.append(f"c{index} = core.std.BlankClip(c{index}, length={-offset}) + c{index}")
@@ -1548,6 +1602,7 @@ def _probe_inputs(specs: Sequence[InputSpec], tools: ToolPaths) -> list[MediaInf
                 fps_text=fps_text,
                 duration=duration,
                 is_vpy=is_vpy,
+                moves=spec.moves,
             )
         )
     return infos
