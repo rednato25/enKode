@@ -236,6 +236,11 @@ def build_parser() -> argparse.ArgumentParser:
         help='Crop in top,bottom,left,right order, e.g. "42,42,0,0" (or 0 for none)',
     )
     parser.add_argument(
+        "--crop-first",
+        action="store_true",
+        help="The crop is in the first input's pixels (default: the largest input's)",
+    )
+    parser.add_argument(
         "--input",
         dest="inputs",
         action="append",
@@ -315,10 +320,12 @@ def plan_geometry(
     infos: Sequence[MediaInfo],
     crop: Crop = Crop(),
     width_override: int = 0,
+    crop_first: bool = False,
 ) -> GeometryPlan:
     """Port of compare-tool.ps1's target geometry/crop selection.
 
-    - reference = the largest uncropped image by area;
+    - reference = the largest image by area, or the first input with crop_first
+      (an already cropped 2160p release can be larger than the uncropped source);
     - crop applies only to inputs whose aspect ratio is within 0.01 of the reference;
     - target width = smallest active width (or --width), rounded down to even;
     - target height = even-rounded aspect-correct height from the first input's active size.
@@ -330,6 +337,8 @@ def plan_geometry(
         if info.width <= 0 or info.height <= 0:
             raise ValueError(f"Invalid image geometry {info.width}x{info.height} for {info.path}.")
     ref_index = max(range(len(infos)), key=lambda i: infos[i].width * infos[i].height)
+    if crop_first:
+        ref_index = 0
     max_w, max_h = infos[ref_index].width, infos[ref_index].height
     ref_ratio = max_w / max_h
     has_crop = crop.any()
@@ -1583,7 +1592,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         vpy = out_dir / "compare.vpy"
 
         infos = _probe_inputs(specs, tools)
-        geometry = plan_geometry(infos, crop, args.width)
+        geometry = plan_geometry(infos, crop, args.width, args.crop_first)
         _print_duration_warning(infos)
         for number, info in enumerate(infos, 1):
             print(f"{number}. {info.width}x{info.height}  {info.path.name}")

@@ -359,6 +359,22 @@ class GeometryTests(unittest.TestCase):
         self.assertEqual(plan.files[2].kind, "resize")
         self.assertFalse(plan.files[2].same_format)
 
+    def test_crop_first_with_larger_already_cropped_release(self) -> None:
+        infos = [
+            make_info("source.mkv", 1920, 1080),
+            make_info("encode.mkv", 1920, 872),
+            make_info("webdl.mkv", 3840, 1744),
+            make_info("uhd_full.mkv", 3840, 2160),
+        ]
+        for chosen in (infos[:3], infos):
+            plan = ct.plan_geometry(chosen, ct.Crop(top=104, bottom=104), crop_first=True)
+            self.assertEqual(plan.reference_index, 0)
+            self.assertEqual((plan.target_w, plan.target_h), (1920, 872))
+            self.assertEqual(
+                [item.kind for item in plan.files[:3]], ["crop_resize", "resize", "resize"]
+            )
+        self.assertEqual((plan.files[3].src_top, plan.files[3].src_height), (208.0, 1744.0))
+
     def test_width_override_and_uniform_fps(self) -> None:
         infos = [
             make_info("a.mkv", 3840, 2160, fps="30000/1001"),

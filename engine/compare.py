@@ -459,13 +459,13 @@ def cmd_compare(a):
     if paths.IS_WINDOWS and ps_tool.is_file():
         cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
                "-File", str(ps_tool), "-Files", *inputs,
-               "-OutDir", str(d), "-NoOpen" if update_only else "-KeepOpen", "-Crop", crop_arg]
+               "-OutDir", str(d), "-NoOpen" if update_only else "-KeepOpen", "-Crop", crop_arg, "-CropFirst"]
         if getattr(a, "no_tonemap", False):
             cmd += ["-NoTonemap"]
         if getattr(a, "no_labels", False):
             cmd += ["-NoLabels"]   # clean image, no name/frame in the top-left corner
     elif py_tool.is_file():
-        cmd = [sys.executable, str(py_tool), "--out-dir", str(d), "--crop", crop_arg]
+        cmd = [sys.executable, str(py_tool), "--out-dir", str(d), "--crop", crop_arg, "--crop-first"]
         for item in inputs:
             cmd += ["--input", item]
         if paths.VSPY.is_file():

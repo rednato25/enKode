@@ -13,6 +13,7 @@
 
 $OutDir = ''
 $Crop = ''
+$CropFirst = $false   # the crop is in the first file's pixels (film compare: the film source)
 $Width = 0
 $NoLabels = $false
 $Tonemap = $true   #: HDR is shown tonemapped (SDR), as on slow.pics; -NoTonemap = raw HDR
@@ -28,6 +29,7 @@ while ($i -lt $args.Count) {
     switch -Regex ($a) {
         '^-{1,2}OutDir$'  { $i++; $OutDir = [string]$args[$i] }
         '^-{1,2}Crop$'    { $i++; $Crop = [string]$args[$i] }
+        '^-{1,2}CropFirst$' { $CropFirst = $true }
         '^-{1,2}Width$'   { $i++; $Width = [int]$args[$i] }
         '^-{1,2}NoLabels$' { $NoLabels = $true }
         '^-{1,2}NoOpen$' { $NoOpen = $true }
@@ -206,7 +208,10 @@ if (-not $Crop -and $info.Count -ge 2) {
 # the SAME format as it (same W/H ratio: the remux, a 1080p BluRay next to UHD). An already cropped encode
 # has a different ratio (1800x1080 = 1.667 vs 1920x1080 = 1.778) and is not cropped again: before, only
 # the height was tested, so with left/right crop the 1800x1080 encodes were cropped again and squashed.
+# With -CropFirst the reference is the first file: an already cropped 2160p release (3840x1744) next to a
+# 1920x1080 source is the largest image, but the crop does not belong to it.
 $ref = $info | Sort-Object -Property @{ Expression = { [double]$_.W * $_.H } } -Descending | Select-Object -First 1
+if ($CropFirst) { $ref = $info[0] }
 $maxW = [int]$ref.W; $maxH = [int]$ref.H
 $hasCrop = [bool]($CropL -or $CropR -or $CropT -or $CropB)
 function SameFmt($e) { return ([math]::Abs($e.W / [double]$e.H - $maxW / [double]$maxH) -lt 0.01) }
