@@ -193,6 +193,33 @@ class AudioDescriptionRules(unittest.TestCase):
             with self.subTest(expected):
                 self.assertEqual(notes(entry), [expected])
 
+    def test_added_tracks_name_the_other_version_and_are_not_grouped(self):
+        name = "Shanghai.Blues.1984.2160p.CHN.UHD.Blu-ray-DStudio"
+        converted = audio(
+            src="DTS-HD MA", label="5.1", bits=24,
+            action="FLAC 16-bit with dither (source is 24-bit)",
+        )
+        converted["added_from"] = {"file": "F:\\other\\CHN.mkv", "track": 0, "name": name}
+        copied = audio(engine="copy", src="FLAC", label="2.0", bits=16, action="Main: copy (FLAC)")
+        copied["added_from"] = {"file": "F:\\other\\FRA.mkv", "track": 0, "name": "Shanghai.Blues.1984.FRA"}
+        manual = audio(engine="manual", src="FLAC", label="2.0", bits=16)
+        manual["added_from"] = {"file": "F:\\other\\Manual.mkv", "track": 0, "name": "Manual.Version"}
+        self.assertEqual(
+            notes(
+                audio(engine="skip", src="DD", label="2.0"),
+                converted,
+                dict(converted),
+                copied,
+                manual,
+            ),
+            [
+                f"AUDIO 1 was added from another version ({name}) and converted and dithered to FLAC 5.1 16-bit from DTS-HD MA 5.1.",
+                f"AUDIO 2 was added from another version ({name}) and converted and dithered to FLAC 5.1 16-bit from DTS-HD MA 5.1.",
+                "AUDIO 3 was added from another version (Shanghai.Blues.1984.FRA) and stayed untouched (16-bit FLAC 2.0).",
+                "AUDIO 4 was added from another version (Manual.Version).",
+            ],
+        )
+
     def test_lossy_conversion_variants(self):
         cases = [
             (

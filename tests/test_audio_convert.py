@@ -178,6 +178,35 @@ class AudioRun(unittest.TestCase):
         self.assertEqual(self.run_audio(), 0, self.out)
         self.assertEqual(self.tracks()[0]["file"], "audio/01.mka")
 
+    def test_an_added_track_reads_its_own_file_and_stream_but_keeps_its_slot(self):
+        other = self.d / "Shanghai.Blues.CHN.mkv"
+        other.write_bytes(b"not really a video")
+        self.save(track(3, added_from={"file": str(other), "track": 1, "name": "Shanghai.Blues.CHN"}))
+        seen = []
+
+        def source(src, index):
+            seen.append((str(src), index))
+            return {"codec_name": "dts", "channels": 6}, 3600.0
+
+        with mock.patch.object(audio, "_source_track", side_effect=source):
+            self.assertEqual(self.run_audio(), 0, self.out)
+        cmd = self.commands[0]
+        self.assertEqual(Path(cmd[cmd.index("-i") + 1]), other.resolve())
+        self.assertEqual(cmd[cmd.index("-ti") + 1], "1")
+        self.assertEqual(cmd[cmd.index("-on") + 1], "04")
+        self.assertEqual(seen, [(str(other.resolve()), 1)])
+        saved = self.tracks()[0]
+        self.assertEqual((saved["file"], saved["done"]), ("audio/04.ec3", True))
+        self.assertEqual(saved["added_from"]["name"], "Shanghai.Blues.CHN")
+
+    def test_an_added_track_whose_file_is_gone_fails_without_converting(self):
+        missing = self.d / "moved-away" / "Other.Version.mkv"
+        self.save(track(2, added_from={"file": str(missing), "track": 0, "name": "Other.Version"}))
+        self.assertEqual(self.run_audio(), 1)
+        self.assertEqual(self.commands, [])
+        self.assertFalse(self.tracks()[0].get("done"))
+        self.assertIn("the file it was added from is missing", self.out)
+
     def test_a_dry_run_changes_nothing(self):
         self.save(track(0), track(1, "flac", fmt="flac"))
         self.assertEqual(self.run_audio(dry=True), 0)

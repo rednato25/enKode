@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 from .core import LockTimeout, die
-from .audio import cmd_audio, cmd_audio_defaults, cmd_audio_set
+from .audio import cmd_audio, cmd_audio_add, cmd_audio_defaults, cmd_audio_set
 from .subs import cmd_subs_discover, cmd_subs_normalize, cmd_subs_remove, cmd_subs_set, cmd_subs_source
 from .subsync import cmd_subs_brief, cmd_subs_check, cmd_subs_fix
 from .vpy import cmd_vpy, vdump_cli
@@ -154,6 +154,12 @@ def main():
     aus.add_argument("set", nargs="+", metavar="key=value",
                      help="engine=... fmt=... bitrate=... lang=... mkv_name=... default=... commentary=... done=...")
     aus.set_defaults(func=cmd_audio_set)
+
+    aua = sub.add_parser("audio-add", parents=[common],
+                         help='add the audio tracks of another version or cut to film.json')
+    aua.add_argument("--file", action="append", required=True, metavar="FILE",
+                     help='video or audio file to take the audio tracks from (repeat for more files)')
+    aua.set_defaults(func=cmd_audio_add)
 
     m = sub.add_parser("mux", parents=[common], help='mkvmerge: video + audio + subtitles (source) + chapters')
     m.add_argument("--title", default=None)

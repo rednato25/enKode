@@ -23,7 +23,12 @@ def audio_note_groups(cfg):
         if eng == "skip":
             continue
         n += 1
+        added = a.get("added_from") if isinstance(a.get("added_from"), dict) else {}
+        origin = str(added.get("name") or Path(str(added.get("file") or "")).stem or "").strip()
         if eng in ("", "manual"):
+            if added:
+                clause = "was added from another version (%s)" % (origin or "another file")
+                groups.append([clause, bool(a.get("commentary")), [n]])
             continue
         src, lab, bits = a.get("src") or "?", a.get("label") or "", int(a.get("bits") or 0)
         br = int(a.get("bitrate") or 0)
@@ -61,6 +66,11 @@ def audio_note_groups(cfg):
             extra = " Atmos" if "atmos" in act else ""
             dm = "downmixed and " if a.get("downmix") else ""
             clause = "was %sconverted to %s %s%s at %d kb/s from %s %s" % (dm, tgt, lab, extra, br, src, lab)
+        if added:
+            tail = clause[4:] if clause.startswith("was ") else clause
+            clause = "was added from another version (%s) and %s" % (origin or "another file", tail)
+            groups.append([clause, comm, [n]])
+            continue
         for g in groups:
             if g[0] == clause and g[1] == comm:
                 g[2].append(n)

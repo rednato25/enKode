@@ -51,6 +51,7 @@ Codec and tier cannot be changed on an existing film. Create the film again with
 | Track name | **Audio → Track name**. The arrow has common names |
 | Language, downmix, default, commentary | **Audio → Details** |
 | Leave a track out | **Audio → Output → Leave out** |
+| Audio from another version or cut | **Audio → Add audio…**. Choose the other video (or audio) file; all its audio tracks are added and marked with the file they came from. Set **Leave out** on the ones you do not need, then **Run audio**. |
 
 After a new format or bitrate, press **Run audio** again.
 

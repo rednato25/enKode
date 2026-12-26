@@ -12,6 +12,7 @@ from . import paths
 from .core import ask, atomic_write_text, die, run, run_prog
 from .config import _set_bool, edits_film, load_film, save_film, update_film
 from .langs import language_base_code, language_name
+from .probe import ffprobe_json
 
 # ---------------------------------------------------------------- audio rules (ported from rules.ps1)
 LOSSY = {"ac3", "eac3", "aac", "opus", "mp2", "mp3", "vorbis"}
@@ -117,6 +118,24 @@ def get_bits(a):
     if b == 0 and re.search(r"s32|flt|s24", str(a.get("sample_fmt") or "")):
         b = 24
     return b
+
+
+# ---------------------------------------------------------------- added audio (another version or cut)
+
+def source_index(e):
+    """The audio-stream index inside the file this entry is read from (0-based)."""
+    added = e.get("added_from")
+    if isinstance(added, dict) and added.get("track") is not None:
+        return int(added["track"])
+    return int(e.get("track") or 0)
+
+
+def entry_source(cfg, e):
+    """(file, audio-stream index) to read for this entry: its own added file, or the film's source."""
+    added = e.get("added_from")
+    if isinstance(added, dict) and added.get("file"):
+        return Path(str(added["file"])), source_index(e)
+    return Path(str(cfg.get("source") or "")), source_index(e)
 
 
 def primary_index(aud):
@@ -457,13 +476,14 @@ def dee_problems(cfg):
 
 def layout_problems(cfg):
     """Tracks for dee_shim whose channel arrangement nobody knows yet: ask before the encode, not after it."""
-    src, out = Path(cfg.get("source") or ""), []
-    if not src.is_file():
-        return out
+    out = []
     for e in cfg.get("audio") or []:
         if e.get("engine") == "shim" and not e.get("done"):
+            src, ti = entry_source(cfg, e)
+            if not src.is_file():
+                continue
             try:
-                _shim_layout(src, e["track"], e.get("channels"), e.get("layout") or "")
+                _shim_layout(src, ti, e.get("channels"), e.get("layout") or "")
             except TrackError as exc:
                 out.append("audio track %d: %s" % (e["track"] + 1, exc))
     return out
@@ -608,8 +628,8 @@ def _tool(label, cmd):
 
 def _track_commands(e, src, tmp):
     """(description, [(label, command)...], output file or None = whatever appears in tmp) for a track."""
-    ti, eng = e["track"], e.get("engine")
-    base = "%02d" % (ti + 1)
+    slot, ti, eng = int(e["track"]), source_index(e), e.get("engine")
+    base = "%02d" % (slot + 1)
     if eng == "copy":
         out = tmp / (base + ".mka")
         return "copy " + out.name, [("copy", [
@@ -668,7 +688,7 @@ FMT_CODEC = {"ddp": "eac3", "ddp-atmos": "eac3", "dd": "ac3", "aac": "aac", "fla
 def _check_track(e, src, out):
     """The converted file must have the planned codec and channels, and the length of the source track."""
     st, seconds = _probe_media(out)
-    source, expected = _source_track(src, e["track"])
+    source, expected = _source_track(src, source_index(e))
     codec = source.get("codec_name") if e.get("engine") == "copy" else FMT_CODEC.get(e.get("fmt") or "")
     if not st.get("codec_name") or (codec and st["codec_name"] != codec):
         raise TrackError("the result is %s instead of %s" % (st.get("codec_name") or "unreadable", codec))
@@ -750,7 +770,7 @@ def _ask_commentary_names(cfg, d):
 def cmd_audio(a):
     """Convert the audio tracks as planned. Each one is saved when it is ready; any failure is the exit code."""
     cfg, d = load_film(a.dir)
-    adir, src = d / "audio", cfg["source"]
+    adir = d / "audio"
     adir.mkdir(exist_ok=True)
     if not a.dry and not getattr(a, "no_ask", False) and (sys.stdin.isatty() or os.environ.get("FILM_ASK") == "1"):
         _ask_commentary_names(cfg, d)
@@ -766,14 +786,20 @@ def cmd_audio(a):
         if e.get("engine") == "manual":
             print(tag, "-> MANUAL:", e.get("action", ""))
             continue
+        source, _ti = entry_source(cfg, e)
+        if e.get("added_from") and not source.is_file():
+            message = "the file it was added from is missing: %s" % source
+            print(tag, "-> ERROR:", message)
+            failed.append("%s: %s" % (tag, message))
+            continue
         try:
-            what, commands, _out = _track_commands(e, src, adir)
+            what, commands, _out = _track_commands(e, source, adir)
             print(tag, "->", what, flush=True)
             if a.dry:
                 for _label, cmd in commands:
                     print("   ", " ".join(str(c) for c in cmd))
                 continue
-            out = _convert_track(e, src, adir)
+            out = _convert_track(e, source, adir)
         except TrackError as exc:
             print("   ERROR: %s" % exc)
             failed.append("%s: %s" % (tag, exc))
@@ -787,6 +813,70 @@ def cmd_audio(a):
     print('audio done: %d/%d tracks' % (sum(1 for e in cfg["audio"] if e.get("done")), len(cfg["audio"])))
     if failed:
         die("audio failed for %d track%s: %s" % (len(failed), "" if len(failed) == 1 else "s", "; ".join(failed)))
+
+
+def _path_key(path):
+    return os.path.normcase(os.path.abspath(str(path)))
+
+
+def cmd_audio_add(a):
+    """Add the audio tracks of another version or cut; they are read from that file, not from the source."""
+    cfg, d = load_film(a.dir)
+    audio = cfg.setdefault("audio", [])
+    tier = cfg.get("tier") if cfg.get("tier") in ("compact", "transparent") else "transparent"
+    defaults = load_audio_defaults()
+    slot = max([int(x.get("track") or 0) for x in audio], default=-1) + 1
+    seen = set()
+    for cur in audio:
+        origin = cur.get("added_from")
+        if isinstance(origin, dict) and origin.get("file"):
+            seen.add((_path_key(origin["file"]), int(origin.get("track") or 0)))
+    main_key = _path_key(cfg.get("source") or "")
+    requested = getattr(a, "file", None) or []
+    if isinstance(requested, (str, bytes)):
+        requested = [requested]
+    planned = []
+    for raw in requested:
+        path = Path(raw).expanduser()
+        if not path.is_file():
+            die("can't find the audio source file: %s" % path)
+        path = path.resolve()
+        key = _path_key(path)
+        if key == main_key:
+            print('%s is already the film source; its audio tracks are already listed.' % path)
+            continue
+        streams = [s for s in ffprobe_json(path).get("streams", []) if s.get("codec_type") == "audio"]
+        if not streams:
+            die("no audio tracks in %s" % path)
+        entries, _primary = build_audio_entries(streams, tier, defaults)
+        for i, e in enumerate(entries):
+            origin_key = (key, i)
+            if origin_key in seen:
+                print("already added: %s audio track %d (%s %s)" % (path, i + 1, e.get("src"), e.get("label")))
+                continue
+            e["track"] = slot
+            slot += 1
+            e["default"] = False
+            if e.get("mkv_name") == "Original Mix":
+                # This is another version's main mix, not the film source's original mix.
+                name = "%s Mix" % e["label"] if e.get("label") not in (None, "", "?") else "Alternate Mix"
+                e["desc"] = (e.get("desc") or "").replace("Original Mix", name)
+                e["mkv_name"] = name
+            e["added_from"] = {"file": str(path), "track": i, "name": path.stem}
+            seen.add(origin_key)
+            planned.append(e)
+    if not planned:
+        print("no audio tracks added")
+        return
+    audio.extend(planned)
+    save_film(cfg, d)
+    print("added %d audio track%s to film.json:" % (len(planned), "" if len(planned) == 1 else "s"))
+    for e in planned:
+        origin = e["added_from"]
+        print("  [%d] %s %s %s (%s), from %s audio stream %d" % (
+            e["track"] + 1, e.get("src"), e.get("label"), e.get("lang"), e.get("mkv_name"),
+            origin["name"], int(origin["track"]) + 1))
+    print("set Leave out for the ones not needed, then run film audio")
 
 
 AUDIO_ENGINES = ("copy", "flac", "deew", "skip", "manual", "shim")
