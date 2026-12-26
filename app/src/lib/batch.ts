@@ -88,6 +88,15 @@ export function predictRate(film: Film, text: string): RatePrediction | null {
 export const recommendedCrf = (film: Film): number | null =>
   isBitrateFilm(film) ? null : (film.crfModel?.recommended ?? null);
 
+export const RATIO_HELP = "kb/s ÷ 1000 ÷ QP B. 1.0 and up means enough bits; below 1.0, lower the CRF.";
+
+/** The tests recommend nothing because every measured CRF has more than enough bits. */
+export function ratioAlwaysAbove(film: Film): boolean {
+  if (isBitrateFilm(film) || film.tests?.applyCrf || recommendedCrf(film) !== null) return false;
+  const rows = (film.tests?.rows ?? []).filter((row) => row.crf != null && !row.variant && !row.stale);
+  return rows.length > 0 && rows.every((row) => Number(row.ratio) > 1);
+}
+
 // ---------------------------------------------------------------- stage and queue
 
 export interface BatchStage {

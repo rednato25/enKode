@@ -156,6 +156,50 @@ describe("TestsScreen", () => {
     expect(onUseSettings).toHaveBeenCalledWith(film.tests!.rows[2]);
   });
 
+  it("labels the row nearest to the recommendation", () => {
+    const { container } = render(tests(tested(19)));
+    const marked = container.querySelectorAll("tr.rec");
+    expect(marked).toHaveLength(1);
+    expect(marked[0].textContent).toMatch(/^CRF 16nearest to the recommendation/);
+    expect(screen.queryByText(/^No recommendation/)).toBeNull();
+  });
+
+  const untold = (rows: [number, number, number, string][]) =>
+    testFilm(
+      { video: { crf: 18 } },
+      {
+        bundle: {
+          testsResultTxt: [
+            "test  kb/s  QP I  QP P  QP B  ratio  VMAF  5% low",
+            ...rows.map(([crf, kbps, qpB, ratio]) => `crf_${crf} ${kbps} 19.00 20.00 ${qpB} ${ratio} 95.00 92.00`),
+          ].join("\n"),
+          testsCrfPointsJson: JSON.stringify({
+            src_kbps: 35153,
+            points: rows.map(([crf, kbps, qpB]) => [crf, kbps, qpB]),
+            recommended: null,
+          }),
+        },
+        state: { crf: 18, tests: { logs: ["crf_18.log"], has_results: true } },
+      },
+    );
+
+  it("says why nothing is recommended, and marks no row", () => {
+    const film = untold([[17, 54128, 21.62, "2.50"], [18, 52098, 22.04, "2.36"], [19, 48169, 22.82, "2.11"]]);
+    const { container } = render(tests(film));
+    expect(container.querySelector("tr.rec, .testmark")).toBeNull();
+    expect(screen.getByText("No recommendation: the ratio stays above 1.0 at every tested CRF.")).toBeTruthy();
+    const ratio = screen.getByText("1.0 or more = enough bits").parentElement!;
+    expect(ratio.title).toBe("kb/s ÷ 1000 ÷ QP B. 1.0 and up means enough bits; below 1.0, lower the CRF.");
+    expect(screen.getByRole("columnheader", { name: "Ratio" }).title).toBe(ratio.title);
+  });
+
+  it("does not claim a ratio above 1.0 when it is below", () => {
+    const film = untold([[17, 3000, 21.62, "0.14"], [18, 2800, 22.04, "0.13"], [19, 2600, 22.82, "0.11"]]);
+    const { container } = render(tests(film));
+    expect(container.querySelector("tr.rec")).toBeNull();
+    expect(screen.queryByText(/^No recommendation/)).toBeNull();
+  });
+
   it("leads to the encode once a CRF was chosen after the tests", () => {
     const film = tested(17, { rate_set: "2026-12-22 21:00:00" });
     const view = render(tests(film));

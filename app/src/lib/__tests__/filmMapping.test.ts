@@ -309,7 +309,7 @@ describe("mapLiveFilm", () => {
       ratio: "0.85",
       vmaf: "92.50",
       low5: "87.10",
-      mark: "closest",
+      mark: "nearest",
     });
     expect(tests?.rows[1]).toMatchObject({
       id: "crf_20",
@@ -323,8 +323,42 @@ describe("mapLiveFilm", () => {
   it("parses the legacy Romanian test table to the same recommendation", () => {
     const film = mapLiveFilm(folder, bundle({ testsResultTxt: legacyTests }), state(), []);
     expect(film.tests?.applyCrf).toBe("19");
-    expect(film.tests?.rows[0].mark).toBe("closest");
+    expect(film.tests?.rows[0].mark).toBe("nearest");
     expect(film.crfModel?.recommended).toBe(19);
+  });
+
+  it("marks the measured row that is the recommendation", () => {
+    const film = mapLiveFilm(
+      folder,
+      bundle({ testsResultTxt: englishTests.replace("CRF 19.0 ->", "CRF 20.0 ->") }),
+      state(),
+      [],
+    );
+    expect(film.tests?.rows.map((row) => row.mark)).toEqual([null, "recommended"]);
+  });
+
+  it("marks no row when the tests recommend nothing", () => {
+    const film = mapLiveFilm(
+      folder,
+      bundle({
+        testsResultTxt: [
+          "test kb/s QP I QP P QP B ratio VMAF 5% low",
+          "crf_17 54128 18.69 20.40 21.62 2.50 95.39 92.03",
+          "crf_18 52098 19.21 20.78 22.04 2.36 95.20 92.04",
+          "crf_19 48169 20.04 21.37 22.82 2.11 94.74 91.64",
+        ].join("\n"),
+        testsCrfPointsJson: JSON.stringify({
+          src_kbps: 35153,
+          points: [[17, 54128.43, 21.62], [18, 52097.53, 22.04], [19, 48168.72, 22.82]],
+          recommended: null,
+        }),
+      }),
+      state(),
+      [],
+    );
+    expect(film.tests?.rows.map((row) => row.mark)).toEqual([null, null, null]);
+    expect(film.tests?.applyCrf).toBeUndefined();
+    expect(film.crfModel?.recommended).toBeNull();
   });
 
   it("keeps starred variant rows and attaches their changed settings", () => {
@@ -351,7 +385,8 @@ describe("mapLiveFilm", () => {
       mark: null,
     });
     expect(tests?.rows.some((row) => row.mark === "recommended")).toBe(false);
-    expect(tests?.rows.find((row) => row.test === "crf_19")?.mark).toBe("closest");
+    // 22 was measured only as a variant, so 24 is the nearest one of the film itself.
+    expect(tests?.rows.filter((row) => row.mark).map((row) => [row.test, row.mark])).toEqual([["crf_24", "nearest"]]);
     expect(film.crfModel?.points.map((point) => point.crf)).toEqual([18, 19, 20, 24]);
     expect(tests?.bitrate).toEqual({ sourceKbps: 22461, targetKbps: 16794, capKbps: 16845.75 });
   });

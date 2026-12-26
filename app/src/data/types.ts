@@ -300,8 +300,8 @@ export interface TestRowData {
   settings?: string[];
   crf?: number | null;
   bitrate?: number | null;
-  /** The CRF the tests recommend, or the measured one nearest to it. */
-  mark: "recommended" | "closest" | null;
+  /** The CRF the tests recommend, or the measured one nearest to it; null without a recommendation. */
+  mark: "recommended" | "nearest" | null;
   kbps: string;
   qpI: string;
   qpP: string;

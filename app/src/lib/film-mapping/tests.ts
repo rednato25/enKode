@@ -142,28 +142,22 @@ export function parseTests(bundle: FilmBundle, sourceKbps?: number | null): Test
   const recommendedCrf = recMatch ? Number(recMatch[1]) : null;
   const predictedKbps = recMatch ? Number(recMatch[2]) : null;
 
-  const seriesRows = displayRows.filter((row) => !row.variant && !row.stale);
-  const seriesIndexes = seriesRows.length
-    ? displayRows.map((row, index) => (row.variant || row.stale ? -1 : index)).filter((index) => index >= 0)
-    : displayRows.map((_row, index) => index);
-  let recommendedIndex = -1;
+  // One row at most: the recommended CRF, or the measured one nearest to it.
+  let markedIndex = -1;
+  let markedDistance = Infinity;
   if (recommendedCrf !== null) {
-    recommendedIndex =
-      seriesIndexes.find((index) => {
-        const row = displayRows[index];
-        return row.crf !== null && Math.abs(row.crf - recommendedCrf) < 0.001;
-      }) ?? -1;
+    displayRows.forEach((row, index) => {
+      if (row.crf === null || row.variant || row.stale) return;
+      const distance = Math.abs(row.crf - recommendedCrf);
+      if (distance < markedDistance) {
+        markedIndex = index;
+        markedDistance = distance;
+      }
+    });
   }
-  const closestIndex = seriesIndexes.reduce(
-    (best, index) =>
-      Math.abs(displayRows[index].ratio - 1) < Math.abs(displayRows[best].ratio - 1) ? index : best,
-    seriesIndexes[0] ?? 0,
-  );
-
   const markOf = (index: number): TestRowData["mark"] => {
-    if (fixedBitrateMode || displayRows[index].variant || displayRows[index].stale) return null;
-    if (recommendedIndex >= 0) return index === recommendedIndex ? "recommended" : null;
-    return index === closestIndex ? "closest" : null;
+    if (index !== markedIndex) return null;
+    return markedDistance < 0.001 ? "recommended" : "nearest";
   };
   const rows: TestRowData[] = displayRows.map((row, index) => ({
     id: row.test,

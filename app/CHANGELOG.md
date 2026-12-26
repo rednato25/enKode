@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.13 (2026-12-26)
+
+- Tests: when the tests recommend no CRF, no row is marked, and a line under the table says that the ratio stays above 1.0 at every tested CRF. Before, the row nearest to ratio 1.0 was marked, which looked like advice.
+- Tests: when the recommended CRF was not measured itself, the marked row is the one nearest to the recommendation, not the one nearest to ratio 1.0.
+- Tests and Encode: the ratio is shown as a minimum, "1.0 or more = enough bits", not as a target to aim for.
+- Audio: the length check no longer fails a full track. Raw AAC is measured from its packets (ffprobe underestimates it), and an m2ts track is not shortened by its start time (a Blu-ray playlist starts at 600 s).
+
 ## 0.9.12 (2026-12-24)
 
 - Audio: the output list has only what fits the track: Copy source, FLAC for lossless mono and stereo, DD+ for more channels (with Atmos when the source has it), AAC for commentaries, Leave out. A lossy source offers only Copy source and Leave out. Everything else is under "Other formats…".

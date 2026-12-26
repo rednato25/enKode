@@ -1,5 +1,5 @@
 import type { Film, TestRowData } from "../../data/types";
-import { isBitrateFilm } from "../../lib/batch";
+import { isBitrateFilm, RATIO_HELP } from "../../lib/batch";
 import { describeTestSetting, filmTuneText, filmValueFor } from "../../lib/testSettings";
 import { Button } from "../Button";
 import { Icon } from "../Icon";
@@ -40,7 +40,7 @@ export function TestsTable({ film, rows, disabled, chosen, onUseCrf, onUseSettin
             <th scope="col">QP I</th>
             <th scope="col">QP P</th>
             <th scope="col">QP B</th>
-            <th scope="col" title="kb/s ÷ 1000 ÷ QP B. Around 1.0 is enough bits.">
+            <th scope="col" title={RATIO_HELP}>
               Ratio
             </th>
             <th scope="col">VMAF</th>
@@ -61,7 +61,9 @@ export function TestsTable({ film, rows, disabled, chosen, onUseCrf, onUseSettin
                 <td>
                   {rowName(row)}
                   {row.mark ? (
-                    <span className="testmark">{row.mark === "recommended" ? "recommended" : "nearest to 1.0"}</span>
+                    <span className="testmark">
+                      {row.mark === "recommended" ? "recommended" : "nearest to the recommendation"}
+                    </span>
                   ) : null}
                   {row.stale ? <span className="testmark dim" title="Measured at another picture size or on other scenes than the newest tests.">not comparable</span> : null}
                   {row.variant && row.settings?.length ? (

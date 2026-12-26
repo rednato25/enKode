@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { Film } from "../../data/types";
-import { isBitrateFilm, parseRate, predictRate, recommendedCrf, savedRate } from "../../lib/batch";
+import { isBitrateFilm, parseRate, predictRate, RATIO_HELP, recommendedCrf, savedRate } from "../../lib/batch";
 import { crfStep, predictedRange, videoSizeMb } from "../../lib/crfModel";
 import { estimateEncodeSeconds, formatEstimate } from "../../lib/encodeEstimate";
 import { formatKbps, formatSize, formatThousands } from "../../lib/units";
@@ -29,7 +29,7 @@ export function RatePanel({ film, films, value, onChange, onSubmit, disabled, ch
   const seconds = estimateEncodeSeconds(film, films);
   const id = `rate-${film.id}`;
 
-  const facts: { label: string; value: string; note?: string }[] = [];
+  const facts: { label: string; value: string; note?: string; title?: string }[] = [];
   if (prediction) {
     facts.push({
       label: "Bitrate",
@@ -37,7 +37,14 @@ export function RatePanel({ film, films, value, onChange, onSubmit, disabled, ch
       note: prediction.pctOfSource !== null ? `${Math.round(prediction.pctOfSource)}% of the source` : undefined,
     });
     if (prediction.sizeMb !== null) facts.push({ label: "Video size", value: `~${formatSize(prediction.sizeMb)}` });
-    if (prediction.ratio !== null) facts.push({ label: "Ratio", value: prediction.ratio.toFixed(2), note: "aim for 1.00" });
+    if (prediction.ratio !== null) {
+      facts.push({
+        label: "Ratio",
+        value: prediction.ratio.toFixed(2),
+        note: "1.0 or more = enough bits",
+        title: RATIO_HELP,
+      });
+    }
     if (prediction.vmaf !== null) {
       facts.push({
         label: "VMAF",
@@ -96,7 +103,7 @@ export function RatePanel({ film, films, value, onChange, onSubmit, disabled, ch
       ) : facts.length ? (
         <dl className="ratefacts">
           {facts.map((fact) => (
-            <div key={fact.label}>
+            <div key={fact.label} title={fact.title}>
               <dt>{fact.label}</dt>
               <dd>{fact.value}</dd>
               {fact.note ? <dd className="ratefacts-note">{fact.note}</dd> : null}

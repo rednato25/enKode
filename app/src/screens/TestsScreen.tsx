@@ -6,7 +6,7 @@ import { RatePanel } from "../components/encode/RatePanel";
 import { Icon } from "../components/Icon";
 import { TestRunBar, type TestMode } from "../components/tests/TestRunBar";
 import { TestsTable } from "../components/tests/TestsTable";
-import { isBitrateFilm, parseRate, rateDoubt, savedRate } from "../lib/batch";
+import { isBitrateFilm, parseRate, rateDoubt, ratioAlwaysAbove, savedRate } from "../lib/batch";
 import { testStep } from "../lib/filmStage";
 import type { SampleRequest } from "../lib/queue";
 import { encodeProgress, wholePercent } from "../lib/queueEstimate";
@@ -181,6 +181,11 @@ export function TestsScreen({
             onUseCrf={applyCrf}
             onUseSettings={(row) => run(onUseSettings(row))}
           />
+          {ratioAlwaysAbove(film) ? (
+            <div className="testsfoot">
+              <span className="note">No recommendation: the ratio stays above 1.0 at every tested CRF.</span>
+            </div>
+          ) : null}
           <div className="testsfoot">
             <span className="note">
               {sampleText(film.testSample, film)} The numbers above the table are for the full film.
