@@ -193,6 +193,37 @@ class SourceTrack(unittest.TestCase):
             st, seconds = audio._source_track("src.mkv", 1)
         self.assertEqual((st["codec_name"], seconds), ("dts", 3600.0))
 
+    def test_an_m2ts_starting_at_600_s_keeps_its_full_length(self):
+        # The stream duration is the length already; the start time is only where the timestamps begin.
+        payload = {"streams": [{"codec_name": "dts", "channels": 2, "start_time": "600.000000",
+                                "duration": "9437.514667"}], "format": {"duration": "9437.514667"}}
+        with mock.patch.object(audio, "run", return_value=types.SimpleNamespace(stdout=json.dumps(payload))):
+            st, seconds = audio._source_track("src.m2ts", 1)
+        self.assertEqual((st["codec_name"], seconds), ("dts", 9437.514667))
+
+
+class ProbeMedia(unittest.TestCase):
+    def test_raw_aac_is_measured_by_its_packets(self):
+        # ffprobe estimates a raw ADTS duration from the bitrate: 5327.7 s for a file whose packets last 5482.8 s.
+        payload = {"streams": [{"codec_name": "aac", "channels": 2}], "format": {"format_name": "aac", "duration": "5327.669015"}}
+
+        def fake(cmd):
+            if any("packet=pts_time,duration_time" in str(part) for part in cmd):
+                return types.SimpleNamespace(stdout="0.000000,0.021333\n5482.816000,0.021333\n")
+            return types.SimpleNamespace(stdout=json.dumps(payload))
+
+        with mock.patch.object(audio, "run", side_effect=fake):
+            st, seconds = audio._probe_media("02.aac")
+        self.assertEqual(st["codec_name"], "aac")
+        self.assertAlmostEqual(seconds, 5482.837333, places=5)
+
+    def test_a_container_duration_is_kept(self):
+        payload = {"streams": [{"codec_name": "flac", "channels": 2}], "format": {"format_name": "flac", "duration": "5482.81"}}
+        with mock.patch.object(audio, "run", return_value=types.SimpleNamespace(stdout=json.dumps(payload))) as asked:
+            st, seconds = audio._probe_media("01.flac")
+        self.assertEqual((st["codec_name"], seconds), ("flac", 5482.81))
+        self.assertEqual(asked.call_count, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

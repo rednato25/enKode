@@ -524,12 +524,28 @@ def _shim_layout(src, track, channels, chosen=""):
     return layout, raw
 
 
+def _packet_end(path):
+    """End of the last audio packet, in seconds. ffprobe only guesses the duration of raw ADTS from the bitrate."""
+    r = run([paths.FFPROBE, "-v", "error", "-select_streams", "a:0", "-show_entries", "packet=pts_time,duration_time",
+             "-of", "csv=p=0", str(path)])
+    end = 0.0
+    for line in (r.stdout or "").splitlines():
+        parts = line.strip().split(",")
+        if len(parts) < 2:
+            continue
+        try:
+            end = max(end, float(parts[0]) + float(parts[1]))
+        except ValueError:
+            continue
+    return end
+
+
 def _probe_media(path, stream_sel=None):
-    """(first audio stream: codec_name/channels, format duration) of a file."""
+    """(first audio stream: codec_name/channels, length in seconds) of a file."""
     cmd = [paths.FFPROBE, "-v", "error"]
     if stream_sel:
         cmd += ["-select_streams", stream_sel]
-    cmd += ["-show_entries", "stream=codec_name,profile,channels,channel_layout,bit_rate:format=duration",
+    cmd += ["-show_entries", "stream=codec_name,profile,channels,channel_layout,bit_rate:format=duration,format_name",
             "-of", "json", str(path)]
     r = run(cmd)
     try:
@@ -537,15 +553,22 @@ def _probe_media(path, stream_sel=None):
     except Exception:
         j = {}
     st = (j.get("streams") or [{}])[0]
+    fmt = j.get("format") or {}
     try:
-        dur = float((j.get("format") or {}).get("duration") or 0)
+        dur = float(fmt.get("duration") or 0)
     except (TypeError, ValueError):
         dur = 0.0
+    if dur and "aac" in str(fmt.get("format_name") or "").split(","):
+        # A 128 kb/s AAC has been reported as 5327.7 s by ffprobe while its packets last 5482.8 s.
+        dur = _packet_end(path) or dur
     return st, dur
 
 
 def _source_track(src, index):
-    """(stream info, length in seconds) of one audio track of the source; a late start does not count."""
+    """(stream info, length in seconds) of one audio track of the source; a late start does not count.
+
+    Stream duration already is the length; only the DURATION tag and the format duration include the start time
+    (an m2ts from a Blu-ray playlist starts all its tracks at 600 s and still lasts 9437.5 s)."""
     r = run([paths.FFPROBE, "-v", "error", "-select_streams", "a:%d" % index, "-show_entries",
              "stream=codec_name,channels,channel_layout,start_time,duration:stream_tags:format=duration", "-of", "json",
              str(src)])
@@ -558,8 +581,11 @@ def _source_track(src, index):
     m = re.match(r"(\d+):(\d+):([\d.]+)", tags.get("DURATION") or tags.get("DURATION-ENG") or "")
     if m:
         end = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
-    else:
-        end = _seconds(st.get("duration")) or _seconds((j.get("format") or {}).get("duration"))
+        return st, max(0.0, end - max(0.0, _seconds(st.get("start_time"))))
+    length = _seconds(st.get("duration"))
+    if length:
+        return st, length
+    end = _seconds((j.get("format") or {}).get("duration"))
     return st, max(0.0, end - max(0.0, _seconds(st.get("start_time"))))
 
 
