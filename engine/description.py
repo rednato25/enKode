@@ -213,6 +213,99 @@ def episode_number(name):
 
 
 # ---------------------------------------------------------------- generated notes
+_FILTER_EFFECTS = (
+    ("debanding", re.compile(r"\b(?:deband\w*|f3kdb\w*|gradfun\w*|vsdeband)\b", re.I)),
+    ("denoising", re.compile(
+        r"\b(?:denois\w*|nlmeans\w*|hqdn3d|fft3d\w*|bm3d\w*|knlmeans\w*|smdegrain|mdegrain\w*|temporaldenoise|"
+        r"removegrain|cnr2|dfttest)\b", re.I)),
+    ("grain", re.compile(r"\b(?:addgrain\w*|grainfactory\w*|grain|noise)\b", re.I)),
+    ("sharpening", re.compile(r"\b(?:sharpen\w*|unsharp\w*|awarpsharp2?|lsfmod|cas)\b", re.I)),
+)
+
+
+def _filter_stage_note(stage, lines):
+    """One note for video.filters.pre / post from the function names used in its VapourSynth lines."""
+    code = [str(line).strip() for line in (lines or []) if str(line).strip() and not str(line).lstrip().startswith("#")]
+    if not code:
+        return None
+    effects, other = [], False
+    for effect, pattern in _FILTER_EFFECTS:
+        if any(pattern.search(line) for line in code):
+            effects.append(effect)
+    for line in code:
+        if not any(pattern.search(line) for _effect, pattern in _FILTER_EFFECTS):
+            other = True
+    where = "before cropping and resizing" if stage == "pre" else "after resizing"
+    if not effects:
+        return ("filters-" + stage, "Custom VapourSynth filters applied %s." % where)
+    if len(effects) == 1:
+        what = effects[0]
+    else:
+        what = ", ".join(effects[:-1]) + " and " + effects[-1]
+    if other:
+        what += ", plus other adjustments" if len(effects) == 1 else " and other adjustments"
+    return ("filters-" + stage, "Custom filters %s: %s." % (where, what))
+
+
+def _geometry_notes(v, info):
+    """Crop and resize as the script really applies them; nothing when the picture keeps its size."""
+    out = []
+    try:
+        iw, ih = int(info.get("width") or 0), int(info.get("height") or 0)
+    except (TypeError, ValueError):
+        iw = ih = 0
+    if iw <= 0 or ih <= 0:
+        return out
+    crop = list(v.get("crop") or [])
+    if len(crop) < 4:
+        crop = [0, 0, 0, 0]
+    try:
+        cl, cr, ct, cb = [int(x or 0) for x in crop[:4]]
+    except (TypeError, ValueError):
+        cl = cr = ct = cb = 0
+    aw, ah = iw - cl - cr, ih - ct - cb
+    if aw <= 0 or ah <= 0:
+        return out
+    if cl or cr or ct or cb:
+        sides = []
+        if cl or cr:
+            sides.append("%d px from left and right" % cl if cl == cr else "%d px left, %d px right" % (cl, cr))
+        if ct or cb:
+            sides.append("%d px from top and bottom" % ct if ct == cb else "%d px top, %d px bottom" % (ct, cb))
+        out.append(("crop", "Cropped %s (%dx%d active picture)." % (" and ".join(sides), aw, ah)))
+    try:
+        ow, oh = int(v.get("width") or 0), int(v.get("height") or 0)
+    except (TypeError, ValueError):
+        ow = oh = 0
+    if ow > 0 and oh > 0 and (ow != aw or oh != ah):
+        how = " with %s" % (v.get("resize") or "Spline36")
+        dither = str(v.get("dither") or "error_diffusion").lower()
+        if dither != "none":
+            how += " and %s dither" % dither.replace("_", " ")
+        out.append(("resize", "Resized from %dx%d to %dx%d%s." % (aw, ah, ow, oh, how)))
+    return out
+
+
+def _deinterlace_note(cfg):
+    v = cfg.get("video") or {}
+    raw = (v.get("filters") or {}).get("deinterlace")
+    if not raw or (v.get("bake") and cfg.get("codec", "x265") == "x265"):
+        return None
+    d = dict(raw) if isinstance(raw, dict) else {"method": raw}
+    method = str(d.get("method") or "qtgmc").lower()
+    order = "TFF" if d.get("tff", True) else "BFF"
+    if method == "tivtc":
+        if d.get("decimate", True):
+            return ("deinterlace", "Inverse telecine with TIVTC (%s): fields matched and duplicate frames removed." % order)
+        return ("deinterlace", "Field matching with TIVTC (%s), without decimation." % order)
+    if method == "qtgmc":
+        preset = str(d.get("preset") or "Slower")
+        full = str(d.get("fpsdivisor", 2)) == "1"
+        return ("deinterlace", "Deinterlaced with QTGMC (%s preset, %s%s)." % (
+            preset, order, ", full frame rate" if full else ""))
+    return ("deinterlace", "Deinterlaced (%s, %s)." % (method, order))
+
+
 def video_notes(cfg, d):
     """[(key, text)] for everything except size and audio."""
     v = cfg.get("video") or {}
@@ -220,6 +313,15 @@ def video_notes(cfg, d):
     if (d / "qpfile.txt").is_file():
         notes.append(("qpfile", "Set IDR frames on chapters with QP file."))
     info = cfg.get("info") or {}
+    deinterlace = _deinterlace_note(cfg)
+    if deinterlace:
+        notes.append(deinterlace)
+    notes.extend(_geometry_notes(v, info))
+    filters = v.get("filters") or {}
+    for stage in ("pre", "post"):
+        note = _filter_stage_note(stage, filters.get(stage))
+        if note:
+            notes.append(note)
     if v.get("dv"):
         source = ""
         if info.get("dv_profile") == 7:
@@ -230,8 +332,11 @@ def video_notes(cfg, d):
             else:
                 source = " The source is profile 7 %s." % el
         notes.append(("dv", "Dolby Vision profile 8.1 falling back to HDR10 on non compliant devices.%s" % source))
+    if v.get("hdr") and not v.get("dv"):
+        notes.append(("hdr10", "HDR10 (PQ, BT.2020) kept from the source."))
+    if info.get("hdr10plus") and cfg.get("codec", "x265") == "x265" and (v.get("hdr") or v.get("dv")):
+        notes.append(("hdr10plus", "HDR10+ dynamic metadata from the source is kept."))
     # dirty lines only when film.json has some (film edges)
-    filters = v.get("filters") or {}
     edges = " ".join((filters.get("edges") or []) + [x for r in filters.get("edge_ranges") or [] for x in r["lines"]])
     if filters.get("dirty_top") or filters.get("dirty_bottom") or edges:
         tools = [t for t in ("rektlvls", "bbmod") if t in edges]
@@ -269,7 +374,8 @@ def generated_notes(films):
         if len(eps) < count:
             text = "%s (%s)." % (text.rstrip("."), listed(eps))
         out.append((key_for(key, eps), text))
-    names = ("chapters", "qpfile", "dv", "dirty", "hdr")
+    names = ("chapters", "qpfile", "deinterlace", "crop", "resize", "filters-pre", "filters-post",
+             "dv", "hdr10", "hdr10plus", "dirty", "hdr")
     out.sort(key=lambda note: names.index(note[0].split("-ep-")[0]))
     for _cfg, _d, facts, episode in films:
         size = facts["size"]
@@ -290,7 +396,14 @@ def generated_notes(films):
 NOTE_KEYS = (
     ("chapters", re.compile(r"(?i)^chapters included from ")),
     ("qpfile", re.compile(r"(?i)^set IDR frames ")),
+    ("deinterlace", re.compile(r"(?i)^(?:inverse telecine|field matching|deinterlaced?)\b")),
+    ("crop", re.compile(r"(?i)^cropped ")),
+    ("resize", re.compile(r"(?i)^resized from ")),
+    ("filters-pre", re.compile(r"(?i)^custom (?:vapoursynth )?filters (?:applied )?before (?:cropping and )?resizing")),
+    ("filters-post", re.compile(r"(?i)^custom (?:vapoursynth )?filters (?:applied )?after resizing")),
     ("dv", re.compile(r"(?i)^dolby vision profile ")),
+    ("hdr10", re.compile(r"(?i)^HDR10 \(PQ")),
+    ("hdr10plus", re.compile(r"(?i)^HDR10\+ dynamic metadata")),
     ("dirty", re.compile(r"(?i)^dirty lines ")),
     ("hdr", re.compile(r"(?i)^HDR10 (?:metadata|MaxCLL)")),
 )
