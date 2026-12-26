@@ -1524,6 +1524,8 @@ def build_compare_script(
         lines.append(
             f"c{index} = core.std.AssumeFPS(c{index}, fpsnum={geometry.fps_num}, fpsden={geometry.fps_den})"
         )
+        # Before offsets: a pad with BlankClip has no _Transfer, so frame 0 would look SDR.
+        lines.append(f"_h{index} = _hdr(c{index})")
         offset = int(info.offset)
         speed = frame_speed(info, infos[0])
         if index and (info.moves or speed != 1):
@@ -1544,7 +1546,7 @@ def build_compare_script(
             "        core.std.LoadPlugin(str(_PLUGIN_PLACEBO))",
         ]
     lines += [
-        "_hs = [_hdr(c) for c in clips]",
+        "_hs = [" + ", ".join(f"_h{index}" for index in range(count)) + "]",
         "_ref = next((c for c, h in zip(clips, _hs) if h), None)   # HDR source: luminance is measured on it",
         "def _tm(c):",
         "    # HDR10 -> SDR: awsmfunc.DynamicTonemap, else libplacebo directly",
@@ -1563,7 +1565,7 @@ def build_compare_script(
         "_tmd = [bool(h and (_tmall or not all(_hs))) for h in _hs]",
         "clips = [_tm(c) if t else c for c, t in zip(clips, _tmd)]",
         '_sfx = [" (tonemapped)" if t else "" for t in _tmd]',
-        "_h = any(_hdr(c) for c in clips)",
+        "_h = any(h and not t for h, t in zip(_hs, _tmd))",
     ]
     if not no_labels:
         for index, name in enumerate(names):

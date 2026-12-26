@@ -149,7 +149,12 @@ class FakeStd:
         )
 
     def BlankClip(self, clip: FakeClip, length: int) -> FakeClip:
-        return clip._clone(num_frames=int(length), ops=clip.ops + (("blank", int(length)),))
+        # A real BlankClip has no _Transfer/_Matrix/_Primaries properties of its own.
+        return clip._clone(
+            num_frames=int(length),
+            props={"__blank": True},
+            ops=clip.ops + (("blank", int(length)),),
+        )
 
     def FrameEval(self, clip: FakeClip, eval: object) -> FakeClip:
         return clip._clone(ops=(("frame_eval", eval),))
@@ -227,7 +232,27 @@ def run_generated_script(script: str, registry: dict[str, FakeClip]) -> list[dic
     fake_vsview.set_output = lambda clip, index, name: outputs.append(
         {"clip": clip, "index": index, "name": name}
     )
-    with mock.patch.dict(sys.modules, {"vapoursynth": fake_vs, "vsview": fake_vsview}):
+    fake_awsmfunc = types.ModuleType("awsmfunc")
+    fake_awsmfunc.__path__ = []
+    fake_awsmfunc.DynamicTonemap = lambda clip, reference=None: clip._clone(
+        props={"_Transfer": 1, "_Matrix": 1, "_Primaries": 1}
+    )
+    fake_awsmfunc_types = types.ModuleType("awsmfunc.types")
+    fake_awsmfunc_types.__path__ = []
+    fake_awsmfunc_placebo = types.ModuleType("awsmfunc.types.placebo")
+    fake_awsmfunc_placebo.PlaceboTonemapOpts = type("PlaceboTonemapOpts", (), {})
+    fake_awsmfunc.types = fake_awsmfunc_types
+    fake_awsmfunc_types.placebo = fake_awsmfunc_placebo
+    with mock.patch.dict(
+        sys.modules,
+        {
+            "vapoursynth": fake_vs,
+            "vsview": fake_vsview,
+            "awsmfunc": fake_awsmfunc,
+            "awsmfunc.types": fake_awsmfunc_types,
+            "awsmfunc.types.placebo": fake_awsmfunc_placebo,
+        },
+    ):
         with warnings.catch_warnings():
             warnings.filterwarnings("ignore", message="The NumPy module was reloaded.*")
             exec(compile(script, "compare.vpy", "exec"), {"__name__": "__main__"})
@@ -595,6 +620,37 @@ class ScriptGenerationTests(unittest.TestCase):
             self.assertEqual([item["index"] for item in outputs], [0, 1])
             self.assertEqual([item["name"] for item in outputs], ["Source", "Encode"])
             self.assertEqual([item["clip"].num_frames for item in outputs], [30, 30])
+
+    def test_hdr_is_detected_before_the_blank_pad_of_a_negative_offset(self) -> None:
+        # Shanghai Blues: the 2nd and 3rd sources start with a black pad (-296, -33 frames).
+        # The pad has no _Transfer; HDR must be read before it, on the source clip.
+        hdr = {"_Transfer": 16, "_Matrix": 9, "_Primaries": 9}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paths = [str(root / "first.mkv"), str(root / "second.mkv")]
+            infos = [
+                make_info(paths[0], 1920, 1038, offset=0),
+                make_info(paths[1], 1920, 1036, offset=-2),
+            ]
+            registry = {
+                paths[0]: FakeClip(1920, 1038, 30, props=hdr),
+                paths[1]: FakeClip(1920, 1036, 30, props=hdr),
+            }
+            for no_tonemap, names in (
+                (False, ["Source (tonemapped)", "Encode (tonemapped)"]),
+                (True, ["Source", "Encode"]),
+            ):
+                with self.subTest(no_tonemap=no_tonemap):
+                    script, _geometry, _tools = self._script_and_tools(
+                        root,
+                        infos=infos,
+                        use_bestsource=[False, False],
+                        interleave=False,
+                        no_labels=True,
+                        no_tonemap=no_tonemap,
+                    )
+                    outputs = run_generated_script(script, registry)
+                    self.assertEqual([item["name"] for item in outputs], names)
 
 
 class ToolDiscoveryTests(unittest.TestCase):

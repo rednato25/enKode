@@ -617,6 +617,8 @@ for ($k = 0; $k -lt $info.Count; $k++) {
         [void]$sb.AppendLine(('c{0} = core.resize.Spline36(c{0}, {1}, {2}, format=vs.YUV420P10)' -f $k, $targetW, $targetH))
     }
     [void]$sb.AppendLine(('c{0} = core.std.AssumeFPS(c{0}, fpsnum={1}, fpsden={2})' -f $k, $fpsN, $fpsD))
+    # Before offsets: a pad with BlankClip has no _Transfer, so frame 0 would look SDR.
+    [void]$sb.AppendLine(('_h{0} = _hdr(c{0})' -f $k))
     $off = [int]$Offsets[([string]$e.Path).ToLowerInvariant()]
     $mv = @($Moves[([string]$e.Path).ToLowerInvariant()] | Where-Object { $_ })
     $speed = Speed $e $info[0]
@@ -632,7 +634,7 @@ for ($k = 0; $k -lt $info.Count; $k++) {
 }
 [void]$sb.AppendLine('')
 [void]$sb.AppendLine(('if not hasattr(core, "placebo"): core.std.LoadPlugin(r"{0}")' -f $PLACEBO))
-[void]$sb.AppendLine('_hs = [_hdr(c) for c in clips]')
+[void]$sb.AppendLine('_hs = [' + ((0..($info.Count - 1) | ForEach-Object { "_h$_" }) -join ', ') + ']')
 [void]$sb.AppendLine('_ref = next((c for c, h in zip(clips, _hs) if h), None)   # HDR source: luminance is measured on it')
 [void]$sb.AppendLine('def _tm(c):')
 [void]$sb.AppendLine('    # HDR10 -> SDR: awf.DynamicTonemap(src) and awf.DynamicTonemap(enc, reference=src),')
@@ -650,7 +652,7 @@ for ($k = 0; $k -lt $info.Count; $k++) {
 [void]$sb.AppendLine('_tmd = [bool(h and (_tmall or not all(_hs))) for h in _hs]')
 [void]$sb.AppendLine('clips = [_tm(c) if t else c for c, t in zip(clips, _tmd)]')
 [void]$sb.AppendLine('_sfx = [" (tonemapped)" if t else "" for t in _tmd]')
-[void]$sb.AppendLine('_h = any(_hdr(c) for c in clips)')
+[void]$sb.AppendLine('_h = any(h and not t for h, t in zip(_hs, _tmd))')
 if (-not $NoLabels) {
     for ($k = 0; $k -lt $info.Count; $k++) {
         $lb = ($names[$k] -replace '"', '')
