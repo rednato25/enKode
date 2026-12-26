@@ -1046,18 +1046,14 @@ class Verifier:
                     film_shown = format_clock(self.vdur)
                     if stream_type == "audio":
                         diff = duration - self.vdur
-                        if diff < -5:
-                            self.reporter.bad(
-                                f"{what} lasts {shown}, the film {film_shown}: the track is truncated or wrong"
-                            )
-                        elif diff > 2:
+                        if diff > 2:
                             print(
                                 f"  ok    {what}: {shown} ({diff:.1f}s over the film of "
                                 f"{film_shown} - padding/commentary, normal)"
                             )
                         elif diff < -1.5:
                             print(
-                                f"  ok    {what}: {shown} ({-diff:.1f}s under the film - that is the source)"
+                                f"  ok    {what}: {shown} ({-diff:.1f}s under the film of {film_shown} - that is the source)"
                             )
                         else:
                             self.reporter.ok(f"{what}: {shown}, same as the film")

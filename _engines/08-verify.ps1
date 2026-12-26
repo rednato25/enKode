@@ -157,9 +157,8 @@ foreach ($st in @($tj.streams | Where-Object { $_.codec_type -in @('audio', 'sub
     $fmt = [timespan]::FromSeconds($d).ToString('hh\:mm\:ss')
     if ($st.codec_type -eq 'audio') {
         $diff = $d - $vdur
-        if ($diff -lt -5) { Bad ("{0} lasts {1}, the film {2}: the track is truncated or wrong" -f $what, $fmt, [timespan]::FromSeconds($vdur).ToString('hh\:mm\:ss')) }
-        elseif ($diff -gt 2) { Write-Host ("  ok    {0}: {1} ({2:0.0}s over the film of {3:hh\:mm\:ss} - padding/commentary, normal)" -f $what, $fmt, $diff, [timespan]::FromSeconds($vdur)) -ForegroundColor DarkGray }
-        elseif ($diff -lt -1.5) { Write-Host ("  ok    {0}: {1} ({2:0.0}s under the film - that is the source)" -f $what, $fmt, (-$diff)) -ForegroundColor DarkGray }
+        if ($diff -gt 2) { Write-Host ("  ok    {0}: {1} ({2:0.0}s over the film of {3:hh\:mm\:ss} - padding/commentary, normal)" -f $what, $fmt, $diff, [timespan]::FromSeconds($vdur)) -ForegroundColor DarkGray }
+        elseif ($diff -lt -1.5) { Write-Host ("  ok    {0}: {1} ({2:0.0}s under the film of {3:hh\:mm\:ss} - that is the source)" -f $what, $fmt, (-$diff), [timespan]::FromSeconds($vdur)) -ForegroundColor DarkGray }
         else { Ok ("{0}: {1}, same as the film" -f $what, $fmt) }
     } elseif ($d -lt 0.8 * $vdur) {
         Warn ("{0} ends at {1}, the film at {2}: check whether it is complete" -f $what, $fmt, [timespan]::FromSeconds($vdur).ToString('hh\:mm\:ss'))

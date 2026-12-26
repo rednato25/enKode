@@ -535,6 +535,23 @@ class FakeFlowTests(unittest.TestCase):
             self.assertEqual(final.read_bytes(), original_final)
             self.assertFalse((film_dir / "final_verify.json").exists())
 
+    def test_audio_that_ends_before_the_film_is_the_source_not_an_error(self):
+        # Death.by.Hanging: the first mono mix lasts 01:58:05.355, the film 01:58:12.096.
+        with tempfile.TemporaryDirectory() as tmp:
+            final, fake, _source = make_fixture(Path(tmp))
+            fake.track_streams[0]["tags"]["DURATION"] = "00:00:53.300"
+
+            code, text = self.run_cli(final, fake, "--no-prompt", stdin=io.StringIO(""))
+
+            self.assertEqual(code, 0, text)
+            self.assertIn(
+                "ok    audio #1 ac3 (eng): 00:00:53 (6.7s under the film of 00:01:00 - that is the source)",
+                text,
+            )
+            self.assertNotIn("truncated or wrong", text)
+            self.assertNotIn("ERROR", text)
+            self.assertTrue(text.rstrip().endswith("OK: nothing to fix."))
+
     def rows(self, final: Path) -> list[str]:
         return (final.parent.parent / "_releases.csv").read_text(encoding="utf-8").splitlines()
 
