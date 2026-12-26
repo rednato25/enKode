@@ -431,6 +431,16 @@ describe("mapLiveFilm", () => {
     expect(log[log.length - 1]?.text).toContain("12345 Frames @ 2.50 FPS");
   });
 
+  it("suggests more B-frames from the x264 log only when the helper was hit over 5%", () => {
+    const tail = "x264 [INFO]: consecutive B-frames:  1.0%  2.2%  6.0% 14.7% 13.2% 37.0%  8.0%  8.8%  9.0%";
+    expect(mapLiveFilm(folder, bundle({ x264LogTail: tail }), state(), []).bframesHint).toBe(
+      "B-frames 8: 9.0% reached the limit — try 10–12",
+    );
+    const below = tail.replace("9.0%", "4.0%");
+    expect(mapLiveFilm(folder, bundle({ x264LogTail: below }), state(), []).bframesHint).toBeUndefined();
+    expect(mapLiveFilm(folder, bundle({ x264LogTail: tail }), state({ codec: "x265" }), []).bframesHint).toBeUndefined();
+  });
+
   it.each([
     ["x264", "x264 [50.0%] 100/200 frames @ 100.0 fps | 12000.50 kb/s | 0:00:01 [-0:00:01] | 10.25 MB [20.50 MB]"],
     ["x265", "[50.0%] 100/200 Frames @ 100.0 FPS | 12000.50 kb/s | 0:00:01 [-0:00:01] | 10.25 MB [20.50 MB]"],

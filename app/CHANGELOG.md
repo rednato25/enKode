@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.14 (2026-12-26)
+
+- Compare sources: HDR is detected before a negative frame offset pads the start with black. With "Tonemap HDR to SDR" on, every HDR input is tonemapped; off, all stay raw HDR. Before, only the first was tonemapped when the other inputs had a negative offset.
+- Video: after an x264 encode, when the last "consecutive B-frames" value is over 5%, Tune and Encode show a suggestion such as "B-frames 8: 9.0% reached the limit — try 10–12". It never changes the setting.
+- Final check: an audio track that ends before the film, as its source track does, is reported ("... under the film - that is the source") instead of failing the final. The audio conversion still checks the result against the source track.
+
 ## 0.9.13 (2026-12-26)
 
 - Tests: when the tests recommend no CRF, no row is marked, and a line under the table says that the ratio stays above 1.0 at every tested CRF. Before, the row nearest to ratio 1.0 was marked, which looked like advice.

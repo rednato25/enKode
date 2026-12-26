@@ -231,6 +231,8 @@ export interface Film {
   testsAt?: string | null;
   /** The finished encode, as its log reports it. */
   encodeResult?: EncodeResult;
+  /** The last x264 encode reached its B-frames limit too often; suggestion only, never applied. */
+  bframesHint?: string;
   isP7Fel?: boolean;
   sourcePath?: string;
   videoConfig?: VideoConfig;

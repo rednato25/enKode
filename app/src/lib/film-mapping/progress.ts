@@ -58,6 +58,31 @@ export function parseFinalStats(tail: string | null): ParsedProgress | null {
   return null;
 }
 
+const X264_MAX_BFRAMES = 16;
+const BFRAMES_LIMIT_PERCENT = 5;
+
+/** x264's last consecutive B-frames value is the share of runs that reached the bframes limit. */
+export function bframesHint(tail: string | null): string | undefined {
+  if (!tail) return undefined;
+  const lines = tail.split(/[\r\n]+/).map((line) => line.trim()).filter(Boolean);
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    const match = /consecutive B-frames:\s*(.+)$/i.exec(lines[index]);
+    if (!match) continue;
+    const tokens = match[1].trim().split(/\s+/);
+    if (tokens.length < 2 || !tokens.every((token) => /^\d+(?:\.\d+)?%$/.test(token))) return undefined;
+    const percent = Number(tokens[tokens.length - 1].slice(0, -1));
+    if (!Number.isFinite(percent) || percent <= BFRAMES_LIMIT_PERCENT) return undefined;
+    const bframes = tokens.length - 1;
+    if (bframes >= X264_MAX_BFRAMES) {
+      return `B-frames ${bframes}: ${percent.toFixed(1)}% reached the limit — already at the maximum`;
+    }
+    const low = Math.min(X264_MAX_BFRAMES, bframes + 2);
+    const high = Math.min(X264_MAX_BFRAMES, bframes + 4);
+    return `B-frames ${bframes}: ${percent.toFixed(1)}% reached the limit — try ${low === high ? low : `${low}–${high}`}`;
+  }
+  return undefined;
+}
+
 export function encodeLogTone(line: string): LogTone {
   if (/^encoded\s+\d+\s+frames/i.test(line)) return "dim";
   if (/^x26[45]\s+\[(?:info|debug)\]/i.test(line.trim())) return "info";

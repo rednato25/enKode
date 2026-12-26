@@ -11,6 +11,7 @@ import {
   type Codec,
 } from "../lib/encoderOptions";
 import { Button } from "./Button";
+import { BframesHint } from "./BframesHint";
 import { Field } from "./Field";
 import { Icon } from "./Icon";
 import { Modal } from "./Modal";
@@ -163,6 +164,7 @@ export function AdvancedEncoderDialog({
                     .map(renderValueField)
                 : null}
             </div>
+            {section.key === "frame" ? <BframesHint film={film} /> : null}
           </section>
         ))}
 

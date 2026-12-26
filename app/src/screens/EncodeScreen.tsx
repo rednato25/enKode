@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Film } from "../data/types";
 import { Button } from "../components/Button";
+import { BframesHint } from "../components/BframesHint";
 import { SettingsList } from "../components/encode/SettingsList";
 import { LogTail } from "../components/LogTail";
 import { ProgressBar } from "../components/ProgressBar";
@@ -194,6 +195,7 @@ function ResultTable({ film, expected }: { film: Film; expected: Expected | null
           The bitrate came out {Math.abs(off).toFixed(0)}% {off > 0 ? "higher" : "lower"} than the tests said.
         </div>
       ) : null}
+      <BframesHint film={film} className="ratepanel-note" />
     </>
   );
 }

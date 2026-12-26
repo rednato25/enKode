@@ -1,5 +1,6 @@
 import { TUNE_INFO } from "../../lib/encoderOptions";
 import { INT_TUNE_KEYS, TUNE_KEYS, tuneApplicable, tuneIsString } from "../../lib/videoForm";
+import { BframesHint } from "../BframesHint";
 import { Field } from "../Field";
 import type { VideoCardProps } from "./types";
 
@@ -31,6 +32,7 @@ export function TuneCard({ film, draft, setDraft }: VideoCardProps) {
           </Field>
         ))}
       </div>
+      <BframesHint film={film} />
     </section>
   );
 }

@@ -116,6 +116,18 @@ describe("VideoScreen", () => {
     expect(onSave).toHaveBeenCalledWith(["crf=18.2"]);
   });
 
+  it("suggests raising B-frames from the last encode without changing the setting", () => {
+    const tail = `x264 [INFO]: consecutive B-frames: ${Array.from({ length: 12 }, () => "0.0%").join(" ")} 9.0%`;
+    const film = testFilm({}, { bundle: { x264LogTail: tail } });
+    const view = render(video(film));
+    expect(screen.getByText("B-frames 12: 9.0% reached the limit — try 14–16")).toBeTruthy();
+    const input = document.getElementById("video-tune-bframes") as HTMLInputElement;
+    expect(input.value).toBe("12");
+    expect(button("Save").disabled).toBe(true);
+    view.rerender(video(testFilm({}, {})));
+    expect(screen.queryByText(/reached the limit/)).toBeNull();
+  });
+
   it("explains the HDR source and refuses what the engine refuses", () => {
     const view = render(video(testFilm(hdr({}), state)));
     expect(screen.getByText("Dolby Vision P7 FEL + HDR10")).toBeTruthy();

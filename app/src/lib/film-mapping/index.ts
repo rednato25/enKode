@@ -9,6 +9,7 @@ import { formatDecimal } from "./format";
 import { buildBadges, buildSubtitle, groupFromName, parseTitle } from "./identity";
 import { jobPhaseForFilm, phaseLabel } from "./jobs";
 import { parseJsonc, type JobPhase, type RawAudio, type RawEncodeJson, type RawFilmJson } from "./raw";
+import { bframesHint } from "./progress";
 import { parseIndexProgress, parseTestProgress, parseTests } from "./tests";
 import { checklistItemsFromState, nextLabelFor, nextTabFor, statusFromNext, workflowFromChecklist } from "./workflow";
 
@@ -268,6 +269,7 @@ export function mapLiveFilm(
     rateSet: filmState.rate_set ?? null,
     testsAt: filmState.tests.at ?? null,
     encodeResult: encodeResult(encodeJson, filmState),
+    bframesHint: filmState.codec === "x264" ? bframesHint(bundle.x264LogTail) : undefined,
     tier,
     group: groupFromName(config.name ?? folder.folder),
     containerTitle: config.title ?? "",

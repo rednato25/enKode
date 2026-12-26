@@ -318,6 +318,13 @@
   gap: 6px 8px;
 }
 
+.tune-hint {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .video-warning,
 .video-error {
   margin-bottom: 4px;

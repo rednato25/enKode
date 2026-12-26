@@ -228,7 +228,7 @@ describe("EncodeScreen", () => {
     codec: "x264", rc: "crf", crf: 16, started: "2026-12-22 23:27", finished: "2026-12-23 01:02",
     stats: { frames: 127609, fps: 22.49, kbps: 18246.98, b_qp: 18.25 },
   });
-  const finished = (final: boolean) => {
+  const finished = (final: boolean, x264LogTail: string | null = null) => {
     const base = tested(16);
     void base;
     return testFilm(
@@ -238,6 +238,7 @@ describe("EncodeScreen", () => {
           encodeJson,
           testsResultTxt: TABLE,
           testsCrfPointsJson: JSON.stringify({ src_kbps: 30431, points: [[16, 17995, 18.39], [17, 15390, 19.43]] }),
+          x264LogTail,
         },
         state: {
           encode: {
@@ -260,6 +261,12 @@ describe("EncodeScreen", () => {
     expect(screen.getByRole("row", { name: /^Ratio/ }).textContent).toContain("1.00");
     noButton("Resume audio + mux");
     noButton("Cancel job");
+  });
+
+  it("suggests more B-frames when the finished encode hit the limit", () => {
+    const tail = "x264 [INFO]: consecutive B-frames:  1.0%  2.2%  6.0% 14.7% 13.2% 37.0%  8.0%  8.8%  9.0%";
+    render(encode(finished(true, tail)));
+    expect(screen.getByText("B-frames 8: 9.0% reached the limit — try 10–12")).toBeTruthy();
   });
 
   it("resumes audio and mux only when the engine keeps the video", async () => {
