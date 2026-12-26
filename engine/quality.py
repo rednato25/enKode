@@ -619,6 +619,53 @@ def _save_points(tdir, codec, points, **fields):
     atomic_write_text(pj, json.dumps(data, indent=1))
 
 
+def bframes_distribution(text):
+    """x264's last consecutive B-frames histogram -> {limit, hit, buckets}; None when the log has none.
+
+    There are limit+1 buckets (0..limit B-frames in a row). hit is the last bucket: the share of runs that
+    reached the bframes limit. It is worth raising bframes when that share is above about 5%."""
+    found = re.findall(r"consecutive B-frames:\s*([^\r\n]+)", text or "", re.I)
+    if not found:
+        return None
+    tokens = found[-1].strip().split()
+    if len(tokens) < 2 or any(not re.fullmatch(r"\d+(?:\.\d+)?%", token) for token in tokens):
+        return None
+    buckets = [float(token[:-1]) for token in tokens]
+    return {"limit": len(buckets) - 1, "hit": buckets[-1], "buckets": buckets}
+
+
+def _setting_text(value):
+    if value is None or value == "":
+        return "(none)"
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(value)
+
+
+def test_settings_changes(saved, cfg):
+    """Human-readable differences between a test's saved settings and the film.json settings now."""
+    if not isinstance(saved, dict):
+        return []
+    v = cfg.get("video") or {}
+    now_tune = film_tune(cfg)
+    old_tune = saved.get("tune") if isinstance(saved.get("tune"), dict) else {}
+    out = []
+    for key in sorted(set(old_tune) | set(now_tune)):
+        was, now = old_tune.get(key), now_tune.get(key)
+        if was != now:
+            out.append("%s %s -> %s" % (key, _setting_text(was), _setting_text(now)))
+    if "extra" in saved:
+        was = re.sub(r"\s+", " ", str(saved.get("extra") or "")).strip()
+        now = re.sub(r"\s+", " ", str(v.get("x265_extra") or "")).strip()
+        if was != now:
+            out.append("extra %s -> %s" % (_setting_text(was), _setting_text(now)))
+    if "preset" in saved:
+        was, now = str(saved.get("preset") or ""), str(v.get("preset") or "")
+        if was != now:
+            out.append("preset %s -> %s" % (_setting_text(was), _setting_text(now)))
+    return out
+
+
 def test_summary(cfg, d, show=True):
     """Table of the tests from tests\\*.log (+ VMAF): CRF, kb/s, QP I/P/B, ratio, VMAF.
     Writes tests\\rezultate.txt and the tests section of plan.txt (replaced on every run).
@@ -631,7 +678,8 @@ def test_summary(cfg, d, show=True):
         manifest = json.loads((tdir / "variants.json").read_text(encoding="utf-8")) if (tdir / "variants.json").is_file() else {}
     except Exception:
         manifest = {}
-    rows, pts, stale, elsewhere = [], [], [], []
+    rows, pts, stale, elsewhere, settings_stale = [], [], [], [], []
+    checks = {}
     made_with, sample = _read_json(tdir / "settings.json"), (sample_info(tdir) or {}).get("key")
     for lg in tdir.glob("*.log"):
         if lg.name.endswith(".pass1.log") or lg.name.startswith("smoke_"):
@@ -653,18 +701,33 @@ def test_summary(cfg, d, show=True):
             except Exception:
                 vm = {}
         base = _is_base_test(lg.stem, manifest)
-        moved = ((made_with.get(lg.stem) or {}).get("sample") or None) != sample
-        rows.append((lg.stem, crf, st, qp, vm, other or moved, base))
+        made = made_with.get(lg.stem) or {}
+        moved = (made.get("sample") or None) != sample
+        # A variant differs on purpose. Only a base test (the film's own settings) can be outdated as a whole.
+        changed = test_settings_changes(made, cfg) if made and base else []
+        bframes = bframes_distribution(t) if codec == "x264" else None
+        check = {}
+        if bframes:
+            check["bframes"] = bframes
+        if changed:
+            check["settings_changed"] = changed
+            settings_stale.append((lg.stem, changed))
+        if check:
+            checks[lg.stem] = check
+        stale_row = other or moved or bool(changed)
+        rows.append((lg.stem, crf, st, qp, vm, stale_row, base))
         if other:
             stale.append((lg.stem, lg_geom))
         elif moved:
             elsewhere.append(lg.stem)
-        elif crf is not None and st.get("b_qp") and base:
+        elif not changed and crf is not None and st.get("b_qp") and base:
             pts.append((crf, st["kbps"], st["b_qp"]))
     if not rows:
         if show:
             print('no tests found in %s (run film test)' % tdir)
         return None
+    atomic_write_text(tdir / "checks.json", json.dumps(
+        {"version": 1, "codec": codec, "tests": checks}, indent=1, ensure_ascii=False) + "\n")
     rows.sort(key=lambda r: (r[1] is None, r[1] or 0, r[0]))
     out = ["%-22s %9s %6s %6s %6s %8s %7s %7s" % ("test", "kb/s", "QP I", "QP P", "QP B", 'ratio', "VMAF", '5% low')]
     for stem, crf, st, qp, vm, other, base in rows:
@@ -682,6 +745,10 @@ def test_summary(cfg, d, show=True):
         out.append('     (redo them with film test after changing crop / width; you can delete the old ones)')
     if elsewhere:
         out.append(' x = measured on other scenes than the newest tests, ignored for recommendation: %s' % ", ".join(sorted(elsewhere)))
+    if settings_stale:
+        out.append(' x = made with other settings than film.json now, ignored for recommendation: %s' % ", ".join(
+            "%s [%s]" % (stem, "; ".join(changed)) for stem, changed in sorted(settings_stale)))
+        out.append('     rerun film test to measure the current tune / preset / extra flags')
     if any((not r[6]) and r[1] is not None and not r[5] for r in rows):
         out.append(" * = variant with different settings than film.json: doesn't enter the CRF curve")
     tinta = []
@@ -726,9 +793,15 @@ def test_summary(cfg, d, show=True):
             tinta.append("")
             tinta.append("AFTER ENCODE check the 'frame B: ... Avg QP:' line in <film>\\%s.log - it should come out close to the B QP of the CRF used." % codec)
             tinta.append('ratio = kb/s / 1000 / QP B. Above ~1.0 = enough bits; below 1.0 = too few (lower CRF = more bits).')
+    if settings_stale and not pts:
+        tinta = ["WHICH CRF TO USE:",
+                 "  no current recommendation: the base tests were made with other settings than the film has now.",
+                 "  rerun film test to measure the current tune / preset / extra flags."]
     if pts:
         known = {"src_kbps": round(src_kbps), "src_from": src_from} if rec is not None and src_kbps else {}
         _save_points(tdir, codec, pts, geometry="%dx%d" % geom, recommended=rec, **known)
+    elif settings_stale or (tdir / "crf_points.json").is_file():
+        _save_points(tdir, codec, [], geometry="%dx%d" % geom, recommended=None)
     sect = [PLAN_TESTE, '(from tests\\*.log; QP B = the one to go by, B-frames are ~80% of the movie)'] + out + [""] + tinta
     atomic_write_text(tdir / "rezultate.txt", "\n".join(sect) + "\n")
     pp = d / "plan.txt"
