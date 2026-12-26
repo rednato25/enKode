@@ -57,6 +57,8 @@ Codec and tier cannot be changed on an existing film. Create the film again with
 | Leave a track out | **Audio → Output → Leave out** |
 | Audio from another version or cut | **Audio → Add audio…**. Choose the other video (or audio) file; all its audio tracks are added and marked with the file they came from. Set **Leave out** on the ones you do not need, then **Run audio**. |
 
+**Add audio…** accepts video containers (MKV, M2TS, MP4…) and audio-only files, including raw tracks extracted with eac3to: FLAC, WAV/W64, AC3/E-AC3, DTS, DTS-HD (`.dtshd`, `.dtsma`, `.dts-hd`), TrueHD (`.thd`, `.thd+ac3`), MLP, MKA, AAC/M4A. Raw DTS-HD has no duration tag, so its converted file is checked for codec and channels but not for length; the other tracks are still checked against their source.
+
 After a new format or bitrate, press **Run audio** again.
 
 ### Subtitles

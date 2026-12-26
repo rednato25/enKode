@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.18 (2026-12-27)
+
+- Audio → Add audio…: the file picker now shows the raw files eac3to leaves as well: `.dtshd`, `.dtsma`, `.dts-hd`, `.thd+ac3`, `.w64`, `.rf64`, `.pcm`, `.raw`, `.mlp`, `.ogg`, `.opus`, `.mp3`, `.mp2` (FLAC, WAV, AC3/E-AC3, DTS, THD, MKA, AAC/M4A and the video containers were already there). Raw files are read directly by the audio engine; a raw DTS-HD track has no duration tag, so its result is checked for codec and channels but not length.
+
 ## 0.9.17 (2026-12-27)
 
 - Final mux: after the final MKV is written and verified, enKode now builds the bitrate charts too (`plot_bitrate_source.png` and `plot_bitrate.png`) next to the Dolby Vision / HDR10+ graphs. They appear under Final → Tags, checks and tools → Tools without pressing Build charts. Existing up-to-date charts are kept; a missing/offline source or a chart error only prints a warning and never fails the mux. `film plot` and Build charts still rebuild them on demand.

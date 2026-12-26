@@ -5,14 +5,12 @@ import { AudioRow } from "../components/audio/AudioRow";
 import { Button } from "../components/Button";
 import { EmptyState } from "../components/EmptyState";
 import { JobLogBar, type JobLogView } from "../components/JobLogBar";
+import { AUDIO_SOURCE_EXTENSIONS } from "../lib/audioFiles";
 import { audioDraft, checkAudioDraft, extraDubs, suggestedName, type AudioDraft } from "../lib/audioForm";
 import { IS_DESKTOP } from "../lib/bridge";
 import { useEditorRegistration } from "../lib/editorGuard";
 import { errorText } from "../lib/errors";
 import { useRebasedDraft } from "../lib/rebaseDraft";
-import { SOURCE_VIDEO_EXTENSIONS } from "../lib/sourceCompare";
-
-const AUDIO_FILE_EXTENSIONS = [...new Set([...SOURCE_VIDEO_EXTENSIONS, "mka", "flac", "wav", "ac3", "eac3", "dts", "thd", "aac", "m4a"])];
 
 interface AudioScreenProps {
   film: Film;
@@ -74,7 +72,7 @@ function AudioForm({ film, busy, blockedReason, jobLog, onSave, onAddAudio, onRu
       const selected = await openFileDialog({
         multiple: true,
         directory: false,
-        filters: [{ name: "Video or audio", extensions: AUDIO_FILE_EXTENSIONS }],
+        filters: [{ name: "Video or audio", extensions: AUDIO_SOURCE_EXTENSIONS }],
       });
       const files = Array.isArray(selected) ? selected : typeof selected === "string" ? [selected] : [];
       if (files.length) await onAddAudio(files);
