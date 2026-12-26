@@ -7,6 +7,7 @@ import { Icon } from "../components/Icon";
 import { TestRunBar, type TestMode } from "../components/tests/TestRunBar";
 import { TestsTable } from "../components/tests/TestsTable";
 import { isBitrateFilm, parseRate, rateDoubt, ratioAlwaysAbove, savedRate } from "../lib/batch";
+import { BFRAMES_TITLE, bframesAdvice } from "../lib/film-mapping/progress";
 import { testStep } from "../lib/filmStage";
 import type { SampleRequest } from "../lib/queue";
 import { encodeProgress, wholePercent } from "../lib/queueEstimate";
@@ -75,6 +76,17 @@ export function TestsScreen({
   const running = film.jobPhase === "test";
   const live = running ? encodeProgress(film) : null;
   const step = testStep(film);
+  const bframesWarnings = Array.from(
+    new Map(
+      (tests?.rows ?? [])
+        .filter((row) => !row.stale && row.bframes && row.bframes.hit > 5)
+        .map((row) => {
+          const info = row.bframes!;
+          return [`${info.limit}:${info.hit}`, bframesAdvice(info)!] as const;
+        }),
+    ).values(),
+  );
+  const changedSettings = [...new Set((tests?.rows ?? []).flatMap((row) => row.settingsChanged ?? []))];
 
   const run = (work: Promise<boolean>) => {
     setSaving(true);
@@ -181,6 +193,21 @@ export function TestsScreen({
             onUseCrf={applyCrf}
             onUseSettings={(row) => run(onUseSettings(row))}
           />
+          {bframesWarnings.length || changedSettings.length ? (
+            <div className="testsbframes" role="status">
+              {bframesWarnings.map((text) => (
+                <div className="testsbframes-line" key={text} title={BFRAMES_TITLE}>
+                  {text}
+                </div>
+              ))}
+              {changedSettings.length ? (
+                <div className="testsbframes-note">
+                  Tests marked <b>old settings</b> were made with other settings than the film has now ({changedSettings.join("; ")}).
+                  Rerun the tests to measure the current tune.
+                </div>
+              ) : null}
+            </div>
+          ) : null}
           {ratioAlwaysAbove(film) ? (
             <div className="testsfoot">
               <span className="note">No recommendation: the ratio stays above 1.0 at every tested CRF.</span>

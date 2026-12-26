@@ -121,6 +121,7 @@ export function makeFilm({ folder, modified = 1_797_712_814_000, nextKey = "enco
       testsResultTxt: null,
       testsVariantsJson: null,
       testsCrfPointsJson: null,
+      testsChecksJson: null,
       descriptionTxt: null,
       descriptionPrevTxt: null,
       finalVerifyJson: null,

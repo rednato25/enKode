@@ -27,6 +27,8 @@ export interface FilmBundle {
   testsResultTxt: string | null;
   testsVariantsJson: string | null;
   testsCrfPointsJson: string | null;
+  /** tests/checks.json: B-frames of each test and tests made with other settings. */
+  testsChecksJson: string | null;
   /** Only while film test runs. */
   testsProgressJson?: string | null;
   prepareJson?: string | null;

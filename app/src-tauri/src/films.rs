@@ -31,6 +31,7 @@ pub struct FilmBundle {
     tests_result_txt: Option<String>,
     tests_variants_json: Option<String>,
     tests_crf_points_json: Option<String>,
+    tests_checks_json: Option<String>,
     tests_progress_json: Option<String>,
     /// How far the index of the source is, while an encode gets ready.
     prepare_json: Option<String>,
@@ -152,6 +153,7 @@ pub async fn read_film_bundle(film_dir: String) -> Result<FilmBundle, String> {
             tests_result_txt: read_optional(&tests_dir.join("rezultate.txt")),
             tests_variants_json: read_optional(&tests_dir.join("variants.json")),
             tests_crf_points_json: read_optional(&tests_dir.join("crf_points.json")),
+            tests_checks_json: read_optional(&tests_dir.join("checks.json")),
             tests_progress_json: read_optional(&tests_dir.join("progress.json")),
             prepare_json: read_optional(&dir.join("prepare.json")),
             description_txt: read_optional(&dir.join("descriere.txt")),

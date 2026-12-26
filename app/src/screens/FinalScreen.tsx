@@ -3,6 +3,7 @@ import type { Film } from "../data/types";
 import { ChecksSection } from "../components/final/ChecksSection";
 import { CompareSection } from "../components/final/CompareSection";
 import { MoreSection } from "../components/final/MoreSection";
+import { QualityReport } from "../components/QualityReport";
 import { ReleaseBar } from "../components/final/ReleaseBar";
 import { ReleaseStatus } from "../components/final/ReleaseStatus";
 import { TagsSection } from "../components/final/TagsSection";
@@ -103,6 +104,11 @@ export function FinalScreen({
       <Section id="compare" title="Compare and slow.pics">
         <CompareSection {...locks} compareRunning={compareRunning} onUpdateCompare={onUpdateCompare} />
       </Section>
+      {film.encodeResult ? (
+        <Section id="quality" title="Encode quality">
+          <QualityReport film={film} />
+        </Section>
+      ) : null}
       <MoreSection film={film}>
       <Section id="tags" title="Tags">
         <TagsSection

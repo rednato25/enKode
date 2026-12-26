@@ -1,5 +1,6 @@
 import type { Film, TestRowData } from "../../data/types";
 import { isBitrateFilm, RATIO_HELP } from "../../lib/batch";
+import { BFRAMES_TITLE, bframesAdvice } from "../../lib/film-mapping/progress";
 import { describeTestSetting, filmTuneText, filmValueFor } from "../../lib/testSettings";
 import { Button } from "../Button";
 import { Icon } from "../Icon";
@@ -47,6 +48,9 @@ export function TestsTable({ film, rows, disabled, chosen, onUseCrf, onUseSettin
             <th scope="col" title="VMAF of the worst 5% of the frames.">
               5% low
             </th>
+            <th scope="col" title={BFRAMES_TITLE}>
+              B-frames
+            </th>
             <th scope="col">
               <span className="sr-only">Use</span>
             </th>
@@ -65,7 +69,18 @@ export function TestsTable({ film, rows, disabled, chosen, onUseCrf, onUseSettin
                       {row.mark === "recommended" ? "recommended" : "nearest to the recommendation"}
                     </span>
                   ) : null}
-                  {row.stale ? <span className="testmark dim" title="Measured at another picture size or on other scenes than the newest tests.">not comparable</span> : null}
+                  {row.settingsChanged?.length ? (
+                    <span
+                      className="testmark dim"
+                      title={`Made with other settings than the film now: ${row.settingsChanged.join("; ")}. Rerun the tests to measure the current settings.`}
+                    >
+                      old settings
+                    </span>
+                  ) : row.stale ? (
+                    <span className="testmark dim" title="Measured at another picture size or on other scenes than the newest tests.">
+                      not comparable
+                    </span>
+                  ) : null}
                   {row.variant && row.settings?.length ? (
                     <span className="rowbadges">
                       {row.settings.map((setting) => {
@@ -88,6 +103,12 @@ export function TestsTable({ film, rows, disabled, chosen, onUseCrf, onUseSettin
                 <td className="ratio">{row.ratio}</td>
                 <td>{row.vmaf}</td>
                 <td>{row.low5}</td>
+                <td
+                  className={`bframes${row.bframes && row.bframes.hit > 5 ? " hot" : ""}`}
+                  title={row.bframes ? bframesAdvice(row.bframes) ?? BFRAMES_TITLE : "No x264 B-frames histogram in this test log."}
+                >
+                  {row.bframes ? `${row.bframes.hit.toFixed(1)}% at ${row.bframes.limit}` : "—"}
+                </td>
                 <td>
                   {inUse ? (
                     <span className="testinuse">

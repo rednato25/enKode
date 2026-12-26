@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.16 (2026-12-26)
+
+- Tests (x264): each row shows the last bucket of its `consecutive B-frames` histogram (`9.3% at 8`); above 5% the Tests tab suggests raising B-frames. Tests made with another tune, preset or extra flags than film.json now are marked **old settings**, do not enter the CRF recommendation and are listed in `tests\checks.json`. Rerun the tests after changing the tune.
+- Final quality report: **Encode** and **Final → Encode quality** compare actual bitrate, video size, B-frame QP and ratio with the tests; show the final B-frames histogram and the measured full-film VMAF; warn when the ratio is below 0.90, QP B is more than 0.8 higher than predicted, bitrate differs by 15% or more, or the tests used other settings. This is a report only and never changes a setting or a description note.
+- Description: generated notes now cover deinterlacing/IVTC, crop and resize (kernel and dither), custom filters before and after resizing (debanding, denoising, grain, sharpening when recognized) and HDR10/HDR10+ handling.
+
 ## 0.9.15 (2026-12-26)
 
 - Audio: **Add audio…** adds every audio track of another version or cut (video or audio file). All tracks from the chosen files are added; set the ones you do not need to **Leave out**. Each added row shows the file it came from.

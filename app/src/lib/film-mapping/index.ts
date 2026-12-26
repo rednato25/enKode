@@ -9,7 +9,7 @@ import { formatDecimal } from "./format";
 import { buildBadges, buildSubtitle, groupFromName, parseTitle } from "./identity";
 import { jobPhaseForFilm, phaseLabel } from "./jobs";
 import { parseJsonc, type JobPhase, type RawAudio, type RawEncodeJson, type RawFilmJson } from "./raw";
-import { bframesHint } from "./progress";
+import { bframesAdvice, parseBframes } from "./progress";
 import { parseIndexProgress, parseTestProgress, parseTests } from "./tests";
 import { checklistItemsFromState, nextLabelFor, nextTabFor, statusFromNext, workflowFromChecklist } from "./workflow";
 
@@ -47,6 +47,7 @@ export function mapLiveFilm(
   const { title, year } = parseTitle(config, folder);
   const nextInfo = statusFromNext(filmState.next_key, Boolean(checklist.get("test")));
   const tests = parseTests(bundle, filmState.source_kbps);
+  const bframes = filmState.codec === "x264" ? parseBframes(bundle.x264LogTail) : undefined;
   const finalName = `${filmState.name || config.name || folder.folder}.mkv`;
   const finalExists = filmState.encode.final;
   const hasTestLogs = filmState.tests.logs.length > 0;
@@ -276,7 +277,8 @@ export function mapLiveFilm(
     rateSet: filmState.rate_set ?? null,
     testsAt: filmState.tests.at ?? null,
     encodeResult: encodeResult(encodeJson, filmState),
-    bframesHint: filmState.codec === "x264" ? bframesHint(bundle.x264LogTail) : undefined,
+    bframesHint: bframesAdvice(bframes),
+    bframes,
     tier,
     group: groupFromName(config.name ?? folder.folder),
     containerTitle: config.title ?? "",

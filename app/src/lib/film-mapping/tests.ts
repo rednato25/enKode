@@ -1,4 +1,4 @@
-import type { Film, TestData, TestProgress, TestRowData } from "../../data/types";
+import type { BframesData, Film, TestData, TestProgress, TestRowData } from "../../data/types";
 import type { FilmBundle } from "../bridge";
 import { normalizeTestCrfInput } from "../testCrfDefaults";
 import { formatDecimal, formatThousands } from "./format";
@@ -35,6 +35,47 @@ export function parseTestProgress(text: string | null | undefined): TestProgress
   } catch {
     return undefined;
   }
+}
+
+export interface TestCheckData {
+  bframes?: BframesData;
+  settingsChanged: string[];
+}
+
+/** tests/checks.json from film teste / film test: B-frames histograms and settings no longer matching the film. */
+export function parseTestChecks(text: string | null | undefined): Record<string, TestCheckData> {
+  const out: Record<string, TestCheckData> = {};
+  try {
+    const raw = JSON.parse(text ?? "null") as { tests?: unknown } | null;
+    if (!raw || typeof raw.tests !== "object" || raw.tests === null || Array.isArray(raw.tests)) return out;
+    for (const [name, value] of Object.entries(raw.tests as Record<string, unknown>)) {
+      if (!value || typeof value !== "object" || Array.isArray(value)) continue;
+      const item = value as { bframes?: unknown; settings_changed?: unknown };
+      const changed = Array.isArray(item.settings_changed)
+        ? item.settings_changed.filter((text: unknown): text is string => typeof text === "string" && Boolean(text.trim()))
+        : [];
+      let bframes: BframesData | undefined;
+      if (item.bframes && typeof item.bframes === "object" && !Array.isArray(item.bframes)) {
+        const rawB = item.bframes as { limit?: unknown; hit?: unknown; buckets?: unknown };
+        if (
+          typeof rawB.limit === "number" &&
+          Number.isInteger(rawB.limit) &&
+          rawB.limit >= 1 &&
+          typeof rawB.hit === "number" &&
+          Number.isFinite(rawB.hit) &&
+          Array.isArray(rawB.buckets) &&
+          rawB.buckets.length === rawB.limit + 1 &&
+          rawB.buckets.every((bucket) => typeof bucket === "number" && Number.isFinite(bucket))
+        ) {
+          bframes = { limit: rawB.limit, hit: rawB.hit, buckets: rawB.buckets as number[] };
+        }
+      }
+      if (changed.length || bframes) out[name] = { settingsChanged: changed, ...(bframes ? { bframes } : {}) };
+    }
+  } catch {
+    // Older or malformed checks must not hide the table itself.
+  }
+  return out;
 }
 
 /** prepare.json, there only while the source is indexed. */
@@ -90,6 +131,8 @@ export function parseTests(bundle: FilmBundle, sourceKbps?: number | null): Test
     variant: boolean;
     /** Measured at another picture size or on another sample, so it says nothing about the film as it is now. */
     stale: boolean;
+    settingsChanged?: string[];
+    bframes?: BframesData;
     settings: string[];
     kbps: number;
     qpI: string;
@@ -129,6 +172,16 @@ export function parseTests(bundle: FilmBundle, sourceKbps?: number | null): Test
       low5: Number(match[9]),
     });
   }
+  const checks = parseTestChecks(bundle.testsChecksJson);
+  for (const row of rawRows) {
+    const check = checks[row.test];
+    if (!check) continue;
+    if (check.settingsChanged.length) {
+      row.settingsChanged = check.settingsChanged;
+      row.stale = true;
+    }
+    if (check.bframes) row.bframes = check.bframes;
+  }
   if (!rawRows.length) return null;
 
   const abrRows = rawRows.filter((row) => /^abr_/.test(row.test));
@@ -164,6 +217,8 @@ export function parseTests(bundle: FilmBundle, sourceKbps?: number | null): Test
     test: row.test,
     variant: row.variant,
     stale: row.stale,
+    settingsChanged: row.settingsChanged,
+    bframes: row.bframes,
     settings: row.settings,
     crf: row.crf,
     bitrate: row.bitrate,

@@ -101,6 +101,7 @@ function bundle(overrides: Partial<FilmBundle> = {}): FilmBundle {
     testsResultTxt: englishTests,
     testsVariantsJson: null,
     testsCrfPointsJson: null,
+    testsChecksJson: null,
     descriptionTxt: null,
     descriptionPrevTxt: null,
     finalVerifyJson: null,

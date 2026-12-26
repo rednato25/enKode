@@ -19,7 +19,7 @@ const TABLE = [
   "crf_17_aq07 *              15100  17.35  18.07  19.43     0.78   97.60   94.60",
   "  recommended by tests : CRF 15.9  -> for the full film ~18700 kb/s, QP B ~18.4, ratio ~1.00",
 ].join("\n");
-const tested = (crf: number, state: object = {}) =>
+const tested = (crf: number, state: object = {}, testsChecksJson?: string) =>
   testFilm(
     { video: { crf } },
     {
@@ -27,6 +27,7 @@ const tested = (crf: number, state: object = {}) =>
         testsResultTxt: TABLE,
         testsVariantsJson: JSON.stringify({ crf_17_aq07: ["aq-strength=0.7"] }),
         testsCrfPointsJson: JSON.stringify({ src_kbps: 30431, points: [[16, 17995, 18.39], [17, 15390, 19.43]] }),
+        ...(testsChecksJson ? { testsChecksJson } : {}),
       },
       state: {
         crf,
@@ -200,6 +201,38 @@ describe("TestsScreen", () => {
     expect(screen.queryByText(/^No recommendation/)).toBeNull();
   });
 
+  it("shows each test's B-frames histogram tail and warns above 5%", () => {
+    const checks = JSON.stringify({
+      version: 1,
+      tests: {
+        crf_16: { bframes: { limit: 8, hit: 9.0, buckets: [1, 2, 3, 4, 5, 6, 7, 8, 9] } },
+        crf_17: { bframes: { limit: 8, hit: 4.0, buckets: [1, 2, 3, 4, 5, 6, 7, 8, 4] } },
+      },
+    });
+    render(tests(tested(19, {}, checks)));
+    expect(screen.getByRole("columnheader", { name: "B-frames" })).toBeTruthy();
+    const hot = screen.getByRole("row", { name: /^CRF 16/ });
+    expect(hot.textContent).toContain("9.0% at 8");
+    expect(within(hot).getByText("9.0% at 8").className).toContain("hot");
+    expect(screen.getByRole("row", { name: /^CRF 17 / }).textContent).toContain("4.0% at 8");
+    expect(screen.getByText("B-frames 8: 9.0% reached the limit — try 10–12")).toBeTruthy();
+  });
+
+  it("marks tests made with old settings and does not let them recommend a CRF", () => {
+    const checks = JSON.stringify({
+      version: 1,
+      tests: { crf_17: { settings_changed: ["bframes 8 -> 12"], bframes: { limit: 8, hit: 9.3, buckets: [1, 2, 3, 4, 5, 6, 7, 8, 9.3] } } },
+    });
+    render(tests(tested(19, {}, checks)));
+    const row = screen.getAllByRole("row").find((item) => item.textContent?.startsWith("CRF 17") && !item.textContent.includes("aq07"))!;
+    expect(row.textContent).toContain("old settings");
+    expect(within(row).getByText("old settings").title).toContain("bframes 8 -> 12");
+    expect(screen.getByText(/were made with other settings than the film has now/).textContent).toContain("bframes 8 -> 12");
+    noButton("Use CRF 17");
+    expect(screen.getByRole("status").textContent).toContain("old settings");
+    expect(screen.getByRole("status").textContent).not.toContain("try 10–12");
+  });
+
   it("leads to the encode once a CRF was chosen after the tests", () => {
     const film = tested(17, { rate_set: "2026-12-22 21:00:00" });
     const view = render(tests(film));
@@ -267,6 +300,31 @@ describe("EncodeScreen", () => {
     const tail = "x264 [INFO]: consecutive B-frames:  1.0%  2.2%  6.0% 14.7% 13.2% 37.0%  8.0%  8.8%  9.0%";
     render(encode(finished(true, tail)));
     expect(screen.getByText("B-frames 8: 9.0% reached the limit — try 10–12")).toBeTruthy();
+    expect(screen.getByRole("img", { name: /B-frames histogram, limit 8/ })).toBeTruthy();
+    expect(screen.getByText("B-frames histogram")).toBeTruthy();
+  });
+
+  it("warns when the final encode drifts from the tests and shows the measured VMAF", () => {
+    const tail = "x264 [INFO]: consecutive B-frames:  1.0%  2.2%  6.0% 14.7% 13.2% 37.0%  8.0%  8.8%  3.0%";
+    const film = finished(true, tail);
+    film.encodeResult = { ...film.encodeResult!, kbps: 15000, qpB: 20.0 };
+    film.finalVmaf = { mean: 96.12, median: 97.0, p5: 89.75, min: 81.5, frames: 127609 };
+    render(encode(film));
+    expect(screen.getByText(/Ratio 0\.75 is below 0\.90/)).toBeTruthy();
+    expect(screen.getByText(/B-frame QP came out .* higher than predicted/)).toBeTruthy();
+    expect(screen.getByText(/Bitrate came out \d+% lower than predicted/)).toBeTruthy();
+    const vmaf = screen.getByText("Final VMAF").closest(".quality-vmaf")!.textContent;
+    expect(vmaf).toContain("Mean 96.12");
+    expect(vmaf).toContain("89.75");
+    expect(vmaf).toContain("81.50");
+  });
+
+  it("says when no calibrated prediction or full VMAF exists", () => {
+    const film = finished(true);
+    film.crfModel = null;
+    render(encode(film));
+    expect(screen.getByText(/No calibrated test prediction is available/)).toBeTruthy();
+    expect(screen.getByText(/Not measured\. Use Measure VMAF/)).toBeTruthy();
   });
 
   it("resumes audio and mux only when the engine keeps the video", async () => {

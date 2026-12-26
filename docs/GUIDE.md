@@ -38,6 +38,10 @@ Changing one of these after the encode means the film has to be encoded again.
 
 **Not sure about a setting?** On **Tests**, press **Add variant** and test it next to the normal settings. **Use settings** keeps the better one.
 
+**B-frames and old tests.** On x264, every test row shows the last bucket of its `consecutive B-frames` histogram (`9.3% at 8`). Above 5% the app suggests raising B-frames by 2–4 (maximum 16). A test made with another tune, preset or extra flags than the film has now is marked **old settings** and no longer enters the CRF recommendation; run the tests again to measure the current settings. Existing tests show these values after **Final → Tools → Rebuild test table** (or any new test run).
+
+**After the encode.** **Encode** and **Final → Encode quality** compare the actual bitrate, video size, B-frame QP and ratio with the test prediction, draw the final B-frames histogram, show the full-film VMAF if it was measured, and warn when the result drifts. **Final → Tools → Build charts** writes the bitrate of the source and encode over time for x264 and x265 alike.
+
 Codec and tier cannot be changed on an existing film. Create the film again with the ones you want.
 
 ### Audio
@@ -142,6 +146,8 @@ Use `"any"` for one group in both tiers. Without the file, the groups are `Clear
 ## The description
 
 **For one film:** use the form on **Final**. It saves by itself. **Edit the BBCode by hand** opens the raw text.
+
+The generated notes cover the processing the script applies: chapters and the QP file, deinterlacing/IVTC, crop and resize with the kernel and dither, custom filters before and after resizing (debanding, denoising, grain, sharpening when recognized), Dolby Vision/HDR10/HDR10+ handling, dirty lines and measured HDR metadata, encode size and audio. Edit or hide any generated note in the form; it stays edited and the app warns when the film changes underneath it.
 
 **For every film:** copy [`description_template.txt`](../description_template.txt) to `description_template.local.txt` in the same folder and edit the copy. An update never touches it. It is plain BBCode:
 

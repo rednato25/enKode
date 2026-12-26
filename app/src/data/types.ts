@@ -70,6 +70,13 @@ export interface FinalVmafData {
   worst?: [number, number][];
 }
 
+/** x264 consecutive B-frames histogram: buckets[0..limit], buckets[limit] = hit, in percent. */
+export interface BframesData {
+  limit: number;
+  hit: number;
+  buckets: number[];
+}
+
 export interface WorkflowItem {
   key: TabKey;
   label: string;
@@ -235,6 +242,8 @@ export interface Film {
   encodeResult?: EncodeResult;
   /** The last x264 encode reached its B-frames limit too often; suggestion only, never applied. */
   bframesHint?: string;
+  /** The B-frames histogram of the finished x264 encode. */
+  bframes?: BframesData;
   isP7Fel?: boolean;
   sourcePath?: string;
   videoConfig?: VideoConfig;
@@ -301,6 +310,10 @@ export interface TestRowData {
   variant?: boolean;
   /** Measured at another picture size or on another sample. */
   stale?: boolean;
+  /** Base test made with another tune, preset or extra flags than film.json has now. */
+  settingsChanged?: string[];
+  /** Last bucket of x264's consecutive B-frames histogram for this test. */
+  bframes?: BframesData;
   settings?: string[];
   crf?: number | null;
   bitrate?: number | null;

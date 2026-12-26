@@ -1,4 +1,4 @@
-import type { LogTone } from "../../data/types";
+import type { BframesData, LogTone } from "../../data/types";
 
 export interface ParsedProgress {
   frames: number;
@@ -60,9 +60,11 @@ export function parseFinalStats(tail: string | null): ParsedProgress | null {
 
 const X264_MAX_BFRAMES = 16;
 const BFRAMES_LIMIT_PERCENT = 5;
+export const BFRAMES_TITLE =
+  "The last value of x264's consecutive B-frames histogram: the share of runs that reached the bframes limit. Up to 5% is the target.";
 
-/** x264's last consecutive B-frames value is the share of runs that reached the bframes limit. */
-export function bframesHint(tail: string | null): string | undefined {
+/** The last consecutive B-frames histogram in an x264 log tail. The last bucket reached the bframes limit. */
+export function parseBframes(tail: string | null): BframesData | undefined {
   if (!tail) return undefined;
   const lines = tail.split(/[\r\n]+/).map((line) => line.trim()).filter(Boolean);
   for (let index = lines.length - 1; index >= 0; index -= 1) {
@@ -70,17 +72,28 @@ export function bframesHint(tail: string | null): string | undefined {
     if (!match) continue;
     const tokens = match[1].trim().split(/\s+/);
     if (tokens.length < 2 || !tokens.every((token) => /^\d+(?:\.\d+)?%$/.test(token))) return undefined;
-    const percent = Number(tokens[tokens.length - 1].slice(0, -1));
-    if (!Number.isFinite(percent) || percent <= BFRAMES_LIMIT_PERCENT) return undefined;
-    const bframes = tokens.length - 1;
-    if (bframes >= X264_MAX_BFRAMES) {
-      return `B-frames ${bframes}: ${percent.toFixed(1)}% reached the limit — already at the maximum`;
-    }
-    const low = Math.min(X264_MAX_BFRAMES, bframes + 2);
-    const high = Math.min(X264_MAX_BFRAMES, bframes + 4);
-    return `B-frames ${bframes}: ${percent.toFixed(1)}% reached the limit — try ${low === high ? low : `${low}–${high}`}`;
+    const buckets = tokens.map((token) => Number(token.slice(0, -1)));
+    if (!buckets.every(Number.isFinite)) return undefined;
+    return { limit: buckets.length - 1, hit: buckets[buckets.length - 1], buckets };
   }
   return undefined;
+}
+
+/** Advice for an x264 B-frames histogram: the last bucket is the share of runs that reached the limit. */
+export function bframesAdvice(bframes: Pick<BframesData, "limit" | "hit"> | undefined): string | undefined {
+  if (!bframes || !Number.isFinite(bframes.hit) || bframes.hit <= BFRAMES_LIMIT_PERCENT) return undefined;
+  const percent = bframes.hit;
+  if (bframes.limit >= X264_MAX_BFRAMES) {
+    return `B-frames ${bframes.limit}: ${percent.toFixed(1)}% reached the limit — already at the maximum`;
+  }
+  const low = Math.min(X264_MAX_BFRAMES, bframes.limit + 2);
+  const high = Math.min(X264_MAX_BFRAMES, bframes.limit + 4);
+  return `B-frames ${bframes.limit}: ${percent.toFixed(1)}% reached the limit — try ${low === high ? low : `${low}–${high}`}`;
+}
+
+/** x264's last consecutive B-frames value is the share of runs that reached the bframes limit. */
+export function bframesHint(tail: string | null): string | undefined {
+  return bframesAdvice(parseBframes(tail));
 }
 
 export function encodeLogTone(line: string): LogTone {

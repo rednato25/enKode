@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Film } from "../data/types";
 import { Button } from "../components/Button";
-import { BframesHint } from "../components/BframesHint";
+import { QualityReport } from "../components/QualityReport";
 import { SettingsList } from "../components/encode/SettingsList";
 import { LogTail } from "../components/LogTail";
 import { ProgressBar } from "../components/ProgressBar";
@@ -139,67 +139,6 @@ function RunningFacts({ film, expected, paused }: { film: Film; expected: Expect
   );
 }
 
-/** Predicted next to actual, so the next film's CRF is easier to choose. */
-function ResultTable({ film, expected }: { film: Film; expected: Expected | null }) {
-  const { kbps, sizeMb } = film.encode!.progress;
-  const qpB = film.encodeResult?.qpB ?? null;
-  const ratio = kbps && qpB ? kbps / 1000 / qpB : null;
-  const source = film.crfModel?.srcKbps ?? film.tests?.bitrate?.sourceKbps;
-  const off = expected && kbps ? (kbps / expected.kbps - 1) * 100 : null;
-  const rows: { label: string; actual: string; predicted: string }[] = [
-    {
-      label: "Bitrate",
-      actual: formatKbps(kbps) + (source ? `, ${Math.round((kbps / source) * 100)}% of the source` : ""),
-      predicted: expected ? `~${formatKbps(expected.kbps)}` : "—",
-    },
-    {
-      label: "Video size",
-      actual: sizeMb !== null ? formatSize(sizeMb) : "—",
-      predicted: expected?.sizeMb ? `~${formatSize(expected.sizeMb)}` : "—",
-    },
-    {
-      label: "QP of B-frames",
-      actual: qpB !== null ? qpB.toFixed(2) : "—",
-      predicted: expected?.qpB ? `~${expected.qpB.toFixed(1)}` : "—",
-    },
-    {
-      label: "Ratio",
-      actual: ratio !== null ? ratio.toFixed(2) : "—",
-      predicted: expected?.ratio ? `~${expected.ratio.toFixed(2)}` : "—",
-    },
-  ];
-  return (
-    <>
-      <table className="resulttable">
-        <thead>
-          <tr>
-            <th scope="col">
-              <span className="sr-only">Value</span>
-            </th>
-            <th scope="col">Encode</th>
-            {expected ? <th scope="col">Tests predicted</th> : null}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.label}>
-              <th scope="row">{row.label}</th>
-              <td>{row.actual}</td>
-              {expected ? <td>{row.predicted}</td> : null}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {off !== null && Math.abs(off) >= 1 ? (
-        <div className="ratepanel-note">
-          The bitrate came out {Math.abs(off).toFixed(0)}% {off > 0 ? "higher" : "lower"} than the tests said.
-        </div>
-      ) : null}
-      <BframesHint film={film} className="ratepanel-note" />
-    </>
-  );
-}
-
 export function EncodeScreen({
   film,
   liveLogPath,
@@ -292,7 +231,7 @@ export function EncodeScreen({
         </div>
 
         {finished ? (
-          <ResultTable film={film} expected={expected} />
+          <QualityReport film={film} />
         ) : (
           <>
             <ProgressBar value={film.indexProgress && running ? film.indexProgress.percent : preparing ? (paused ? 0 : null) : progress.percent} live={running && !paused} />

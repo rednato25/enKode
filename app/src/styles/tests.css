@@ -120,6 +120,36 @@
   color: var(--dim);
 }
 
+.teststable td.bframes {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.teststable td.bframes.hot {
+  color: var(--amber);
+  font-weight: 600;
+}
+
+.testsbframes {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-field);
+  background: rgba(0, 0, 0, 0.16);
+  font-size: 12px;
+}
+
+.testsbframes-line {
+  color: var(--amber);
+}
+
+.testsbframes-note {
+  color: var(--muted);
+  line-height: 1.5;
+}
+
 .teststable td:last-child {
   width: 116px;
   padding-top: 5px;

@@ -242,6 +242,126 @@
   color: var(--muted);
 }
 
+.qualityreport {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.qualityreport .resulttable tr.is-bad td:nth-child(2) {
+  color: var(--red);
+  font-weight: 600;
+}
+
+.qualityreport .resulttable tr.is-ok td:nth-child(2) {
+  color: var(--green);
+  font-weight: 600;
+}
+
+.qualityreport .resulttable tr.is-plenty td:nth-child(2) {
+  color: var(--amber);
+  font-weight: 600;
+}
+
+.quality-warning {
+  padding: 7px 10px;
+  border-left: 2px solid var(--amber);
+  border-radius: 0 4px 4px 0;
+  background: rgba(239, 178, 92, 0.07);
+  color: var(--amber);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.quality-warning.is-bad {
+  border-left-color: var(--red);
+  background: rgba(255, 125, 125, 0.07);
+  color: var(--red);
+}
+
+.quality-bframes {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.quality-subhead {
+  color: var(--dim);
+  font-size: 11.5px;
+}
+
+.quality-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  width: min(520px, 100%);
+  height: 64px;
+  padding: 4px 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.quality-bar {
+  flex: 1 1 0;
+  min-width: 4px;
+  max-width: 28px;
+  border-radius: 2px 2px 0 0;
+  background: #537089;
+  opacity: 0.85;
+}
+
+.quality-bar.is-limit {
+  background: var(--accent);
+}
+
+.quality-bar.is-hot {
+  background: var(--amber);
+  opacity: 1;
+}
+
+.quality-bframes-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.quality-bframes-line b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.quality-bframes-line b.is-hot {
+  color: var(--amber);
+}
+
+.quality-vmaf {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.quality-vmaf > b:first-child {
+  color: var(--dim);
+  font-weight: 500;
+}
+
+.quality-vmaf b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.quality-stale {
+  color: var(--amber);
+}
+
 .encodebody .stepper {
   padding: 8px 4px 7px;
 }
