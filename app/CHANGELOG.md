@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.17 (2026-12-27)
+
+- Final mux: after the final MKV is written and verified, enKode now builds the bitrate charts too (`plot_bitrate_source.png` and `plot_bitrate.png`) next to the Dolby Vision / HDR10+ graphs. They appear under Final → Tags, checks and tools → Tools without pressing Build charts. Existing up-to-date charts are kept; a missing/offline source or a chart error only prints a warning and never fails the mux. `film plot` and Build charts still rebuild them on demand.
+
 ## 0.9.16 (2026-12-26)
 
 - Tests (x264): each row shows the last bucket of its `consecutive B-frames` histogram (`9.3% at 8`); above 5% the Tests tab suggests raising B-frames. Tests made with another tune, preset or extra flags than film.json now are marked **old settings**, do not enter the CRF recommendation and are listed in `tests\checks.json`. Rerun the tests after changing the tune.

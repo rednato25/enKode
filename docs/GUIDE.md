@@ -30,7 +30,7 @@ Select the film, open the tab, change the value, then press **Save** (`Ctrl+S`).
 | Any other encoder option | **Video → Extra flags**, for example `--deblock -2:-2`. These win over the built-in ones |
 | Dirty lines at the edges | **Video → Dirty lines → Detect**, then **View before/after**. Detect takes a minute or two and also finds lines that are only there in a part of the film |
 | Dirty lines on some frames only | **Add part…**, the first and last frame as VSView shows them, and the fix, for example `clip = awf.bbmod(clip, left=2, thresh=100, blur=200)`. `copy_edges(clip, left=1)` copies a black line from its neighbour, `pass` leaves the frames as they are |
-| A chart of the bitrate | **Final → Build charts** |
+| A chart of the bitrate | Made automatically after the final mux (under **Final → Tags, checks and tools → Tools**); **Build charts** rebuilds them on demand |
 
 Changing one of these after the encode means the film has to be encoded again.
 
@@ -40,7 +40,7 @@ Changing one of these after the encode means the film has to be encoded again.
 
 **B-frames and old tests.** On x264, every test row shows the last bucket of its `consecutive B-frames` histogram (`9.3% at 8`). Above 5% the app suggests raising B-frames by 2–4 (maximum 16). A test made with another tune, preset or extra flags than the film has now is marked **old settings** and no longer enters the CRF recommendation; run the tests again to measure the current settings. Existing tests show these values after **Final → Tools → Rebuild test table** (or any new test run).
 
-**After the encode.** **Encode** and **Final → Encode quality** compare the actual bitrate, video size, B-frame QP and ratio with the test prediction, draw the final B-frames histogram, show the full-film VMAF if it was measured, and warn when the result drifts. **Final → Tools → Build charts** writes the bitrate of the source and encode over time for x264 and x265 alike.
+**After the encode.** **Encode** and **Final → Encode quality** compare the actual bitrate, video size, B-frame QP and ratio with the test prediction, draw the final B-frames histogram, show the full-film VMAF if it was measured, and warn when the result drifts. At the end of the mux, enKode writes the bitrate charts of the source and encode over time for x264 and x265 alike. Uploading comparison images or plots to slow.pics stays manual; links from VSView uploads are captured and saved automatically.
 
 Codec and tier cannot be changed on an existing film. Create the film again with the ones you want.
 

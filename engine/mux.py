@@ -28,6 +28,7 @@ from .subs import (
 )
 from .encoder import encoded_stream, is_hdr, x265_stats
 from .hdr import has_hdr10plus, hdr10plus_inject, hdr_plots
+from .charts import bitrate_plots
 from .describe import refresh_description
 
 
@@ -655,6 +656,11 @@ def cmd_mux(a):
         refresh_description(d)   # a description edited by hand stays as it is
     except Exception as e:
         print("warning: the description wasn't generated: %s" % e)
+    try:
+        for x in bitrate_plots(cfg, d):
+            print("plot: %s" % x)
+    except Exception as e:
+        print("warning: bitrate plots not generated: %s" % e)
     for x in hdr_plots(cfg, d):
         print("plot: %s" % x)
     if a.clean and verified:

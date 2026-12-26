@@ -34,6 +34,7 @@ class Mux(unittest.TestCase):
         self.args = None
         for name, new in (("run_mux_progress", self.mkvmerge), ("run_final_verify", self.verify),
                           ("source_mkv_meta", lambda p: ("", [])), ("hdr_plots", lambda c, d: []),
+                          ("bitrate_plots", lambda c, d: []),
                           ("refresh_description", lambda d: None), ("hdr10plus_inject", lambda c, d, v: False),
                           ("muxed_frames", lambda p: self.frames), ("probe_chapters_count", lambda p: 0)):
             p = mock.patch.object(mux, name, new)
@@ -88,6 +89,22 @@ class Mux(unittest.TestCase):
         self.assertEqual(self.final.read_bytes(), b"new final")
         self.assertEqual(self.target, NAME + ".muxing.mkv")
         self.assertFalse(list(self.d.glob("*.muxing.mkv")))
+
+    def test_bitrate_plots_run_after_a_successful_mux(self):
+        self.save()
+        calls = []
+        with mock.patch.object(mux, "bitrate_plots", side_effect=lambda c, d: calls.append("bitrate") or [d / "plot_bitrate.png"]), \
+             mock.patch.object(mux, "hdr_plots", side_effect=lambda c, d: calls.append("hdr") or []):
+            self.assertEqual(self.mux(), 0, self.out)
+        self.assertEqual(calls, ["bitrate", "hdr"])
+        self.assertIn("plot: %s" % (self.d / "plot_bitrate.png"), self.out)
+
+    def test_a_broken_plot_does_not_fail_the_final(self):
+        self.save()
+        with mock.patch.object(mux, "bitrate_plots", side_effect=OSError("ffprobe gone")):
+            self.assertEqual(self.mux(), 0, self.out)
+        self.assertEqual(self.final.read_bytes(), b"new final")
+        self.assertIn("warning: bitrate plots not generated: ffprobe gone", self.out)
 
     def test_planned_audio_without_a_file_stops_the_mux(self):
         cases = {
