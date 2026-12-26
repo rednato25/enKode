@@ -163,6 +163,7 @@ function TabContent({
           {...locks}
           jobLog={logs.filmJobLog}
           onSave={actions.saveAudio}
+          onAddAudio={actions.addAudio}
           onRunAudio={actions.runAudio}
           onOpenShimLog={logs.showShimLog}
         />

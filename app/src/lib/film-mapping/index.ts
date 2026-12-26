@@ -178,6 +178,13 @@ export function mapLiveFilm(
     file: item.file ?? "",
     done: Boolean(item.done),
     shimLog: shimLogForTrack(bundle, item, index),
+    addedFrom: item.added_from?.file
+      ? {
+          file: item.added_from.file,
+          track: item.added_from.track ?? 0,
+          name: item.added_from.name ?? item.added_from.file.split(/[\\/]/).pop() ?? item.added_from.file,
+        }
+      : undefined,
   }));
   const subtitleCountValue =
     (config.subs ?? []).length || bundle.subtitleFiles.filter((file) => /\.(srt|ass|sup|pgs)$/i.test(file)).length;

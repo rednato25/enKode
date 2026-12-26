@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  addAudioArgs,
   audioArgs,
   compareArgs,
   edgesArgs,
@@ -36,6 +37,9 @@ describe("film command arguments", () => {
     expect(edgesArgs(DIR)).toEqual(["edges", "--dir", DIR]);
     expect(edgesArgs(DIR, "--view")).toEqual(["edges", "--view", "--dir", DIR]);
     expect(audioArgs(DIR)).toEqual(["audio", "--no-ask", "--dir", DIR]);
+    expect(addAudioArgs(DIR, ["F:\\other\\CHN.mkv", "F:\\other\\USA.mkv"])).toEqual([
+      "audio-add", "--dir", DIR, "--file", "F:\\other\\CHN.mkv", "--file", "F:\\other\\USA.mkv",
+    ]);
     expect(muxArgs(DIR)).toEqual(["mux", "--no-ask", "--dir", DIR]);
     expect(muxArgs(DIR, true)).toEqual(["mux", "--no-ask", "--pgs", "--dir", DIR]);
     expect(muxArgs(DIR, false)).toEqual(["mux", "--no-ask", "--no-pgs", "--dir", DIR]);

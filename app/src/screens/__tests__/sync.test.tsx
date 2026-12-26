@@ -109,7 +109,7 @@ describe("channel layout", () => {
     const onSave = vi.fn(async (_pairs: string[]) => true);
     const user = userEvent.setup();
     const film = testFilm({ audio: [{ track: 0, stream: 1, lang: "eng", src: "LPCM", label: "4.0", channels: 4, default: true, engine: "shim", fmt: "ddp", bitrate: 1024, mkv_name: "Original Mix" }] });
-    render(<AudioScreen film={film} busy={false} onSave={onSave} onRunAudio={none} />);
+    render(<AudioScreen film={film} busy={false} onSave={onSave} onAddAudio={async () => true} onRunAudio={none} />);
     await user.click(button("Show details for track 1"));
     const layout = screen.getByLabelText<HTMLSelectElement>("Channel layout");
     expect([...layout.options].map((option) => option.value)).toEqual(["", "3.1", "4.0", "4.0-quad"]);

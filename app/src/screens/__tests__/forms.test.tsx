@@ -1,9 +1,10 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Film } from "../../data/types";
 import { DependenciesPanel } from "../../components/DependenciesPanel";
 import { fake } from "../../test/fakeBridge";
+import { fakeTauri } from "../../test/fakeTauri";
 import { testFilm } from "../../test/testFilm";
 import { AudioScreen } from "../AudioScreen";
 import { SubsScreen } from "../SubsScreen";
@@ -20,8 +21,9 @@ const TRACK = {
 const audioFilm = (track: object) => testFilm({ audio: [{ ...TRACK, ...track }] });
 
 describe("AudioScreen", () => {
-  const audio = (film: Film, onSave = save()) => (
-    <AudioScreen film={film} busy={false} onSave={onSave} onRunAudio={none} />
+  const addAudio = () => vi.fn(async (_files: string[]) => true);
+  const audio = (film: Film, onSave = save(), onAddAudio = addAudio()) => (
+    <AudioScreen film={film} busy={false} onSave={onSave} onAddAudio={onAddAudio} onRunAudio={none} />
   );
 
   it("follows the film when `film audio` finishes with the tab open", () => {
@@ -62,6 +64,42 @@ describe("AudioScreen", () => {
     await user.selectOptions(screen.getByLabelText("Output for track 1"), "DD+");
     await user.click(button("Save"));
     expect(onSave).toHaveBeenCalledWith(["audio.0.engine=deew", "audio.0.fmt=ddp", "audio.0.bitrate=1024"]);
+  });
+
+  it("adds the audio of other versions or cuts through the file picker", async () => {
+    const onAddAudio = addAudio();
+    const user = userEvent.setup();
+    fakeTauri.pickedFiles = ["F:\\other\\Shanghai.Blues.CHN.mkv", "F:\\other\\Shanghai.Blues.USA.mkv"];
+    render(audio(audioFilm({}), save(), onAddAudio));
+    await user.click(button("Add audio…"));
+    await waitFor(() => expect(onAddAudio).toHaveBeenCalledWith(fakeTauri.pickedFiles));
+    expect(button("Add audio…").disabled).toBe(false);
+  });
+
+  it("shows when a track was added from another version", () => {
+    render(
+      audio(
+        audioFilm({
+          track: 3,
+          mkv_name: "5.1 Mix",
+          default: false,
+          added_from: {
+            file: "F:\\other\\Shanghai.Blues.1984.2160p.CHN.UHD.Blu-ray-DStudio.mkv",
+            track: 0,
+            name: "Shanghai.Blues.1984.2160p.CHN.UHD.Blu-ray-DStudio",
+          },
+        }),
+      ),
+    );
+    expect(screen.getByText("Added from Shanghai.Blues.1984.2160p.CHN.UHD.Blu-ray-DStudio")).toBeTruthy();
+  });
+
+  it("does not offer Add audio over unsaved edits", async () => {
+    const user = userEvent.setup();
+    render(audio(audioFilm({})));
+    await user.type(screen.getByLabelText("Track name for track 1"), " changed");
+    expect(button("Add audio…").disabled).toBe(true);
+    expect(button("Add audio…").title).toContain("Save or discard");
   });
 });
 

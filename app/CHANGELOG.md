@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.15 (2026-12-26)
+
+- Audio: **Add audio…** adds every audio track of another version or cut (video or audio file). All tracks from the chosen files are added; set the ones you do not need to **Leave out**. Each added row shows the file it came from.
+- Audio: added tracks are converted from that other file like any other track, and the description notes say "AUDIO n was added from another version (file name) and …".
+
 ## 0.9.14 (2026-12-26)
 
 - Compare sources: HDR is detected before a negative frame offset pads the start with black. With "Tonemap HDR to SDR" on, every HDR input is tonemapped; off, all stay raw HDR. Before, only the first was tonemapped when the other inputs had a negative offset.

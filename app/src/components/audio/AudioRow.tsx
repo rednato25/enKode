@@ -85,6 +85,11 @@ export const AudioRow = memo(function AudioRow({
             {source}
             {flags ? `, ${flags}` : ""}
           </div>
+          {track.addedFrom ? (
+            <div className="audiotracksub audiotrackfrom" title={track.addedFrom.file}>
+              Added from {track.addedFrom.name}
+            </div>
+          ) : null}
         </td>
         <td>
           <select

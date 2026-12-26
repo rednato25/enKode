@@ -40,6 +40,10 @@
   gap: 6px;
 }
 
+.audioadderror {
+  margin: 8px 0 0;
+}
+
 .audioform {
   min-width: 0;
   margin: 0;
@@ -121,6 +125,10 @@
   font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.audiotrackfrom {
+  color: var(--accent);
 }
 
 .audiotable .inp {

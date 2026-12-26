@@ -1,12 +1,18 @@
 import { useCallback, useState } from "react";
+import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
 import type { Film } from "../data/types";
 import { AudioRow } from "../components/audio/AudioRow";
 import { Button } from "../components/Button";
 import { EmptyState } from "../components/EmptyState";
 import { JobLogBar, type JobLogView } from "../components/JobLogBar";
 import { audioDraft, checkAudioDraft, extraDubs, suggestedName, type AudioDraft } from "../lib/audioForm";
+import { IS_DESKTOP } from "../lib/bridge";
 import { useEditorRegistration } from "../lib/editorGuard";
+import { errorText } from "../lib/errors";
 import { useRebasedDraft } from "../lib/rebaseDraft";
+import { SOURCE_VIDEO_EXTENSIONS } from "../lib/sourceCompare";
+
+const AUDIO_FILE_EXTENSIONS = [...new Set([...SOURCE_VIDEO_EXTENSIONS, "mka", "flac", "wav", "ac3", "eac3", "dts", "thd", "aac", "m4a"])];
 
 interface AudioScreenProps {
   film: Film;
@@ -14,15 +20,19 @@ interface AudioScreenProps {
   blockedReason?: string;
   jobLog?: JobLogView;
   onSave: (pairs: string[]) => Promise<boolean>;
+  /** Add every audio track of another version or cut; the engine saves them at once. */
+  onAddAudio: (files: string[]) => Promise<boolean>;
   onRunAudio: () => void;
   onOpenShimLog?: (relativePath: string) => void;
 }
 
-function AudioForm({ film, busy, blockedReason, jobLog, onSave, onRunAudio, onOpenShimLog }: AudioScreenProps) {
+function AudioForm({ film, busy, blockedReason, jobLog, onSave, onAddAudio, onRunAudio, onOpenShimLog }: AudioScreenProps) {
   const tracks = film.audio ?? [];
   const { draft: drafts, setDraft, discard } = useRebasedDraft(tracks.map(audioDraft));
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
   const [saving, setSaving] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [addError, setAddError] = useState("");
 
   const change = useCallback(
     (index: number, patch: Partial<AudioDraft>) =>
@@ -43,7 +53,7 @@ function AudioForm({ film, busy, blockedReason, jobLog, onSave, onRunAudio, onOp
   const dubs = extraDubs(drafts);
   const pairs = checks.flatMap((check) => check.pairs);
   const hasErrors = checks.some((check) => check.errors.length > 0);
-  const locked = busy || saving;
+  const locked = busy || saving || adding;
   const dirty = pairs.length > 0;
   const canSave = !locked && dirty && !hasErrors;
   const save = async () => {
@@ -55,6 +65,25 @@ function AudioForm({ film, busy, blockedReason, jobLog, onSave, onRunAudio, onOp
     }
   };
   useEditorRegistration({ dirty, canSave, label: "Audio", save, discard });
+
+  const addAudio = async () => {
+    if (locked || dirty || !IS_DESKTOP) return;
+    setAddError("");
+    setAdding(true);
+    try {
+      const selected = await openFileDialog({
+        multiple: true,
+        directory: false,
+        filters: [{ name: "Video or audio", extensions: AUDIO_FILE_EXTENSIONS }],
+      });
+      const files = Array.isArray(selected) ? selected : typeof selected === "string" ? [selected] : [];
+      if (files.length) await onAddAudio(files);
+    } catch (caught) {
+      setAddError(errorText(caught, String(caught)));
+    } finally {
+      setAdding(false);
+    }
+  };
 
   const needed = film.audioNeeded ?? 0;
   const done = film.audioDone ?? 0;
@@ -74,6 +103,18 @@ function AudioForm({ film, busy, blockedReason, jobLog, onSave, onRunAudio, onOp
           <JobLogBar jobLog={jobLog} />
         </div>
         <div className="audioactions">
+          <Button
+            variant="ghost"
+            disabled={locked || dirty}
+            title={
+              dirty
+                ? "Save or discard the audio changes first."
+                : "Add every audio track of another version or cut. Set the ones you do not need to Leave out."
+            }
+            onClick={() => void addAudio()}
+          >
+            {adding ? "Adding…" : "Add audio…"}
+          </Button>
           <Button
             variant="ghost"
             disabled={locked}
@@ -111,6 +152,12 @@ function AudioForm({ film, busy, blockedReason, jobLog, onSave, onRunAudio, onOp
           </Button>
         </div>
       </div>
+
+      {addError ? (
+        <div className="video-error audioadderror" role="alert">
+          {addError}
+        </div>
+      ) : null}
 
       {dubs.length ? (
         <div className="dbanner audiodubs" role="status">

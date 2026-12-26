@@ -16,6 +16,7 @@ import { changeTracker } from "../lib/trackerSync";
 import type { Crop } from "../lib/videoGeometry";
 import type { FinalActionKey, FinalRunOptions } from "../screens/FinalScreen";
 import {
+  addAudioArgs,
   audioArgs,
   discoverSubtitlesArgs,
   edgesArgs,
@@ -185,6 +186,8 @@ export function useFilmActions({
 
       // Audio
       saveAudio: (pairs: string[]) => save("Save audio", (path) => setArgs(path, pairs)),
+      addAudio: (files: string[]) =>
+        files.length ? save("Add audio", (path) => addAudioArgs(path, files)) : Promise.resolve(true),
       runAudio: () => start("Run audio", "final", audioArgs, { log: true }),
 
       // Subtitles

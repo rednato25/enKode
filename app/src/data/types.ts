@@ -133,6 +133,8 @@ export interface AudioTrackData {
   file: string;
   done: boolean;
   shimLog?: string;
+  /** The other file this track was added from, when it is not the film source. */
+  addedFrom?: { file: string; track: number; name: string };
 }
 
 export interface SubtitleTrackData {

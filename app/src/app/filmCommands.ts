@@ -74,6 +74,11 @@ export function audioArgs(filmDir: string): string[] {
   return ["audio", "--no-ask", "--dir", filmDir];
 }
 
+/** Add every audio track of the other version or cut files; the engine keeps their paths. */
+export function addAudioArgs(filmDir: string, files: readonly string[]): string[] {
+  return ["audio-add", "--dir", filmDir, ...files.flatMap((file) => ["--file", file])];
+}
+
 /** `pgs` null keeps the PGS policy saved in film.json. */
 export function muxArgs(filmDir: string, pgs: boolean | null = null): string[] {
   return ["mux", "--no-ask", ...(pgs === null ? [] : [pgs ? "--pgs" : "--no-pgs"]), "--dir", filmDir];
