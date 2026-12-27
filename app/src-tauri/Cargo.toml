@@ -1,6 +1,6 @@
 [package]
 name = "enkode"
-version = "0.9.20"
+version = "0.9.21"
 description = "Desktop UI for the film.py encode workflow"
 authors = ["enKode contributors"]
 edition = "2024"

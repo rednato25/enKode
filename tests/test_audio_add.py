@@ -197,7 +197,9 @@ class AudioDelayEdit(unittest.TestCase):
     def test_delay_ms_sets_the_absolute_value_without_converting_the_audio_again(self):
         self.assertEqual(self.change(0, "delay_ms=12574"), 0, self.out)
         entry = self.track(0)
-        self.assertEqual(entry["added_from"]["delay_ms"], 12574)
+        self.assertEqual(entry["delay_ms"], 12574)
+        self.assertEqual(entry["added_from"]["delay_ms"], 12374)
+        self.assertEqual(audio.added_delay_ms(entry), 12574)
         self.assertTrue(entry["done"])
         self.assertEqual(entry["file"], "audio/06.flac")
         self.assertIn("delay_ms=12574", self.out)
@@ -205,19 +207,23 @@ class AudioDelayEdit(unittest.TestCase):
 
     def test_delay_plus_or_minus_is_a_change_from_the_current_delay(self):
         self.assertEqual(self.change(0, "delay=+200"), 0, self.out)
-        self.assertEqual(self.track(0)["added_from"]["delay_ms"], 12574)
+        self.assertEqual(audio.added_delay_ms(self.track(0)), 12574)
         self.assertEqual(self.change(0, "delay=-300"), 0, self.out)
-        self.assertEqual(self.track(0)["added_from"]["delay_ms"], 12274)
+        self.assertEqual(audio.added_delay_ms(self.track(0)), 12274)
         self.assertIn("(-300 ms)", self.out)
 
-    def test_delay_only_applies_to_a_track_added_from_another_file(self):
-        self.assertEqual(self.change(1, "delay_ms=200"), 1, self.out)
-        self.assertNotIn("added_from", self.track(1))
-        self.assertIn("only be changed on a track added from another file", self.out)
+    def test_delay_also_applies_to_a_track_from_the_source(self):
+        self.assertEqual(self.change(1, "delay_ms=200"), 0, self.out)
+        entry = self.track(1)
+        self.assertEqual(entry["delay_ms"], 200)
+        self.assertTrue(entry["done"])
+        self.assertEqual(entry["file"], "audio/01.flac")
+        self.assertEqual(audio.added_delay_ms(entry), 200)
 
     def test_delay_rejects_something_that_is_not_whole_milliseconds(self):
         self.assertEqual(self.change(0, "delay=200ms"), 1, self.out)
         self.assertEqual(self.track(0)["added_from"]["delay_ms"], 12374)
+        self.assertEqual(audio.added_delay_ms(self.track(0)), 12374)
         self.assertIn("whole milliseconds", self.out)
 
 

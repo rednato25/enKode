@@ -139,6 +139,8 @@ export interface AudioTrackData {
   desc: string;
   file: string;
   done: boolean;
+  /** Milliseconds the audio starts after the picture; negative starts earlier. */
+  delayMs: number;
   shimLog?: string;
   /** The other file this track was added from, when it is not the film source. */
   addedFrom?: { file: string; track: number; name: string; delayMs: number };

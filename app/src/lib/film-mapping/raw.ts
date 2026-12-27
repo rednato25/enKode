@@ -49,6 +49,8 @@ export interface RawAudio {
   bits?: number;
   suffix?: string;
   mkv_name?: string;
+  /** Edited audio delay in milliseconds; when absent, an added track uses added_from.delay_ms. */
+  delay_ms?: number;
   /** Set when this track is taken from another version or cut instead of the film source. */
   added_from?: { file?: string; track?: number; name?: string; delay_ms?: number };
 }

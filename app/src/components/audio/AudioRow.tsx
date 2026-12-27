@@ -89,9 +89,9 @@ export const AudioRow = memo(function AudioRow({
           {track.addedFrom ? (
             <div className="audiotracksub audiotrackfrom" title={track.addedFrom.file}>
               Added from {track.addedFrom.name}
-              {track.addedFrom.delayMs ? (
-                <span className="audiotrackdelay" title="The source file already carries this timestamp offset; it is kept when the audio is converted and applied again at mux.">
-                  {" "}· {addedDelayLabel(track.addedFrom.delayMs)}
+              {track.delayMs ? (
+                <span className="audiotrackdelay" title="The audio starts this many milliseconds after the picture; it is applied at mux.">
+                  {" "}· {addedDelayLabel(track.delayMs)}
                 </span>
               ) : null}
             </div>
@@ -195,7 +195,7 @@ export const AudioRow = memo(function AudioRow({
                 spellCheck={false}
               />
             </Field>
-            {track.addedFrom ? (
+            {draft.engine !== "skip" ? (
               <Field
                 label="Delay (ms)"
                 htmlFor={`${id}-delay`}

@@ -138,6 +138,24 @@ describe("AudioScreen", () => {
     expect(onSave).toHaveBeenCalledWith(["audio.0.delay_ms=12574"]);
   });
 
+  it("shows and saves the delay of a track that comes from the film source", async () => {
+    const onSave = save();
+    const user = userEvent.setup();
+    render(
+      audio(
+        audioFilm({ engine: "copy", fmt: "", bitrate: 0, done: true, file: "audio/01.mka" }),
+        onSave,
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Show details for track 1" }));
+    const delay = screen.getByLabelText("Delay in milliseconds for track 1");
+    expect((delay as HTMLInputElement).value).toBe("0");
+    await user.clear(delay);
+    await user.type(delay, "200");
+    await user.click(button("Save"));
+    expect(onSave).toHaveBeenCalledWith(["audio.0.delay_ms=200"]);
+  });
+
   it("does not offer Add audio over unsaved edits", async () => {
     const user = userEvent.setup();
     render(audio(audioFilm({})));

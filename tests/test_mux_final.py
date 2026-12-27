@@ -98,6 +98,12 @@ class Mux(unittest.TestCase):
         audio_file = self.args.index(str(self.d / "audio" / "01.ec3"))
         self.assertLess(sync, audio_file)
 
+    def test_a_track_from_the_source_can_be_nudged_with_the_same_sync_option(self):
+        self.save(self.track(0, delay_ms=200))
+        self.assertEqual(self.mux(), 0, self.out)
+        sync = self.args.index("--sync")
+        self.assertEqual(self.args[sync:sync + 2], ["--sync", "0:200"])
+
     def test_a_track_added_before_delays_were_stored_gets_its_offset_at_mux(self):
         self.save(self.track(0, added_from={"file": str(self.d / "other.mkv"), "track": 0, "name": "other"}))
         (self.d / "other.mkv").write_bytes(b"other")

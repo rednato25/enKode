@@ -170,8 +170,15 @@ def file_audio_delays(path, count):
 
 
 def added_delay_ms(e):
-    """The stored delay of an added track in milliseconds (0 when none was recorded)."""
-    added = e.get("added_from") if isinstance(e, dict) else None
+    """The delay of a track in milliseconds: the edited delay_ms, else the one measured from an added file."""
+    if not isinstance(e, dict):
+        return 0
+    if e.get("delay_ms") is not None:
+        try:
+            return int(e["delay_ms"])
+        except (TypeError, ValueError):
+            pass
+    added = e.get("added_from")
     if not isinstance(added, dict):
         return 0
     try:
@@ -989,9 +996,6 @@ def _apply_audio_field(e, key, value):
         e["layout"] = value
         return "layout=%s" % (value or 'from the source'), invalidate
     if key in ("delay", "delay_ms"):
-        origin = e.get("added_from")
-        if not isinstance(origin, dict):
-            die("delay can only be changed on a track added from another file; this track follows its source")
         current = added_delay_ms(e)
         relative = key == "delay" and value[:1] in ("+", "-")
         try:
@@ -999,7 +1003,7 @@ def _apply_audio_field(e, key, value):
         except ValueError:
             die("delay wants whole milliseconds, e.g. delay_ms=12574 or delay=+200")
         new_delay = current + number if relative else number
-        origin["delay_ms"] = new_delay
+        e["delay_ms"] = new_delay
         return "delay_ms=%d%s" % (new_delay, (" (%+d ms)" % number) if relative else ""), False
     if key == "mkv_name":
         e["mkv_name"] = value

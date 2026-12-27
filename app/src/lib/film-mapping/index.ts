@@ -178,6 +178,7 @@ export function mapLiveFilm(
     desc: item.desc ?? "",
     file: item.file ?? "",
     done: Boolean(item.done),
+    delayMs: item.delay_ms ?? item.added_from?.delay_ms ?? 0,
     shimLog: shimLogForTrack(bundle, item, index),
     addedFrom: item.added_from?.file
       ? {

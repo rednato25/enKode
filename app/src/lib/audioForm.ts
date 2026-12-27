@@ -128,7 +128,7 @@ export function audioDraft(track: AudioTrackData): AudioDraft {
     default: track.default,
     commentary: track.commentary,
     file: track.file,
-    delayMs: String(track.addedFrom?.delayMs ?? 0),
+    delayMs: String(track.delayMs ?? 0),
   };
 }
 
@@ -222,13 +222,11 @@ export function checkAudioDraft(track: AudioTrackData, draft: AudioDraft): Audio
   add("default", String(draft.default), draft.default !== saved.default);
   add("commentary", String(draft.commentary), draft.commentary !== saved.commentary);
   text("file", "file");
-  if (track.addedFrom) {
-    const rawDelay = draft.delayMs.trim();
-    if (!/^[+-]?\d+$/.test(rawDelay)) {
-      errors.push("Enter the audio delay in milliseconds, for example 12574 (or 12174 to play it earlier).");
-    } else {
-      add("delay_ms", String(Number(rawDelay)), Number(rawDelay) !== track.addedFrom.delayMs);
-    }
+  const rawDelay = draft.delayMs.trim();
+  if (!/^[+-]?\d+$/.test(rawDelay)) {
+    errors.push("Enter the audio delay in milliseconds, for example 12574 (or 12174 to play it earlier).");
+  } else {
+    add("delay_ms", String(Number(rawDelay)), Number(rawDelay) !== (track.delayMs ?? 0));
   }
 
   if (converts && (track.done || track.file)) notes.push("Saving discards the converted file. Run audio again.");

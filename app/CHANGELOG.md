@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.21 (2026-12-27)
+
+- Audio: **Delay (ms)** is now shown and editable for every included track, including the ones taken straight from the film source. Before, the field only existed on tracks added from another file. The saved edit is `delay_ms` on the audio entry; an edited value overrides the delay measured from an added file. `film audio-set INDEX delay_ms=...` and `delay=+200/-200` work on any track. **Leave out** in the Output column remains the way to exclude a track from the film; the row stays in the list so it can be re-enabled.
+
 ## 0.9.20 (2026-12-27)
 
 - Audio: the delay of an added track can be changed after it was converted and muxed. Open **Audio → Details → Delay (ms)** on the track, enter the new value and **Save**, then run mux again; a positive value plays the audio later, a negative one earlier. Nothing is converted again: only the final mux is rebuilt with the new `--sync`. On the command line `film audio-set INDEX delay_ms=12574` sets the absolute value, while `film audio-set INDEX delay=+200` or `delay=-200` changes the current delay by that many milliseconds. Example for the second included track of Shanghai Blues: `film audio-set 5 delay=+200` changes 12374 → 12574 ms.
