@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -19,6 +21,14 @@ class ProcessingNotes(unittest.TestCase):
         cfg = {"codec": "x264", "chapters": False, "video": video, "info": info or {}, **cfg_top}
         with tempfile.TemporaryDirectory() as tmp:
             return dict(description.video_notes(cfg, Path(tmp)))
+
+    def dv_note(self, video, info, state=None, method="map"):
+        cfg = {"codec": "x265", "chapters": False, "video": video, "info": info}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(description, "bake_method", return_value=method):
+            d = Path(tmp)
+            if state is not None:
+                (d / "encode.json").write_text(json.dumps(state), encoding="utf-8")
+            return dict(description.video_notes(cfg, d)).get("dv", "")
 
     def test_crop_and_resize_are_written_from_the_real_dimensions(self):
         crop_only = self.notes({"info": {}, "crop": [238, 238, 0, 0], "width": 1444, "height": 1080},
@@ -87,6 +97,38 @@ class ProcessingNotes(unittest.TestCase):
         for key, text in notes.items():
             with self.subTest(key):
                 self.assertEqual(description.note_key(text), key)
+
+    def test_mel_and_single_layer_sources_say_that_no_bake_is_needed(self):
+        mel = self.dv_note({"dv": True}, {"dv_profile": 7, "dv_el": "MEL"})
+        self.assertEqual(
+            mel,
+            "Dolby Vision profile 8.1 falling back to HDR10 on non compliant devices. "
+            "The source is profile 7 MEL; the EL is minimal, so no bake is required.",
+        )
+        self.assertEqual(description.note_key(mel), "dv")
+        for profile in (5, 8):
+            with self.subTest(profile=profile):
+                note = self.dv_note({"dv": True}, {"dv_profile": profile})
+                self.assertIn("The source is single-layer profile %d; no EL bake is required." % profile, note)
+                self.assertEqual(description.note_key(note), "dv")
+
+    def test_fel_says_whether_the_enhancement_layer_was_baked(self):
+        baked = self.dv_note({"dv": True, "bake": True}, {"dv_profile": 7, "dv_el": "FEL"}, method="map")
+        self.assertIn("The source is profile 7 FEL and the EL was baked in with vs-nlq.", baked)
+        other_method = self.dv_note({"dv": True, "bake": True}, {"dv_profile": 7, "dv_el": "FEL"}, method="fel")
+        self.assertIn("The source is profile 7 FEL and the EL was baked in with FelBaker.", other_method)
+        skipped = self.dv_note({"dv": True}, {"dv_profile": 7, "dv_el": "FEL"})
+        self.assertIn("The source is profile 7 FEL; the EL was not baked in (only the base layer was encoded).", skipped)
+        self.assertEqual(description.note_key(skipped), "dv")
+
+    def test_the_last_encode_decides_whether_the_el_was_baked(self):
+        info = {"dv_profile": 7, "dv_el": "FEL"}
+        skipped = self.dv_note({"dv": True, "bake": True}, info,
+                               state={"finished": "2026-12-27 20:00", "output": "video.hevc"})
+        self.assertIn("the EL was not baked in (only the base layer was encoded).", skipped)
+        baked = self.dv_note({"dv": True, "bake": False}, info,
+                             state={"finished": "2026-12-27 20:00", "output": "video_dv.hevc"})
+        self.assertIn("the EL was baked in with vs-nlq.", baked)
 
 
 if __name__ == "__main__":

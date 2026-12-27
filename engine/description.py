@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 from . import paths
+from .core import _read_json
 from .probe import source_video_kbps
 from .vpy import bake_method
 from .encoder import x265_stats
@@ -314,6 +315,42 @@ def _deinterlace_note(cfg):
     return ("deinterlace", "Deinterlaced (%s, %s)." % (method, order))
 
 
+def _dovi_baked(cfg, d):
+    """True when the last finished encode used the BL+EL bake path.
+
+    encode.json is what really ran: `video_dv.hevc` is the baked stream after its RPU was injected, while a
+    normal encode (including a P7 FEL film encoded with --no-bake) writes `video.hevc`. Older films without
+    that state fall back to video.bake."""
+    state = _read_json(Path(d) / "encode.json")
+    if isinstance(state, dict) and state.get("finished") and state.get("output"):
+        return state.get("output") == "video_dv.hevc"
+    return bool((cfg.get("video") or {}).get("bake"))
+
+
+def _dovi_source_note(cfg, d, info):
+    """What the source's Dolby Vision layer means for baking: FEL needs it, MEL and single-layer sources don't."""
+    try:
+        profile = int(info.get("dv_profile"))
+    except (TypeError, ValueError):
+        return ""
+    if profile == 7:
+        baked = _dovi_baked(cfg, d)
+        el = str(info.get("dv_el") or "").upper()
+        if baked:
+            method = "vs-nlq" if bake_method(cfg) == "map" else "FelBaker"
+            if el in ("FEL", "MEL"):
+                return " The source is profile 7 %s and the EL was baked in with %s." % (el, method)
+            return " The source is profile 7 and the EL was baked in with %s." % method
+        if el == "MEL":
+            return " The source is profile 7 MEL; the EL is minimal, so no bake is required."
+        if el == "FEL":
+            return " The source is profile 7 FEL; the EL was not baked in (only the base layer was encoded)."
+        return " The source is profile 7; the EL was not baked in."
+    if profile in (5, 8):
+        return " The source is single-layer profile %d; no EL bake is required." % profile
+    return ""
+
+
 def video_notes(cfg, d):
     """[(key, text)] for everything except size and audio."""
     v = cfg.get("video") or {}
@@ -331,14 +368,7 @@ def video_notes(cfg, d):
         if note:
             notes.append(note)
     if v.get("dv"):
-        source = ""
-        if info.get("dv_profile") == 7:
-            el = (info.get("dv_el") or "").upper()
-            if v.get("bake"):
-                source = " The source is profile 7 %s and the EL was baked in with %s." % (
-                    el, "vs-nlq" if bake_method(cfg) == "map" else "FelBaker")
-            else:
-                source = " The source is profile 7 %s." % el
+        source = _dovi_source_note(cfg, d, info)
         notes.append(("dv", "Dolby Vision profile 8.1 falling back to HDR10 on non compliant devices.%s" % source))
     if v.get("hdr") and not v.get("dv"):
         notes.append(("hdr10", "HDR10 (PQ, BT.2020) kept from the source."))
