@@ -22,7 +22,7 @@ import {
   toPayload,
   updateRow,
 } from "../description";
-import { descriptionStage, filmGroup, formWarnings, missingParts, subtitleNotes } from "../descriptionHints";
+import { descriptionStage, filmGroup, formWarnings, missingParts, noteTextWarnings, subtitleNotes } from "../descriptionHints";
 import { composeText, updateNumbers } from "../descriptionText";
 import { describeResult, descriptionText } from "../../test/describeFixture";
 
@@ -76,7 +76,7 @@ describe("names and links", () => {
     ]);
     expect(next.comps.map(({ title, url }) => [title, url])).toEqual([
       ["Source vs Encode", "https://slow.pics/c/one"],
-      ["Source vs My Encode vs GRP", "https://slow.pics/c/two"],
+      ["Source vs Encode vs GRP", "https://slow.pics/c/two"],
       ["Mine", "https://slow.pics/c/three"],
     ]);
   });
@@ -115,6 +115,20 @@ describe("composeText gives the engine's text", () => {
     const without = descriptionText({ comps: [] });
     expect(composeText(result.text, base, none)).toBe(without);
     expect(composeText(without, none, base)).toBe(result.text);
+  });
+
+  it("adds missing notes before Proofs and leaves the proof link to the engine", () => {
+    const proof = "[b][color=#e74c3c]PROOFS[/color][/b]\n"
+      + "Comparisons: [url=https://slow.pics/c/one]Source vs Encode[/url]";
+    const withProof = descriptionText({ notes: [] }).replace(
+      "[b][color=#e74c3c]x264 LOGS",
+      `${proof}\n\n[b][color=#e74c3c]x264 LOGS`,
+    );
+    const start = { ...base, notes: [] };
+    const draft = insertRow(start, "notes", newNote("A new note."), 0);
+    const next = composeText(withProof, start, draft);
+    expect(next.indexOf("[b][color=#e74c3c]NOTES")).toBeLessThan(next.indexOf("[b][color=#e74c3c]PROOFS"));
+    expect(next).toContain("Comparisons: [url=https://slow.pics/c/one]Source vs Encode[/url]");
   });
 });
 
@@ -208,7 +222,7 @@ describe("warnings", () => {
     ]);
     expect(missingParts(warnings)).toEqual([
       "credit for Source 2",
-      "link for Source vs My Encode vs GRP",
+      "link for Source vs Encode vs GRP",
       "Source 4, named in a note",
     ]);
   });
@@ -218,6 +232,22 @@ describe("warnings", () => {
     expect(formWarnings(base, base, engine).rows.get("comp-1")?.[0].message).toBe("GRP is not in the comparison list.");
     const edited = updateRow(base, "comps", "comp-1", { title: "Source vs Encode 2" });
     expect(formWarnings(edited, base, engine).rows.has("comp-1")).toBe(false);
+  });
+
+  it("flags punctuation in a note before the save normalizes it", () => {
+    expect(noteTextWarnings("AUDIO 1 was dithered .. from Source 2")).toEqual([
+      "Check punctuation: repeated punctuation or a space before it.",
+      "The note does not end with punctuation.",
+    ]);
+    expect(noteTextWarnings("Thai subtitles from Source 3...")).toEqual([]);
+    expect(noteTextWarnings("Chapters included from source.")).toEqual([]);
+  });
+
+  it("shows the punctuation warning on its note row", () => {
+    const row = newNote("english subtitles from Source 1..");
+    const draft = insertRow(base, "notes", row, 1);
+    const messages = formWarnings(draft, base, []).rows.get(row.uid)?.map((item) => item.message);
+    expect(messages).toContain("Check punctuation: repeated punctuation or a space before it.");
   });
 });
 

@@ -58,9 +58,9 @@ const SECTION: Record<keyof Blocks, (rows: string) => string> = {
 };
 
 const FOLLOWING: Record<keyof Blocks, RegExp> = {
-  sources: /\[b\]\[color=[^\]]*\](?:COMPS|NOTES|x26[45][^[]*LOGS)\[/,
-  comps: /\[b\]\[color=[^\]]*\](?:NOTES|x26[45][^[]*LOGS)\[/,
-  notes: /\[b\]\[color=[^\]]*\]x26[45][^[]*LOGS\[/,
+  sources: /\[b\]\[color=[^\]]*\](?:COMPS|NOTES|PROOFS|x26[45][^[]*LOGS)\[/,
+  comps: /\[b\]\[color=[^\]]*\](?:NOTES|PROOFS|x26[45][^[]*LOGS)\[/,
+  notes: /\[b\]\[color=[^\]]*\](?:PROOFS|x26[45][^[]*LOGS)\[/,
 };
 
 /**

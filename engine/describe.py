@@ -32,8 +32,9 @@ from .compare import (
     release_credit, release_group, release_name,
 )
 from .description import (
-    SIZE_NOTE, _summary_line, episode_number, film_facts, film_head, generated_notes, is_placeholder, load_template,
-    note_key, parse_description, render_description, resolution_tail, template_credits,
+    SIZE_NOTE, _summary_line, episode_number, film_facts, film_head, format_note, generated_notes, is_placeholder,
+    load_template, note_key, note_style_warnings, parse_description, render_description, resolution_tail,
+    template_credits,
 )
 
 SOURCE_FIELDS = ("name", "provides", "credit")
@@ -216,7 +217,12 @@ PLAIN_COMPARISON = "Source vs Encode"
 def comparison_title(labels, baked):
     if not labels and not baked:
         return PLAIN_COMPARISON
-    return " vs ".join(["Source", *(["Source Baked"] if baked else []), "My Encode", *labels])
+    return " vs ".join(["Source", *(["Source Baked"] if baked else []), "Encode", *labels])
+
+
+def _old_encode_title(title):
+    """`Source vs My Encode vs …` was the old generated wording; keep saved rows on today's default."""
+    return re.sub(r"\bmy encode\b", "Encode", str(title or ""), flags=re.I)
 
 
 def film_comparisons(cfg, d):
@@ -249,6 +255,20 @@ def auto_comps(release):
                 row_id, title = "e%02d-%s" % (film.episode, row_id), "%s Episode %d" % (title, film.episode)
             rows.append({"id": row_id, "origin": "auto", "auto": {"title": title, "url": url}})
     return rows
+
+
+def proof_text(release, model):
+    """The Proofs block: only the slow.pics link of the plain `Source vs Encode` comparison, when captured."""
+    links = []
+    plain = re.compile(r"(?i)^Source vs Encode(?: Episode \d+)?$")
+    for row in shown(model)[1]:
+        title, url = str(row["title"]).strip(), str(row["url"]).strip()
+        if not url or not plain.match(title):
+            continue
+        links.append("[url=%s]%s[/url]" % (url, title))
+    if not links:
+        return ""
+    return "[b][color=#e74c3c]PROOFS[/color][/b]\nComparisons: " + " || ".join(dict.fromkeys(links))
 
 
 def auto_notes(release):
@@ -292,19 +312,23 @@ def _default_note_order(keys):
 
 def merge_notes(saved, autos):
     saved = saved if isinstance(saved, dict) else {}
-    edited = saved.get("edited") if isinstance(saved.get("edited"), dict) else {}
+    edited = {k: format_note(v) for k, v in (saved.get("edited") or {}).items()} \
+        if isinstance(saved.get("edited"), dict) else {}
     hidden = set(_strings(saved.get("hidden")))
     rows = {}
     for key, text in autos:
-        rows[key] = {"key": key, "origin": "auto", "auto": text, "text": str(edited.get(key) or text),
-                     "edited": bool(edited.get(key)), "hidden": key in hidden}
+        auto = format_note(text)
+        value = edited.get(key) or auto
+        rows[key] = {"key": key, "origin": "auto", "auto": auto, "text": value,
+                     "edited": bool(edited.get(key)) and value != auto, "hidden": key in hidden}
     for key, text in edited.items():
         if key not in rows and text:           # the film no longer generates it; the user's text stays
-            rows[key] = {"key": key, "origin": "auto", "auto": None, "text": str(text), "edited": True,
+            rows[key] = {"key": key, "origin": "auto", "auto": None, "text": text, "edited": True,
                          "hidden": key in hidden}
     for n, text in enumerate(_strings(saved.get("custom")), 1):
         key = "custom-%d" % n
-        rows[key] = {"key": key, "origin": "custom", "auto": None, "text": text, "edited": False, "hidden": key in hidden}
+        rows[key] = {"key": key, "origin": "custom", "auto": None, "text": format_note(text),
+                     "edited": False, "hidden": key in hidden}
     default = _default_note_order(list(rows))
     order = [k for k in dict.fromkeys(_strings(saved.get("order"))) if k in rows]
     if not order:
@@ -350,8 +374,11 @@ def build_model(release):
     desc = release.desc
     sources = [r for r in desc.get("sources") or [] if isinstance(r, dict)
                and not (r.get("origin") == "compare" and is_own_file(release, r.get("name") or ""))]
+    comps = merge_rows(desc.get("comps"), auto_comps(release), COMP_FIELDS)
+    for row in comps:
+        row["title"] = _old_encode_title(row["title"])
     model = {"sources": merge_rows(sources, auto_sources(release), SOURCE_FIELDS),
-             "comps": merge_rows(desc.get("comps"), auto_comps(release), COMP_FIELDS),
+             "comps": comps,
              "notes": merge_notes(desc.get("notes"), auto_notes(release)), "series": None}
     if release.series:
         saved = desc.get("series") if isinstance(desc.get("series"), dict) else {}
@@ -381,7 +408,8 @@ def build_text(release, model):
     sources, comps, notes = shown(model)
     logs = [(f.facts["codec"], f.episode, f.facts["log"]) for f in release.films if f.facts["log"]]
     dovi = [(f.episode, f.facts["dovi"]) for f in release.films if f.facts.get("dovi")]
-    return render_description(load_template(), head, sources, comps, [r["text"] for r in notes], logs, dovi=dovi)
+    return render_description(load_template(), head, sources, comps, [r["text"] for r in notes], logs, dovi=dovi,
+                              proofs=proof_text(release, model))
 
 
 # ---------------------------------------------------------------- current text against the film
@@ -496,7 +524,8 @@ def description_warnings(release, model):
             warn("comp_title_repeated", "Two links have the title %s; rename or hide one" % row["title"], "comps", row["id"])
 
     edited_auto = (release.desc.get("notes") or {}).get("edited_auto") if isinstance(release.desc.get("notes"), dict) else None
-    visible = len(shown(model)[0])
+    visible_sources = shown(model)[0]
+    visible = len(visible_sources)
     for row in model["notes"]:
         if row["hidden"]:
             continue
@@ -509,6 +538,8 @@ def description_warnings(release, model):
         for number in re.findall(r"(?i)\bsource (\d+)\b", row["text"]):
             if int(number) > visible:
                 warn("note_source_number", "A note mentions Source %s, but there are %d sources" % (number, visible), "notes", row["key"])
+        for code, message in note_style_warnings(row["text"], visible_sources):
+            warn(code, message, "notes", row["key"])
     for film in release.films:
         if film.facts["final"] and not film.facts["size"]:
             warn("size_missing", "No size note%s: the source is offline (%s)" % (
@@ -681,6 +712,7 @@ def save_notes(rows, current):
             die("notes: text must be text")
         text = " ".join((row.get("text") if row.get("text") is not None else (base or {}).get("text") or "").split())
         text = re.sub(r"^\[\*\]\s*", "", text)
+        text = format_note(text)
         hidden = row.get("hidden", base["hidden"] if base else False)
         if not isinstance(hidden, bool):
             die("notes: hidden must be true or false")

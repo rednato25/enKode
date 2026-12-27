@@ -102,6 +102,9 @@ export function formWarnings(
   for (const row of draft.notes) {
     if (row.hidden) continue;
     if (isPlaceholder(row.text)) warn(row, { message: PLACEHOLDER_TEXT, missing: "a note (placeholder text)" });
+    else if (clean(row.text)) {
+      for (const message of noteTextWarnings(row.text)) warn(row, { message });
+    }
     for (const match of row.text.matchAll(/\bsource (\d+)\b/gi)) {
       if (Number(match[1]) > shown.sources.length) {
         warn(row, {
@@ -134,6 +137,18 @@ export function formWarnings(
 function sameRow(kind: RowKind, left: DescriptionRow, right: DescriptionRow): boolean {
   const values = (row: DescriptionRow) => JSON.stringify({ ...row, uid: "", hidden: false, edited: editedFields(kind, row) });
   return values(left) === values(right);
+}
+
+/** Punctuation the editor can flag before the save normalizes it. */
+export function noteTextWarnings(text: string): string[] {
+  const plain = text.replace(/\[[^\]]*\]/g, "").trim();
+  if (!plain) return [];
+  const out: string[] = [];
+  if (/(?<!\.)\.\.(?!\.)|,,|;;|!!|\?\?|\s+[,.;:!?]/.test(plain)) {
+    out.push("Check punctuation: repeated punctuation or a space before it.");
+  }
+  if (!/[.!?…:;]["')\]]?$/.test(plain)) out.push("The note does not end with punctuation.");
+  return out;
 }
 
 export function missingParts(warnings: FormWarnings): string[] {

@@ -40,7 +40,7 @@ export function describeResult({
   const remux = { name: "Film.1990.REMUX-LHD", provides: "Video, audio, subtitles and chapters", credit: "LHD" };
   const other = { name: "Film.1990.x264-GRP", provides: "Comparisons", credit: "GRP" };
   const plain = { title: "Source vs Encode", url: "https://slow.pics/c/one" };
-  const second = { title: "Source vs My Encode vs GRP", url: secondLink };
+  const second = { title: "Source vs Encode vs GRP", url: secondLink };
   const note = (key: string, value: string) => ({ key, origin: "auto" as const, auto: value, text: value, hidden: false });
   return {
     schema: 1,

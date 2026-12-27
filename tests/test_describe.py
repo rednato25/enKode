@@ -36,7 +36,7 @@ OLD_TEMPLATE = """[center][b][color=#6aaccf]{{ title }}{% if year %} ({{ year }}
 
 [b][color=#e74c3c]COMPS[/color][/b]
 [color=#e74c3c]▼[/color] [url=SLOWPICSLINK]Source vs Encode[/url] [color=#e74c3c]▼[/color]
-[color=#e74c3c]▼[/color] [url=SLOWPICSLINK]Source vs My Encode vs XXXXX[/url] [color=#e74c3c]▼[/color]
+[color=#e74c3c]▼[/color] [url=SLOWPICSLINK]Source vs Encode vs XXXXX[/url] [color=#e74c3c]▼[/color]
 
 
 [b][color=#e74c3c]NOTES[/color][/b]
@@ -66,7 +66,7 @@ FULL_TEXT = """[center][b][color=#6aaccf]Quiet River (1971) — 1080p BluRay FLA
 
 [b][color=#e74c3c]COMPS[/color][/b]
 [color=#e74c3c]▼[/color] [url=https://slow.pics/c/aaaa]Source vs Encode[/url] [color=#e74c3c]▼[/color]
-[color=#e74c3c]▼[/color] [url=https://slow.pics/c/bbbb]Source vs My Encode vs OTHER[/url] [color=#e74c3c]▼[/color]
+[color=#e74c3c]▼[/color] [url=https://slow.pics/c/bbbb]Source vs Encode vs OTHER[/url] [color=#e74c3c]▼[/color]
 
 [b][color=#e74c3c]NOTES[/color][/b]
 [list]
@@ -76,6 +76,9 @@ FULL_TEXT = """[center][b][color=#6aaccf]Quiet River (1971) — 1080p BluRay FLA
 [*]AUDIO 1 was dithered to 16-bit from 24-bit FLAC 1.0.
 
 [/list]
+
+[b][color=#e74c3c]PROOFS[/color][/b]
+Comparisons: [url=https://slow.pics/c/aaaa]Source vs Encode[/url]
 
 [b][color=#e74c3c]x264 LOGS[/color][/b]
 [spoiler][code]
@@ -237,14 +240,14 @@ class Build(DescribeCase):
         d = self.film(codec="x265", compare={"baked": True, "extra": [str(self.media / "A.1990.1080p-GRP.mkv") + "|GRP"], "labels": True})
         (d / "x265.log").write_text("encoded 100 frames in 10.00s (2.00 fps), 9000.10 kb/s, Avg QP:20.00\n", encoding="utf-8")
         text = self.show(d)["text"]
-        self.assertIn("]Source vs Source Baked vs My Encode vs GRP[/url]", text)
+        self.assertIn("]Source vs Source Baked vs Encode vs GRP[/url]", text)
         self.assertIn("x265 LOGS", text)
 
     def test_missing_link_is_a_row_and_a_warning_but_not_text(self) -> None:
         shown = self.show(self.film(links=("aaaa",)))
         self.assertEqual([(r["id"], r["url"]) for r in shown["model"]["comps"]],
                          [("comp-1", "https://slow.pics/c/aaaa"), ("comp-2", "")])
-        self.assertNotIn("My Encode", shown["text"])
+        self.assertNotIn("Source vs Encode vs", shown["text"])
         self.assertIn("link_missing", self.codes(shown))
 
     def test_plain_comparison_made_last_keeps_the_releases_from_the_history(self) -> None:
@@ -253,7 +256,7 @@ class Build(DescribeCase):
                       compare_history=[{"baked": False, "extra": [extra], "labels": True, "at": "2026-01-01T00:00:00"}])
         rows = self.show(d)["model"]["comps"]
         self.assertEqual([(r["id"], r["title"], r["url"][-4:]) for r in rows],
-                         [("comp-2", "Source vs Encode", "bbbb"), ("comp-1", "Source vs My Encode vs OTHER", "aaaa")])
+                         [("comp-2", "Source vs Encode", "bbbb"), ("comp-1", "Source vs Encode vs OTHER", "aaaa")])
 
     def test_size_survives_an_offline_source(self) -> None:
         d = self.film()
@@ -310,10 +313,10 @@ class CapturedLinks(DescribeCase):
     def test_titles_follow_what_was_compared(self) -> None:
         d = self.film(links=())
         self.add(d, "other")
-        self.assertEqual(self.rows(d), [("comp-2", "Source vs Encode", ""), ("comp-1", "Source vs My Encode vs OTHER", "other")])
+        self.assertEqual(self.rows(d), [("comp-2", "Source vs Encode", ""), ("comp-1", "Source vs Encode vs OTHER", "other")])
         self.compare(d)
         self.add(d, "plain")
-        expected = [("comp-2", "Source vs Encode", "plain"), ("comp-1", "Source vs My Encode vs OTHER", "other")]
+        expected = [("comp-2", "Source vs Encode", "plain"), ("comp-1", "Source vs Encode vs OTHER", "other")]
         self.assertEqual(self.rows(d), expected)
         # a list changed after the upload does not rename the upload
         self.compare(d, "C.1990.1080p.BluRay.x264-CCC.mkv|CCC")
@@ -327,7 +330,7 @@ class CapturedLinks(DescribeCase):
         cfg["compare_history"] = [{"baked": False, "extra": [str(self.media / "Q.1971.1080p-OTHER.mkv") + "|OTHER"], "labels": True}]
         (d / "film.json").write_text(dump_film(cfg), encoding="utf-8")
         self.add(d, "plain")
-        self.assertEqual(self.rows(d), [("comp-2", "Source vs Encode", "plain"), ("comp-1", "Source vs My Encode vs OTHER", "old")])
+        self.assertEqual(self.rows(d), [("comp-2", "Source vs Encode", "plain"), ("comp-1", "Source vs Encode vs OTHER", "old")])
 
     def test_a_comparison_that_was_never_uploaded_adds_no_source(self) -> None:
         d = self.film(links=())
@@ -353,7 +356,7 @@ class OwnReleases(DescribeCase):
         shown = self.show(d)
         self.assertEqual([r["name"] for r in shown["model"]["sources"]],
                          ["Quiet.River.1971.1080p.BluRay.REMUX.AVC.FLAC.1.0-REMUXER", "Quiet.River.1971.1080p.BluRay.x264-OTHER"])
-        self.assertIn("]Source vs My Encode vs old1 vs old2 vs old3 vs test vs OTHER[/url]", shown["text"])
+        self.assertIn("]Source vs Encode vs old1 vs old2 vs old3 vs test vs OTHER[/url]", shown["text"])
         self.assertNotRegex(shown["text"], "thanks (ZZ|kH|WHO)")
         self.assertEqual(shown["warnings"], [])
 
@@ -363,7 +366,7 @@ class OwnReleases(DescribeCase):
         files = (read_film(d)["source"], r"D:\old_work\%s\%s.mkv" % (d.name, d.name), str(self.media / "Q.1971.1080p-OTHER.mkv"))
         (d / "compare.vpy").write_text("".join('c%d = core.bs.VideoSource(r"%s")\n' % x for x in enumerate(files)), encoding="utf-8")
         shown = self.show(d)
-        self.assertEqual([r["title"] for r in shown["model"]["comps"]], ["Source vs Encode", "Source vs My Encode vs OTHER"])
+        self.assertEqual([r["title"] for r in shown["model"]["comps"]], ["Source vs Encode", "Source vs Encode vs OTHER"])
         self.assertEqual(len(shown["model"]["sources"]), 2)
 
     def test_rows_from_before_the_rule_go_away(self) -> None:
@@ -513,7 +516,7 @@ class Warnings(DescribeCase):
         d = self.film()
         shown = self.save(d, {
             "sources": [{"name": r"F:\T\Film 1970 1080p AAC-mHDgz.mkv", "provides": "Subtitles", "credit": ""}],
-            "comps": [{"id": "comp-2", "title": "Source vs My Encode vs STRANGER", "url": "https://slow.pics/c/aaaa"}],
+            "comps": [{"id": "comp-2", "title": "Source vs Encode vs STRANGER", "url": "https://slow.pics/c/aaaa"}],
             "notes": [{"text": "French subtitles from Source 9."}]})
         found = {w["code"]: w for w in shown["warnings"]}
         self.assertLessEqual({"source_no_credit", "source_path", "comp_label_unknown", "link_duplicate", "note_source_number"}, set(found))
@@ -608,7 +611,6 @@ class Import(DescribeCase):
             ("Quiet.River.1971.1080p.BluRay.REMUX.AVC.FLAC.1.0-REMUXER", "Offline.1971.1080p.BluRay.REMUX-REMUXER"),
             ("[/size][/quote]\n", "[*][b]Source 3:[/b] [color=#B4C0CC]Clip 1970 VoStFr AAC-mHDgz.mkv[/color] (Subtitles (French)) - thanks mHDgz!\n"
                                   "[*][b]Source 4:[/b] [color=#B4C0CC]iTunes, MUBI[/color] (Subtitles) - thanks helper!\n\n[/size][/quote]\n"),
-            ("vs My Encode vs OTHER", "vs Encode vs OTHER"),
             ("[*]Encode size is 60%", "[*]Dirty lines at top fixed with bbmod, see image 2 and 8 for reference.\n[*]Encode size is 60%"),
             ("[*]AUDIO 1", "[*]English subtitles OCR-ed from Source 1.\n[*]AUDIO 1"),
         ):
@@ -643,7 +645,7 @@ class Import(DescribeCase):
         d = self.film()
         text = FULL_TEXT.replace("Quiet.River.1971.1080p.BluRay.REMUX.AVC.FLAC.1.0-REMUXER", "XXXXX").replace("REMUXER!", "XXX!")
         text = text.replace("Quiet.River.1971.1080p.BluRay.x264-OTHER", "XXXXX").replace("OTHER!", "XXX!")
-        text = text.replace("https://slow.pics/c/aaaa", "SLOWPICSLINK").replace("vs My Encode vs OTHER", "vs My Encode vs XXXXX")
+        text = text.replace("https://slow.pics/c/aaaa", "SLOWPICSLINK").replace("Source vs Encode vs OTHER", "Source vs Encode vs XXXXX")
         (d / "descriere.txt").write_text(text, encoding="utf-8")
         shown = self.show(d, "--import")
         self.assertEqual(shown["text"], FULL_TEXT)
@@ -723,7 +725,7 @@ class Series(DescribeCase):
     def test_import_of_a_pasted_series(self) -> None:
         one, two = self.episodes(2)
         built = self.show(one, "--series", str(two))["text"]
-        pasted = built.replace("Fight for City S01", "ep2").replace("ep2]Source", "typed]Source").replace("episodes was", "episodes were")
+        pasted = built.replace("Fight for City S01", "ep2").replace("episodes was", "episodes were")
         for d in (one, two):
             (d / "descriere.txt").write_text(pasted, encoding="utf-8")
         self.assertIn("series_text", self.codes(self.show(one)))
@@ -833,6 +835,76 @@ class DoviSummary(DescribeCase):
         self.assertIn("dovi_tool summary EP 02", text)
         self.assertEqual(text.count("[code]"), 4)
         self.assertEqual([x["episode"] for x in description.parse_description(text)["dovi"]], [1, 2])
+
+
+class Proofs(DescribeCase):
+    def test_proofs_copy_only_the_plain_source_vs_encode_slowpics_link(self):
+        shown = self.show(self.film())
+        text = shown["text"]
+        self.assertIn("[b][color=#e74c3c]PROOFS[/color][/b]\n"
+                      "Comparisons: [url=https://slow.pics/c/aaaa]Source vs Encode[/url]", text)
+        proof = text.split("[b][color=#e74c3c]PROOFS[/color][/b]")[1].split("[b][color=#e74c3c]x264 LOGS")[0]
+        self.assertNotIn("bbbb", proof)
+        self.assertNotIn("OTHER", proof)
+        self.assertEqual([(p["url"], p["title"]) for p in description.parse_description(text)["proofs"]],
+                         [("https://slow.pics/c/aaaa", "Source vs Encode")])
+
+    def test_no_plain_link_means_no_proofs_block(self):
+        d = self.film(links=(), extra=("Quiet.River.1971.1080p.BluRay.x264-OTHER.mkv|OTHER|+12",))
+        self.assertNotIn("PROOFS", self.show(d)["text"])
+
+    def test_the_proofs_block_also_works_in_a_series(self):
+        one = self.film("Show.2001.S01E01.1080p.BluRay.x264-Clear", title="Show (2001)", extra=(), links=("ep1",))
+        two = self.film("Show.2001.S01E02.1080p.BluRay.x264-Clear", title="Show (2001)", extra=(), links=("ep2",))
+        text = self.show(one, "--series", str(two))["text"]
+        self.assertIn("[b][color=#e74c3c]PROOFS[/color][/b]\nComparisons: "
+                      "[url=https://slow.pics/c/ep1]Source vs Encode Episode 1[/url] || "
+                      "[url=https://slow.pics/c/ep2]Source vs Encode Episode 2[/url]", text)
+
+    def test_an_old_saved_my_encode_plain_title_is_normalized_and_used_as_proof(self):
+        d = self.film()
+        plain = next(r for r in self.show(d)["model"]["comps"] if r["title"] == "Source vs Encode")
+        cfg = read_film(d)
+        cfg["description"] = {"comps": [{"id": plain["id"], "origin": "auto", "title": "Source vs My Encode",
+                                          "url": plain["url"], "edited": ["title"]}]}
+        (d / "film.json").write_text(dump_film(cfg), encoding="utf-8")
+        shown = self.show(d)
+        self.assertEqual(next(r["title"] for r in shown["model"]["comps"] if r["id"] == plain["id"]),
+                         "Source vs Encode")
+        self.assertIn("Comparisons: [url=https://slow.pics/c/aaaa]Source vs Encode[/url]", shown["text"])
+
+
+class NotePolish(DescribeCase):
+    def test_saved_notes_are_formatted_and_kept_formatted(self):
+        d = self.film()
+        self.save(d, {"notes": [{"key": "", "text": "  english subtitles OCR-ed from Source 1.. "}]})
+        custom = read_film(d)["description"]["notes"]["custom"]
+        self.assertEqual(custom, ["English subtitles OCR-ed from Source 1."])
+        self.assertIn("[*]English subtitles OCR-ed from Source 1.", self.show(d)["text"])
+        self.assertNotIn("Source 1..", self.show(d)["text"])
+
+    def test_an_old_saved_unformatted_note_is_formatted_when_read(self):
+        d = self.film()
+        cfg = read_film(d)
+        cfg["description"] = {"notes": {"custom": ["  english subtitles OCR-ed from Source 1.. "]}}
+        (d / "film.json").write_text(dump_film(cfg), encoding="utf-8")
+        row = next(r for r in self.show(d)["model"]["notes"] if r["key"] == "custom-1")
+        self.assertEqual(row["text"], "English subtitles OCR-ed from Source 1.")
+
+    def test_audio_from_a_source_that_does_not_provide_audio_warns(self):
+        d = self.film()
+        shown = self.save(d, {"notes": [
+            {"key": "", "text": "AUDIO 1 was added from Source 2, converted and dithered to FLAC 16-bit."}]})
+        warning = next(w for w in shown["warnings"] if w["code"] == "note_source_category")
+        self.assertIn("Source 2 does not list audio (only: Comparisons)", warning["message"])
+        self.assertTrue(warning["id"].startswith("custom-"))
+
+    def test_a_long_note_without_sentence_breaks_warns(self):
+        d = self.film()
+        long_note = ("Thai subtitles added from Source 1, retimed and added to the encode Chinese Cantonese and "
+                     "Chinese Mandarin added from Source 1; all other subtitles are from Source 1.")
+        shown = self.save(d, {"notes": [{"key": "", "text": long_note}]})
+        self.assertIn("note_long_sentence", [w["code"] for w in shown["warnings"]])
 
 
 class Feature(unittest.TestCase):

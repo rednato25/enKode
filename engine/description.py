@@ -14,6 +14,106 @@ from .encoder import x265_stats
 from .hdr import dovi_summary
 
 _FMT_OUT = {"ddp": "DD+", "flac": "FLAC", "aac": "AAC"}
+_BBCode_TAG = re.compile(r"(\[[^\[\]\n]*\])")
+
+
+def _plain_parts(text):
+    """Split BBCode tags from the text; formatting never touches the tags."""
+    return _BBCode_TAG.split(str(text or ""))
+
+
+def format_note(text):
+    """Normalize a release note without changing its meaning.
+
+    Collapses spacing, removes spaces before punctuation and repeated punctuation, capitalizes the first
+    letter (and a lower-case start after a sentence end) and adds the final full stop. Idempotent; missing
+    sentence boundaries inside a long note are not guessed (a warning points to them)."""
+    parts = _plain_parts(text)
+    for index, part in enumerate(parts):
+        if part.startswith("["):
+            continue
+        part = re.sub(r"\s+", " ", part)
+        part = re.sub(r"\s+([,.;:!?])", r"\1", part)
+        part = re.sub(r"(?<!\.)\.\.(?!\.)", ".", part)
+        part = re.sub(r",{2,}", ",", part)
+        part = re.sub(r";{2,}", ";", part)
+        part = re.sub(r"!{2,}", "!", part)
+        part = re.sub(r"\?{2,}", "?", part)
+        part = re.sub(r"([,;:])(?=[A-Za-z])", r"\1 ", part)
+        part = re.sub(r"([.!?])(?=[A-Z][a-z])", r"\1 ", part)
+        parts[index] = part
+    text = "".join(parts).strip()
+    if not text:
+        return ""
+    # The first letter outside a BBCode tag, and the first one after a sentence end.
+    parts = _plain_parts(text)
+    capitalized = False
+    for index, part in enumerate(parts):
+        if part.startswith("["):
+            continue
+        if not capitalized:
+            m = re.search(r"[A-Za-z]", part)
+            if m:
+                part = part[:m.start()] + part[m.start()].upper() + part[m.end():]
+                capitalized = True
+        part = re.sub(r"([.!?]\s+)([a-z])(?![a-z]*\d)",
+                      lambda m: m.group(1) + m.group(2).upper(), part)
+        parts[index] = part
+    text = "".join(parts).strip()
+    visible = "".join(part for part in _plain_parts(text) if not part.startswith("[")).strip()
+    if visible and re.search(r"[A-Za-z0-9)\"']$", visible):
+        text += "."
+    return text
+
+
+def _note_clauses(text):
+    """Clauses used to tie a `Source N` to the audio/subtitle/chapter words around it."""
+    for sentence in re.split(r"(?<=[.!?])\s+", str(text or "")):
+        for clause in re.split(r"[;,]", sentence):
+            yield clause
+
+
+def note_style_warnings(text, sources):
+    """[(code, message)] for visible writing problems in one note.
+
+    Long sentences usually mean two sentences were typed without the punctuation between them (the case a
+    formatter cannot safely repair). A Source N used for audio, subtitles or chapters that its provides
+    line does not list is probably a wrong attribution."""
+    out = []
+    text = str(text or "")
+    for sentence in re.split(r"(?<=[.!?])\s+", text):
+        count = len(re.findall(r"\S+", sentence))
+        if count > 25:
+            out.append(("note_long_sentence", "Long sentence (%d words); check for missing punctuation" % count))
+            break
+    categories = (
+        ("Audio", r"\b(?:audio|LPCM|FLAC|DTS(?:-HD)?|TrueHD|Atmos|E?-?AC-?3|DD\+?|AAC|Opus|commentary)\b"),
+        ("Subtitles", r"\b(?:subtitles?|PGS|SRT|OCR(?:-ed)?)\b"),
+        ("Chapters", r"\bchapters?\b"),
+    )
+    seen = set()
+    for clause in _note_clauses(text):
+        nums = [int(n) for n in re.findall(r"\bsource\s+(\d+)\b", clause, re.I)]
+        if not nums:
+            continue
+        used = [name for name, pattern in categories if re.search(pattern, clause, re.I)]
+        if not used or (len(used) > 1 and len(set(nums)) > 1):
+            continue
+        for number in nums:
+            if number < 1 or number > len(sources):
+                continue
+            provides = str(sources[number - 1].get("provides") or "").strip()
+            if not provides:
+                continue
+            for name in used:
+                listed = {"Audio": r"\baudio\b", "Subtitles": r"\bsubtitles?\b", "Chapters": r"\bchapters?\b"}[name]
+                if re.search(listed, provides, re.I):
+                    continue
+                message = "Source %d does not list %s (only: %s)" % (number, name.lower(), provides)
+                if (number, name) not in seen:
+                    seen.add((number, name))
+                    out.append(("note_source_category", message))
+    return out
 
 
 def audio_note_groups(cfg):
@@ -487,6 +587,8 @@ DEFAULT_TEMPLATE = """[center][b][color=#6aaccf]{{ title }}{% if year %} ({{ yea
 [/list]
 {% endif %}
 
+{{ proofs }}
+
 {{ logs }}
 """
 
@@ -577,14 +679,20 @@ def dovi_log_text(episode, summary):
     return "[b][color=#e74c3c]%s[/color][/b]\n[spoiler][code]\n%s\n[/code][/spoiler]" % (title, "\n".join(lines))
 
 
-def render_description(template, head, sources, comps, notes, logs, dovi=()):
+def render_description(template, head, sources, comps, notes, logs, dovi=(), proofs=""):
     """Fill the template. head: title, year, tail, basename_no_ext, video_bitrate, ...; the rest are rows of the
     model that are shown. An empty section disappears together with its heading."""
     t, log_block = upgrade_template(template.replace("\r\n", "\n"))
+    if not re.search(r"\{\{\s*proofs\s*\}\}", t):
+        if re.search(r"\{\{\s*logs\s*\}\}", t):
+            t = re.sub(r"(\{\{\s*logs\s*\}\})", "{{ proofs }}\n\n" + r"\1", t, count=1)
+        elif re.search(r"\{\{\s*notes\s*\}\}", t):
+            t = re.sub(r"(\{\{\s*notes\s*\}\})", r"\1" + "\n\n{{ proofs }}", t, count=1)
     values = dict(head)
     values["sources"] = "\n".join(source_line(n, row) for n, row in enumerate(sources, 1))
     values["comps"] = "\n".join(comp_line(row) for row in comps)
     values["notes"] = "\n".join("[*]" + text for text in notes)
+    values["proofs"] = proofs or ""
     blocks = [log_text(log_block, *log) for log in logs]
     blocks += [dovi_log_text(episode, summary) for episode, summary in dovi]
     values["logs"] = "\n\n".join(block for block in blocks if block)
@@ -674,7 +782,7 @@ def _static_lines():
 def parse_description(text):
     """Rows of an existing descriere.txt. Lines it does not understand go to ``unparsed`` as {line, text}."""
     out = {"title": "", "file_name": "", "bitrate": "", "sources": [], "comps": [], "notes": [], "logs": [],
-           "dovi": [], "unparsed": []}
+           "dovi": [], "proofs": [], "unparsed": []}
     static = _static_lines()
     section, block, code = "", None, False
     for number, raw in enumerate(text.replace("\r\n", "\n").split("\n"), 1):
@@ -703,7 +811,7 @@ def parse_description(text):
             block = {"episode": int(m.group(1)) if m.group(1) else None, "lines": []}
             out["dovi"].append(block)
             continue
-        if plain.upper().rstrip(":") in ("COMPS", "NOTES"):
+        if plain.upper().rstrip(":") in ("COMPS", "NOTES", "PROOFS"):
             section = plain.lower().rstrip(":")
             continue
         if "[code]" in line and section in ("logs", "dovi") and block is not None:
@@ -723,6 +831,13 @@ def parse_description(text):
         if section == "comps" and links:
             out["comps"] += [{"url": u.strip(), "title": t.strip(), "line": number, "raw": line} for u, t in links]
             continue
+        if section == "proofs":
+            if links:
+                out["proofs"] += [{"url": u.strip(), "title": t.strip(), "line": number, "raw": line} for u, t in links]
+                continue
+            if re.match(r"(?i)^(?:comparisons|plots)\s*:", plain):
+                continue
+            section = ""
         if section == "notes":
             note = re.sub(r"^(?:\[list\])?\s*(?:\[\*\])?\s*", "", line)
             closed = note.endswith("[/list]")

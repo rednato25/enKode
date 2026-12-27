@@ -141,7 +141,7 @@ describe("description form", () => {
     expect(screen.getByText("No credit.")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Copy BBCode" }));
     expect(write.mock.calls[0][0]).toContain("[color=#B4C0CC]Film.1990.x264-GRP[/color] (Comparisons)\n");
-    expect(screen.getByText(/^Copied without/).textContent).toContain("credit for Source 2, link for Source vs My Encode vs GRP");
+    expect(screen.getByText(/^Copied without/).textContent).toContain("credit for Source 2, link for Source vs Encode vs GRP");
     await waitFor(() => expect(saves()).toHaveLength(1));
     await user.click(screen.getByRole("button", { name: "Thank GRP" }));
     expect(screen.queryByText("No credit.")).toBeNull();

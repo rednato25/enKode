@@ -23,6 +23,8 @@
 {% endif %}
 
 
+{{ proofs }}
+
 {{ logs }}
 
 [center][color=#e74c3c]▼[/color] Thank you all for the sources. Enjoy! [color=#e74c3c]▼[/color][/center]
