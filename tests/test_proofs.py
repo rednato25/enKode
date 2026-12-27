@@ -74,7 +74,9 @@ class ProofStore(unittest.TestCase):
         self.assertEqual(entry["fingerprint"], proofs.fingerprint(self.groups["bitrate"]))
         self.assertTrue(entry["at"].endswith("Z"))
         self.assertEqual(cfg["links"]["proofs_browser_id"], calls[0][2])
-        self.assertEqual(proofs.proof_lines(release), ["▲ [url=https://slow.pics/c/fakebitrate]Bitrate Source vs Encode[/url] ▲"])
+        self.assertEqual(proofs.proof_lines(release), [
+            "[color=#1abc9c]★[/color] [url=https://slow.pics/c/fakebitrate]Bitrate Source vs Encode[/url] [color=#1abc9c]★[/color]",
+        ])
 
         again = self.release()
         self.assertEqual(proofs.ensure_proof_links(again, uploader=uploader), [])
@@ -102,8 +104,8 @@ class ProofStore(unittest.TestCase):
         self.assertEqual([url for _, url in proofs.proof_links_for(read_film(self.d), self.d)],
                          ["https://slow.pics/c/plots", "https://slow.pics/c/bitrate"])
         self.assertEqual(proofs.proof_lines(release), [
-            "◆ [url=https://slow.pics/c/plots]Plots Source vs Encode[/url] ◆",
-            "▲ [url=https://slow.pics/c/bitrate]Bitrate Source vs Encode[/url] ▲",
+            "[color=#f1c40f]★[/color] [url=https://slow.pics/c/plots]Plots Source vs Encode[/url] [color=#f1c40f]★[/color]",
+            "[color=#1abc9c]★[/color] [url=https://slow.pics/c/bitrate]Bitrate Source vs Encode[/url] [color=#1abc9c]★[/color]",
         ])
 
     def test_a_failed_upload_keeps_the_old_state_and_returns_the_problem(self):

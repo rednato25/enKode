@@ -39,7 +39,7 @@ GROUPS = {
 }
 KINDS = ("plots", "bitrate")
 LABELS = {"plots": "Plots", "bitrate": "Bitrate"}
-SYMBOLS = {"plots": "◆", "bitrate": "▲"}
+PROOF_STYLES = {"plots": ("★", "#f1c40f"), "bitrate": ("★", "#1abc9c")}
 PROOF_TITLE = re.compile(r"^(?:Plots|Bitrate) Source vs Encode(?: Episode \d+)?$")
 
 
@@ -117,9 +117,10 @@ def proof_lines(release):
             if not url:
                 continue
             episode = " Episode %d" % film.episode if release.series and film.episode else ""
-            symbol = SYMBOLS[kind]
+            symbol, colour = PROOF_STYLES[kind]
+            mark = "[color=%s]%s[/color]" % (colour, symbol)
             out.append("%s [url=%s]%s Source vs Encode%s[/url] %s"
-                       % (symbol, url, LABELS[kind], episode, symbol))
+                       % (mark, url, LABELS[kind], episode, mark))
     return out
 
 

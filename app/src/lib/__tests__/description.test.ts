@@ -118,8 +118,8 @@ describe("composeText gives the engine's text", () => {
   });
 
   const plain = "[color=#e74c3c]▼[/color] [url=https://slow.pics/c/one]Source vs Encode[/url] [color=#e74c3c]▼[/color]";
-  const plots = "◆ [url=https://slow.pics/c/plots]Plots Source vs Encode[/url] ◆";
-  const bitrate = "▲ [url=https://slow.pics/c/bitrate]Bitrate Source vs Encode[/url] ▲";
+  const plots = "[color=#f1c40f]★[/color] [url=https://slow.pics/c/plots]Plots Source vs Encode[/url] [color=#f1c40f]★[/color]";
+  const bitrate = "[color=#1abc9c]★[/color] [url=https://slow.pics/c/bitrate]Bitrate Source vs Encode[/url] [color=#1abc9c]★[/color]";
 
   it("keeps the engine-owned Plots and Bitrate proof links under COMPS", () => {
     const withProofs = descriptionText({ comps: [plain, plots, bitrate] });
@@ -143,7 +143,7 @@ describe("composeText gives the engine's text", () => {
   });
 
   it("keeps series proof labels as the engine wrote them", () => {
-    const episode = "◆ [url=https://slow.pics/c/ep1]Plots Source vs Encode Episode 1[/url] ◆";
+    const episode = "[color=#f1c40f]★[/color] [url=https://slow.pics/c/ep1]Plots Source vs Encode Episode 1[/url] [color=#f1c40f]★[/color]";
     const withProof = descriptionText({ comps: [plain, episode] });
     expect(proofLines(withProof)).toEqual([episode]);
     expect(composeText(withProof, base, base)).toBe(withProof);

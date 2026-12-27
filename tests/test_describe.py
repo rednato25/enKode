@@ -864,8 +864,8 @@ class Proofs(DescribeCase):
         self.assertEqual(block, [
             "[color=#e74c3c]▼[/color] [url=https://slow.pics/c/aaaa]Source vs Encode[/url] [color=#e74c3c]▼[/color]",
             "[color=#e74c3c]▼[/color] [url=https://slow.pics/c/bbbb]Source vs Encode vs OTHER[/url] [color=#e74c3c]▼[/color]",
-            "◆ [url=https://slow.pics/c/plots1]Plots Source vs Encode[/url] ◆",
-            "▲ [url=https://slow.pics/c/bitrate1]Bitrate Source vs Encode[/url] ▲",
+            "[color=#f1c40f]★[/color] [url=https://slow.pics/c/plots1]Plots Source vs Encode[/url] [color=#f1c40f]★[/color]",
+            "[color=#1abc9c]★[/color] [url=https://slow.pics/c/bitrate1]Bitrate Source vs Encode[/url] [color=#1abc9c]★[/color]",
         ])
         parsed = description.parse_description(text)
         self.assertEqual([r["title"] for r in parsed["comps"]], ["Source vs Encode", "Source vs Encode vs OTHER"])
@@ -892,10 +892,10 @@ class Proofs(DescribeCase):
             self.store_proof(d, "plots", "https://slow.pics/c/plots%d" % n)
             self.store_proof(d, "bitrate", "https://slow.pics/c/bitrate%d" % n)
         text = self.show(one, "--series", str(two))["text"]
-        self.assertIn("◆ [url=https://slow.pics/c/plots1]Plots Source vs Encode Episode 1[/url] ◆", text)
-        self.assertIn("◆ [url=https://slow.pics/c/plots2]Plots Source vs Encode Episode 2[/url] ◆", text)
-        self.assertIn("▲ [url=https://slow.pics/c/bitrate1]Bitrate Source vs Encode Episode 1[/url] ▲", text)
-        self.assertIn("▲ [url=https://slow.pics/c/bitrate2]Bitrate Source vs Encode Episode 2[/url] ▲", text)
+        self.assertIn("[color=#f1c40f]★[/color] [url=https://slow.pics/c/plots1]Plots Source vs Encode Episode 1[/url] [color=#f1c40f]★[/color]", text)
+        self.assertIn("[color=#f1c40f]★[/color] [url=https://slow.pics/c/plots2]Plots Source vs Encode Episode 2[/url] [color=#f1c40f]★[/color]", text)
+        self.assertIn("[color=#1abc9c]★[/color] [url=https://slow.pics/c/bitrate1]Bitrate Source vs Encode Episode 1[/url] [color=#1abc9c]★[/color]", text)
+        self.assertIn("[color=#1abc9c]★[/color] [url=https://slow.pics/c/bitrate2]Bitrate Source vs Encode Episode 2[/url] [color=#1abc9c]★[/color]", text)
         self.assertLess(text.index("plots1"), text.index("plots2"))
         self.assertLess(text.index("plots2"), text.index("bitrate1"))
         self.assertLess(text.index("bitrate1"), text.index("bitrate2"))
