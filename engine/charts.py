@@ -9,6 +9,7 @@ from pathlib import Path
 from . import paths
 from .core import progress_line
 from .config import fps_float
+from .proofs import ensure_film_proofs
 
 WIDTH, HEIGHT = 1920, 900
 LEFT, TOP, RIGHT, BOTTOM = 150, 90, 50, 80
@@ -146,8 +147,7 @@ def cmd_plot(a):
     for x in out:
         print("plot: %s (%d KB)" % (x, x.stat().st_size // 1024 if x.is_file() else 0))
     if out:
-        from .describe import load_release
-        from .proofs import ensure_proof_links
-        for problem in ensure_proof_links(load_release(str(d))):
+        _, errors = ensure_film_proofs(cfg, d)
+        for problem in errors:
             print("proof upload: %s" % problem)
         print("plot proof links are saved under COMPS in the description")

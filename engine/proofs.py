@@ -140,6 +140,10 @@ def _error_text(exc):
         text = exc.read().decode("utf-8", "replace")
     except Exception:
         text = ""
+    try:
+        exc.close()
+    except Exception:
+        pass
     return "slow.pics HTTP %s%s" % (getattr(exc, "code", "?"), (": " + text[:300]) if text else "")
 
 
@@ -222,56 +226,65 @@ def upload_proof(kind, groups, name, browser_id, timeout=45, base_url=BASE_URL):
     return {"url": "%s/c/%s" % (base, key), "key": key}
 
 
-def ensure_proof_links(release, uploader=None, timeout=45):
-    """Upload missing or changed plot pairs and store their URLs in each film's film.json.
+def ensure_film_proofs(cfg, d, uploader=None, timeout=45):
+    """Upload missing or changed plot pairs of one film; returns (new cfg, errors).
 
     Network or server errors are collected and returned; they never stop the description.
     """
+    d = Path(d)
     uploader = uploader or upload_proof
     errors = []
+    try:
+        groups = proof_groups(d)
+        links = _links(cfg)
+        stored = links.get("proofs") if isinstance(links.get("proofs"), dict) else {}
+        browser_id = str(links.get("proofs_browser_id") or "")
+        updates = {}
+        for kind in KINDS:
+            items = groups.get(kind)
+            if not items:
+                continue
+            digest = fingerprint(items)
+            old = stored.get(kind)
+            if isinstance(old, dict) and old.get("fingerprint") == digest \
+                    and str(old.get("url") or "").startswith(BASE_URL + "/c/"):
+                continue
+            if not browser_id:
+                browser_id = str(uuid.uuid4())
+            name = str(cfg.get("name") or d.name)
+            try:
+                answer = uploader(kind, items, name, browser_id, timeout)
+                url = str(answer.get("url") or "") if isinstance(answer, dict) else ""
+                if not url.startswith(BASE_URL + "/c/"):
+                    raise ProofUploadError("no slow.pics link in the upload answer")
+            except Exception as exc:  # a failed proof must not stop a description
+                errors.append("%s %s: %s" % (name, LABELS[kind], exc))
+                continue
+            updates[kind] = {
+                "url": url, "key": str(answer.get("key") or url.rsplit("/", 1)[-1]),
+                "fingerprint": digest, "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
+            }
+        if updates:
+            def change(latest, updates=updates, browser_id=browser_id):
+                links = latest.get("links")
+                if not isinstance(links, dict):
+                    links = latest["links"] = {}
+                proofs = links.get("proofs")
+                if not isinstance(proofs, dict):
+                    proofs = links["proofs"] = {}
+                proofs.update(updates)
+                links["proofs_browser_id"] = browser_id
+                return True
+            cfg = update_film(d, change)
+    except OSError as exc:
+        errors.append("%s proofs: %s" % (d.name, exc))
+    return cfg, errors
+
+
+def ensure_proof_links(release, uploader=None, timeout=45):
+    """Upload the missing or changed plot pairs of every film of a release; returns the problems."""
+    errors = []
     for film in release.films:
-        try:
-            groups = proof_groups(film.d)
-            links = _links(film.cfg)
-            stored = links.get("proofs") if isinstance(links.get("proofs"), dict) else {}
-            browser_id = str(links.get("proofs_browser_id") or "")
-            updates = {}
-            for kind in KINDS:
-                items = groups.get(kind)
-                if not items:
-                    continue
-                digest = fingerprint(items)
-                old = stored.get(kind)
-                if isinstance(old, dict) and old.get("fingerprint") == digest \
-                        and str(old.get("url") or "").startswith(BASE_URL + "/c/"):
-                    continue
-                if not browser_id:
-                    browser_id = str(uuid.uuid4())
-                name = str(film.cfg.get("name") or film.d.name)
-                try:
-                    answer = uploader(kind, items, name, browser_id, timeout)
-                    url = str(answer.get("url") or "") if isinstance(answer, dict) else ""
-                    if not url.startswith(BASE_URL + "/c/"):
-                        raise ProofUploadError("no slow.pics link in the upload answer")
-                except Exception as exc:  # a failed proof must not stop a description
-                    errors.append("%s %s: %s" % (name, LABELS[kind], exc))
-                    continue
-                updates[kind] = {
-                    "url": url, "key": str(answer.get("key") or url.rsplit("/", 1)[-1]),
-                    "fingerprint": digest, "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
-                }
-            if updates:
-                def change(cfg, updates=updates, browser_id=browser_id):
-                    links = cfg.get("links")
-                    if not isinstance(links, dict):
-                        links = cfg["links"] = {}
-                    proofs = links.get("proofs")
-                    if not isinstance(proofs, dict):
-                        proofs = links["proofs"] = {}
-                    proofs.update(updates)
-                    links["proofs_browser_id"] = browser_id
-                    return True
-                film.cfg = update_film(film.d, change)
-        except OSError as exc:
-            errors.append("%s proofs: %s" % (film.d.name, exc))
+        film.cfg, film_errors = ensure_film_proofs(film.cfg, film.d, uploader, timeout)
+        errors += film_errors
     return errors
