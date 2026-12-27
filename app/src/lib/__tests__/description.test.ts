@@ -119,7 +119,7 @@ describe("composeText gives the engine's text", () => {
 
   const plain = "[color=#e74c3c]▼[/color] [url=https://slow.pics/c/one]Source vs Encode[/url] [color=#e74c3c]▼[/color]";
   const plots = "[color=#f1c40f]★[/color] [url=https://slow.pics/c/plots]Plots Source vs Encode[/url] [color=#f1c40f]★[/color]";
-  const bitrate = "[color=#1abc9c]★[/color] [url=https://slow.pics/c/bitrate]Bitrate Source vs Encode[/url] [color=#1abc9c]★[/color]";
+  const bitrate = "[color=#1abc9c]▲[/color] [url=https://slow.pics/c/bitrate]Bitrate Source vs Encode[/url] [color=#1abc9c]▲[/color]";
 
   it("keeps the engine-owned Plots and Bitrate proof links under COMPS", () => {
     const withProofs = descriptionText({ comps: [plain, plots, bitrate] });

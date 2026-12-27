@@ -75,7 +75,7 @@ class ProofStore(unittest.TestCase):
         self.assertTrue(entry["at"].endswith("Z"))
         self.assertEqual(cfg["links"]["proofs_browser_id"], calls[0][2])
         self.assertEqual(proofs.proof_lines(release), [
-            "[color=#1abc9c]★[/color] [url=https://slow.pics/c/fakebitrate]Bitrate Source vs Encode[/url] [color=#1abc9c]★[/color]",
+            "[color=#1abc9c]▲[/color] [url=https://slow.pics/c/fakebitrate]Bitrate Source vs Encode[/url] [color=#1abc9c]▲[/color]",
         ])
 
         again = self.release()
@@ -105,7 +105,7 @@ class ProofStore(unittest.TestCase):
                          ["https://slow.pics/c/plots", "https://slow.pics/c/bitrate"])
         self.assertEqual(proofs.proof_lines(release), [
             "[color=#f1c40f]★[/color] [url=https://slow.pics/c/plots]Plots Source vs Encode[/url] [color=#f1c40f]★[/color]",
-            "[color=#1abc9c]★[/color] [url=https://slow.pics/c/bitrate]Bitrate Source vs Encode[/url] [color=#1abc9c]★[/color]",
+            "[color=#1abc9c]▲[/color] [url=https://slow.pics/c/bitrate]Bitrate Source vs Encode[/url] [color=#1abc9c]▲[/color]",
         ])
 
     def test_a_failed_upload_keeps_the_old_state_and_returns_the_problem(self):

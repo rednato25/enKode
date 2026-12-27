@@ -39,7 +39,7 @@ GROUPS = {
 }
 KINDS = ("plots", "bitrate")
 LABELS = {"plots": "Plots", "bitrate": "Bitrate"}
-PROOF_STYLES = {"plots": ("★", "#f1c40f"), "bitrate": ("★", "#1abc9c")}
+PROOF_STYLES = {"plots": ("★", "#f1c40f"), "bitrate": ("▲", "#1abc9c")}
 PROOF_TITLE = re.compile(r"^(?:Plots|Bitrate) Source vs Encode(?: Episode \d+)?$")
 
 
