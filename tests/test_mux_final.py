@@ -90,6 +90,31 @@ class Mux(unittest.TestCase):
         self.assertEqual(self.target, NAME + ".muxing.mkv")
         self.assertFalse(list(self.d.glob("*.muxing.mkv")))
 
+    def test_an_added_track_gets_its_sync_offset_from_the_source_timestamps(self):
+        self.save(self.track(0, added_from={"file": str(self.d / "other.mkv"), "track": 0, "name": "other", "delay_ms": 12314}))
+        self.assertEqual(self.mux(), 0, self.out)
+        sync = self.args.index("--sync")
+        self.assertEqual(self.args[sync:sync + 2], ["--sync", "0:12314"])
+        audio_file = self.args.index(str(self.d / "audio" / "01.ec3"))
+        self.assertLess(sync, audio_file)
+
+    def test_a_track_added_before_delays_were_stored_gets_its_offset_at_mux(self):
+        self.save(self.track(0, added_from={"file": str(self.d / "other.mkv"), "track": 0, "name": "other"}))
+        (self.d / "other.mkv").write_bytes(b"other")
+        with mock.patch("engine.audio.file_audio_delays", return_value=[12314]) as measure:
+            self.assertEqual(self.mux(), 0, self.out)
+        measure.assert_called_once()
+        cfg = config.read_film(self.d)
+        self.assertEqual(cfg["audio"][0]["added_from"]["delay_ms"], 12314)
+        sync = self.args.index("--sync")
+        self.assertEqual(self.args[sync:sync + 2], ["--sync", "0:12314"])
+
+    def test_the_mux_key_changes_when_an_added_track_delay_changes(self):
+        cfg = self.save(self.track(0, added_from={"file": str(self.d / "other.mkv"), "track": 0, "name": "other", "delay_ms": 0}))
+        before = mux.mux_build_key(cfg, self.d)
+        cfg["audio"][0]["added_from"]["delay_ms"] = 12314
+        self.assertNotEqual(before, mux.mux_build_key(cfg, self.d))
+
     def test_bitrate_plots_run_after_a_successful_mux(self):
         self.save()
         calls = []

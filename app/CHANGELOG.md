@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.19 (2026-12-27)
+
+- Audio → Add audio…: tracks added from another file keep the timestamp offset that file already has. If its audio starts later than its picture (for example a remux delayed with mkvmerge `--sync`), the offset is read per track from the first packets, shown next to **Added from** (e.g. `+12.314 s`), stored as `added_from.delay_ms`, and applied again at mux with mkvmerge `--sync`. Before, transcoding started every added track at zero, so previously synced external audio played early. Existing added tracks without `delay_ms` are measured and filled by `film audio` or the next `film mux`.
+
 ## 0.9.18 (2026-12-27)
 
 - Audio → Add audio…: the file picker now shows the raw files eac3to leaves as well: `.dtshd`, `.dtsma`, `.dts-hd`, `.thd+ac3`, `.w64`, `.rf64`, `.pcm`, `.raw`, `.mlp`, `.ogg`, `.opus`, `.mp3`, `.mp2` (FLAC, WAV, AC3/E-AC3, DTS, THD, MKA, AAC/M4A and the video containers were already there). Raw files are read directly by the audio engine; a raw DTS-HD track has no duration tag, so its result is checked for codec and channels but not length.

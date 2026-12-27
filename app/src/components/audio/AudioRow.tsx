@@ -1,5 +1,6 @@
 import { Fragment, memo, useId, useState } from "react";
 import type { AudioTrackData, Film } from "../../data/types";
+import { addedDelayLabel } from "../../lib/audioFiles";
 import {
   AUDIO_NAME_PRESETS,
   AUDIO_OUTPUTS,
@@ -88,6 +89,11 @@ export const AudioRow = memo(function AudioRow({
           {track.addedFrom ? (
             <div className="audiotracksub audiotrackfrom" title={track.addedFrom.file}>
               Added from {track.addedFrom.name}
+              {track.addedFrom.delayMs ? (
+                <span className="audiotrackdelay" title="The source file already carries this timestamp offset; it is kept when the audio is converted and applied again at mux.">
+                  {" "}· {addedDelayLabel(track.addedFrom.delayMs)}
+                </span>
+              ) : null}
             </div>
           ) : null}
         </td>

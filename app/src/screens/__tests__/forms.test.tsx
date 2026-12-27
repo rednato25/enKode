@@ -94,6 +94,23 @@ describe("AudioScreen", () => {
     expect(screen.getByText("Added from Shanghai.Blues.1984.2160p.CHN.UHD.Blu-ray-DStudio")).toBeTruthy();
   });
 
+  it("shows the timestamp delay kept from the file an audio track was added from", () => {
+    render(
+      audio(
+        audioFilm({
+          track: 3,
+          added_from: {
+            file: "F:\\other\\Shanghai.Blues.CHN.mkv",
+            track: 0,
+            name: "Shanghai.Blues.CHN",
+            delay_ms: 12314,
+          },
+        }),
+      ),
+    );
+    expect(screen.getByText(/\+12\.314 s/)).toBeTruthy();
+  });
+
   it("does not offer Add audio over unsaved edits", async () => {
     const user = userEvent.setup();
     render(audio(audioFilm({})));

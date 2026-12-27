@@ -41,10 +41,11 @@ class AudioAdd(unittest.TestCase):
              "tags": {"language": "eng", "title": "Director's Commentary / FLAC"}},
         ]
 
-    def run_add(self, *files, streams=None):
+    def run_add(self, *files, streams=None, delays=None):
         out = io.StringIO()
         args = types.SimpleNamespace(dir=str(self.d), file=list(files))
-        with mock.patch.object(audio, "ffprobe_json", return_value={"streams": streams if streams is not None else self.streams}):
+        with mock.patch.object(audio, "ffprobe_json", return_value={"streams": streams if streams is not None else self.streams}), \
+             mock.patch.object(audio, "file_audio_delays", side_effect=lambda path, count: list(delays) if delays is not None else [0] * count):
             with contextlib.redirect_stdout(out):
                 try:
                     audio.cmd_audio_add(args)
@@ -64,7 +65,7 @@ class AudioAdd(unittest.TestCase):
         for i, e in enumerate(entries):
             self.assertEqual(e["track"], i)
             self.assertEqual(e["stream"], i + 1)
-            self.assertEqual(e["added_from"], {"file": str(self.other.resolve()), "track": i, "name": self.other.stem})
+            self.assertEqual(e["added_from"], {"file": str(self.other.resolve()), "track": i, "name": self.other.stem, "delay_ms": 0})
             self.assertFalse(e["default"])
             self.assertNotIn("file", e)
             self.assertNotIn("done", e)
@@ -93,6 +94,44 @@ class AudioAdd(unittest.TestCase):
         self.assertEqual(len(self.entries()), 3)
         self.assertIn("already added", self.out)
         self.assertIn("no audio tracks added", self.out)
+
+    def test_the_timestamp_offset_already_in_the_added_file_is_kept_per_track(self):
+        self.assertEqual(self.run_add(str(self.other), delays=[12314, 12374, 0]), 0, self.out)
+        self.assertEqual([e["added_from"]["delay_ms"] for e in self.entries()], [12314, 12374, 0])
+        self.assertIn("delay +12.314 s", self.out)
+        self.assertIn("delay +12.374 s", self.out)
+        self.assertNotIn("delay +0.000", self.out)
+
+    def test_old_added_tracks_get_their_delay_from_the_first_packet(self):
+        cfg = config.read_film(self.d)
+        cfg["audio"] = [
+            {"track": 4, "engine": "skip", "added_from": {"file": str(self.other.resolve()), "track": 0, "name": "other"}},
+            {"track": 5, "engine": "skip", "added_from": {"file": str(self.other.resolve()), "track": 2, "name": "other"}},
+        ]
+        config.save_film(cfg, self.d)
+        with mock.patch.object(audio, "file_audio_delays", return_value=[12314, 12374, 12314]) as measure:
+            self.assertTrue(audio.fill_added_delays(cfg, self.d))
+        measure.assert_called_once_with(self.other.resolve(), 3)
+        self.assertEqual([e["added_from"]["delay_ms"] for e in cfg["audio"]], [12314, 12314])
+        self.assertFalse(audio.fill_added_delays(cfg, self.d))
+
+    def test_first_packet_offsets_are_measured_against_the_video(self):
+        outputs = {"v:0": "0.000000\n", "a:0": "12.314000\n", "a:1": "12.374000\n", "a:2": "12.314000\n"}
+
+        def fake_run(cmd):
+            return types.SimpleNamespace(stdout=outputs[cmd[cmd.index("-select_streams") + 1]])
+
+        with mock.patch.object(audio, "run", side_effect=fake_run):
+            self.assertEqual(audio.file_audio_delays(self.other, 3), [12314, 12374, 12314])
+
+    def test_an_audio_only_file_is_measured_against_its_first_audio_track(self):
+        outputs = {"v:0": "", "a:0": "10.000000\n", "a:1": "10.500000\n"}
+
+        def fake_run(cmd):
+            return types.SimpleNamespace(stdout=outputs[cmd[cmd.index("-select_streams") + 1]])
+
+        with mock.patch.object(audio, "run", side_effect=fake_run):
+            self.assertEqual(audio.file_audio_delays(self.other, 2), [0, 500])
 
     def test_the_film_source_is_not_added_to_itself(self):
         self.assertEqual(self.run_add(str(self.source)), 0, self.out)

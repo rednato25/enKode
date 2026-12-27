@@ -50,7 +50,7 @@ export interface RawAudio {
   suffix?: string;
   mkv_name?: string;
   /** Set when this track is taken from another version or cut instead of the film source. */
-  added_from?: { file?: string; track?: number; name?: string };
+  added_from?: { file?: string; track?: number; name?: string; delay_ms?: number };
 }
 
 export interface RawSubtitle {

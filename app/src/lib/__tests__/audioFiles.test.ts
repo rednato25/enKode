@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AUDIO_SOURCE_EXTENSIONS, isAudioSourceFile } from "../audioFiles";
+import { AUDIO_SOURCE_EXTENSIONS, addedDelayLabel, isAudioSourceFile } from "../audioFiles";
 
 describe("audio file picker", () => {
   it("shows video and raw audio files from eac3to", () => {
@@ -17,5 +17,12 @@ describe("audio file picker", () => {
     expect(isAudioSourceFile("D:\\extract\\poster.jpg")).toBe(false);
     expect(isAudioSourceFile("D:\\extract\\dtshd")).toBe(false);
   });
-});
 
+  it("shows the kept timestamp offset of an added track", () => {
+    expect(addedDelayLabel(12314)).toBe("+12.314 s");
+    expect(addedDelayLabel(2000)).toBe("+2.0 s");
+    expect(addedDelayLabel(-250)).toBe("−0.250 s");
+    expect(addedDelayLabel(0)).toBe("");
+    expect(addedDelayLabel(undefined)).toBe("");
+  });
+});

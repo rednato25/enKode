@@ -184,6 +184,7 @@ export function mapLiveFilm(
           file: item.added_from.file,
           track: item.added_from.track ?? 0,
           name: item.added_from.name ?? item.added_from.file.split(/[\\/]/).pop() ?? item.added_from.file,
+          delayMs: item.added_from.delay_ms ?? 0,
         }
       : undefined,
   }));

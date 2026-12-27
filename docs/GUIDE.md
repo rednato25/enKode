@@ -59,6 +59,8 @@ Codec and tier cannot be changed on an existing film. Create the film again with
 
 **Add audio…** accepts video containers (MKV, M2TS, MP4…) and audio-only files, including raw tracks extracted with eac3to: FLAC, WAV/W64, AC3/E-AC3, DTS, DTS-HD (`.dtshd`, `.dtsma`, `.dts-hd`), TrueHD (`.thd`, `.thd+ac3`), MLP, MKA, AAC/M4A. Raw DTS-HD has no duration tag, so its converted file is checked for codec and channels but not for length; the other tracks are still checked against their source.
 
+If the added file’s audio starts later than its picture (its own container already carries a delay, such as a remux made with mkvmerge `--sync`), enKode reads the first packet timestamp of each audio track and keeps that offset: it is shown as `+12.314 s` next to **Added from** and applied at mux. Converting the track still starts at zero; the delay is restored in the final MKV. Delays from added files made with versions before 0.9.19 are measured and filled by `film audio` or the next mux.
+
 After a new format or bitrate, press **Run audio** again.
 
 ### Subtitles

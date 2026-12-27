@@ -37,3 +37,12 @@ export function isAudioSourceFile(path: string): boolean {
   return AUDIO_SOURCE_EXTENSIONS.some((extension) => name.toLowerCase().endsWith(`.${extension}`));
 }
 
+/** "+12.314 s" for the timestamp offset of an added track; empty when it starts with the picture. */
+export function addedDelayLabel(ms: number | undefined): string {
+  const value = Math.round(Number(ms) || 0);
+  if (!value) return "";
+  const sign = value > 0 ? "+" : "−";
+  const abs = Math.abs(value);
+  const seconds = abs % 1000 === 0 ? (abs / 1000).toFixed(1) : (abs / 1000).toFixed(3);
+  return `${sign}${seconds} s`;
+}

@@ -138,6 +138,76 @@ def entry_source(cfg, e):
     return Path(str(cfg.get("source") or "")), source_index(e)
 
 
+def _first_packet_pts(path, selector):
+    """First packet timestamp of one stream, in seconds; None when the file/stream cannot be read."""
+    try:
+        r = run([paths.FFPROBE, "-v", "error", "-select_streams", selector, "-show_entries", "packet=pts_time",
+                 "-read_intervals", "%+#1", "-of", "default=nw=1:nk=1", str(path)])
+    except Exception:
+        return None
+    for line in (r.stdout or "").splitlines():
+        try:
+            return float(line.strip().rstrip(","))
+        except ValueError:
+            pass
+    return None
+
+
+def file_audio_delays(path, count):
+    """Per audio stream (0-based), how many ms after the picture's first packet it starts.
+
+    Another version's remux may already carry its sync as a timestamp offset (for example mkvmerge
+    --sync made the tracks start at 12.314 s while the video starts at 0). Transcoding normally resets
+    the audio to zero, so the offset has to be kept and put back at mux. In an audio-only file the
+    earliest audio stream is the reference."""
+    pts = [_first_packet_pts(path, "a:%d" % i) for i in range(max(0, int(count)))]
+    reference = _first_packet_pts(path, "v:0")
+    if reference is None:
+        reference = next((p for p in pts if p is not None), None)
+    if reference is None:
+        return [0] * len(pts)
+    return [int(round((p - reference) * 1000)) if p is not None else 0 for p in pts]
+
+
+def added_delay_ms(e):
+    """The stored delay of an added track in milliseconds (0 when none was recorded)."""
+    added = e.get("added_from") if isinstance(e, dict) else None
+    if not isinstance(added, dict):
+        return 0
+    try:
+        return int(added.get("delay_ms") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def fill_added_delays(cfg, d):
+    """Record missing delays on tracks added before delay_ms existed; True when film.json must be saved.
+
+    The converted audio is already on disk and starts at zero; mux adds this delay with --sync. Tracks
+    whose added file is gone are left alone."""
+    groups = {}
+    for e in cfg.get("audio") or []:
+        origin = e.get("added_from")
+        if not isinstance(origin, dict) or "delay_ms" in origin or not origin.get("file"):
+            continue
+        path = Path(str(origin["file"]))
+        if not path.is_file():
+            continue
+        key = os.path.normcase(os.path.abspath(str(path)))
+        groups.setdefault(key, [path, []])[1].append((e, int(origin.get("track") or 0)))
+    changed = False
+    for path, items in groups.values():
+        delays = file_audio_delays(path, max(track for _, track in items) + 1)
+        for e, track in items:
+            delay = delays[track] if track < len(delays) else 0
+            e["added_from"]["delay_ms"] = delay
+            changed = True
+            if delay:
+                print("audio [%d]: source starts %+.3f s after the picture; the delay is kept for the mux" % (
+                    int(e.get("track") or 0) + 1, delay / 1000.0))
+    return changed
+
+
 def primary_index(aud):
     for i, a in enumerate(aud):
         if int((a.get("disposition") or {}).get("default") or 0) == 1 and not is_commentary(a):
@@ -770,6 +840,8 @@ def _ask_commentary_names(cfg, d):
 def cmd_audio(a):
     """Convert the audio tracks as planned. Each one is saved when it is ready; any failure is the exit code."""
     cfg, d = load_film(a.dir)
+    if fill_added_delays(cfg, d):
+        save_film(cfg, d)
     adir = d / "audio"
     adir.mkdir(exist_ok=True)
     if not a.dry and not getattr(a, "no_ask", False) and (sys.stdin.isatty() or os.environ.get("FILM_ASK") == "1"):
@@ -848,6 +920,7 @@ def cmd_audio_add(a):
         streams = [s for s in ffprobe_json(path).get("streams", []) if s.get("codec_type") == "audio"]
         if not streams:
             die("no audio tracks in %s" % path)
+        delays = file_audio_delays(path, len(streams))
         entries, _primary = build_audio_entries(streams, tier, defaults)
         for i, e in enumerate(entries):
             origin_key = (key, i)
@@ -862,7 +935,7 @@ def cmd_audio_add(a):
                 name = "%s Mix" % e["label"] if e.get("label") not in (None, "", "?") else "Alternate Mix"
                 e["desc"] = (e.get("desc") or "").replace("Original Mix", name)
                 e["mkv_name"] = name
-            e["added_from"] = {"file": str(path), "track": i, "name": path.stem}
+            e["added_from"] = {"file": str(path), "track": i, "name": path.stem, "delay_ms": delays[i]}
             seen.add(origin_key)
             planned.append(e)
     if not planned:
@@ -873,9 +946,10 @@ def cmd_audio_add(a):
     print("added %d audio track%s to film.json:" % (len(planned), "" if len(planned) == 1 else "s"))
     for e in planned:
         origin = e["added_from"]
-        print("  [%d] %s %s %s (%s), from %s audio stream %d" % (
+        delay = " — delay %+.3f s" % (origin["delay_ms"] / 1000.0) if origin.get("delay_ms") else ""
+        print("  [%d] %s %s %s (%s), from %s audio stream %d%s" % (
             e["track"] + 1, e.get("src"), e.get("label"), e.get("lang"), e.get("mkv_name"),
-            origin["name"], int(origin["track"]) + 1))
+            origin["name"], int(origin["track"]) + 1, delay))
     print("set Leave out for the ones not needed, then run film audio")
 
 
