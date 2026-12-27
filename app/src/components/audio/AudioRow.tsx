@@ -195,6 +195,23 @@ export const AudioRow = memo(function AudioRow({
                 spellCheck={false}
               />
             </Field>
+            {track.addedFrom ? (
+              <Field
+                label="Delay (ms)"
+                htmlFor={`${id}-delay`}
+                info="Audio starts this many milliseconds after the picture. Positive delays it, negative plays it earlier. Saving then running mux applies it; the audio is not converted again."
+              >
+                <input
+                  id={`${id}-delay`}
+                  className="inp"
+                  value={draft.delayMs}
+                  inputMode="numeric"
+                  aria-label={`Delay in milliseconds for track ${number}`}
+                  onChange={(event) => change({ delayMs: event.target.value })}
+                  spellCheck={false}
+                />
+              </Field>
+            ) : null}
             <Field label="Downmix" htmlFor={`${id}-downmix`} info="Channels to mix down to, for example 6. Empty keeps the source layout.">
               <input
                 id={`${id}-downmix`}

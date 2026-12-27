@@ -988,6 +988,19 @@ def _apply_audio_field(e, key, value):
         invalidate = value != (e.get("layout") or "")
         e["layout"] = value
         return "layout=%s" % (value or 'from the source'), invalidate
+    if key in ("delay", "delay_ms"):
+        origin = e.get("added_from")
+        if not isinstance(origin, dict):
+            die("delay can only be changed on a track added from another file; this track follows its source")
+        current = added_delay_ms(e)
+        relative = key == "delay" and value[:1] in ("+", "-")
+        try:
+            number = int(value)
+        except ValueError:
+            die("delay wants whole milliseconds, e.g. delay_ms=12574 or delay=+200")
+        new_delay = current + number if relative else number
+        origin["delay_ms"] = new_delay
+        return "delay_ms=%d%s" % (new_delay, (" (%+d ms)" % number) if relative else ""), False
     if key == "mkv_name":
         e["mkv_name"] = value
         return "mkv_name=%s" % value, False
@@ -1009,7 +1022,7 @@ def _apply_audio_field(e, key, value):
     if key == "file":
         e["file"] = value
         return "file=%s" % (value or 'empty'), False
-    die('unknown audio key: %s (engine, fmt, bitrate, downmix, mkv_name, desc, action, lang, default, commentary, done, file)' % key)
+    die('unknown audio key: %s (engine, fmt, bitrate, downmix, mkv_name, desc, action, lang, default, commentary, done, file, delay_ms)' % key)
 
 
 def _validate_audio_entry(e):

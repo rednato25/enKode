@@ -149,10 +149,11 @@ def main():
     au.set_defaults(func=cmd_audio)
 
     aus = sub.add_parser("audio-set", parents=[common],
-                         help='edit an audio track in film.json (engine, bitrate, language, name, done/file)')
+                         help='edit an audio track in film.json (engine, bitrate, language, name, delay, done/file)')
     aus.add_argument("index", type=int, help="audio[] track index (0-based)")
     aus.add_argument("set", nargs="+", metavar="key=value",
-                     help="engine=... fmt=... bitrate=... lang=... mkv_name=... default=... commentary=... done=...")
+                     help="engine=... fmt=... bitrate=... lang=... mkv_name=... default=... commentary=... done=... "
+                          "delay_ms=ABSOLUTE (added tracks; delay=+200/-200 is a change from the current delay)")
     aus.set_defaults(func=cmd_audio_set)
 
     aua = sub.add_parser("audio-add", parents=[common],

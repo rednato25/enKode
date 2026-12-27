@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.20 (2026-12-27)
+
+- Audio: the delay of an added track can be changed after it was converted and muxed. Open **Audio → Details → Delay (ms)** on the track, enter the new value and **Save**, then run mux again; a positive value plays the audio later, a negative one earlier. Nothing is converted again: only the final mux is rebuilt with the new `--sync`. On the command line `film audio-set INDEX delay_ms=12574` sets the absolute value, while `film audio-set INDEX delay=+200` or `delay=-200` changes the current delay by that many milliseconds. Example for the second included track of Shanghai Blues: `film audio-set 5 delay=+200` changes 12374 → 12574 ms.
+
 ## 0.9.19 (2026-12-27)
 
 - Audio → Add audio…: tracks added from another file keep the timestamp offset that file already has. If its audio starts later than its picture (for example a remux delayed with mkvmerge `--sync`), the offset is read per track from the first packets, shown next to **Added from** (e.g. `+12.314 s`), stored as `added_from.delay_ms`, and applied again at mux with mkvmerge `--sync`. Before, transcoding started every added track at zero, so previously synced external audio played early. Existing added tracks without `delay_ms` are measured and filled by `film audio` or the next `film mux`.

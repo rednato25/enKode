@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { extraDubs, type AudioDraft } from "../audioForm";
 
 const row = (lang: string, patch: Partial<AudioDraft> = {}): AudioDraft => ({
-  engine: "flac", fmt: "flac", bitrate: "0", downmix: "", layout: "", mkvName: "", lang, default: false, commentary: false, file: "", ...patch,
+  engine: "flac", fmt: "flac", bitrate: "0", downmix: "", layout: "", mkvName: "", lang, default: false, commentary: false, file: "", delayMs: "0", ...patch,
 });
 
 describe("extraDubs", () => {

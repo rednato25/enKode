@@ -111,6 +111,33 @@ describe("AudioScreen", () => {
     expect(screen.getByText(/\+12\.314 s/)).toBeTruthy();
   });
 
+  it("changes an added track's delay by 200 ms and saves it without converting again", async () => {
+    const onSave = save();
+    const user = userEvent.setup();
+    render(
+      audio(
+        audioFilm({
+          done: true,
+          file: "audio/06.flac",
+          added_from: {
+            file: "F:\\other\\Shanghai.Blues.CHN.mkv",
+            track: 1,
+            name: "Shanghai.Blues.CHN",
+            delay_ms: 12374,
+          },
+        }),
+        onSave,
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Show details for track 1" }));
+    const delay = screen.getByLabelText("Delay in milliseconds for track 1");
+    expect((delay as HTMLInputElement).value).toBe("12374");
+    await user.clear(delay);
+    await user.type(delay, "12574");
+    await user.click(button("Save"));
+    expect(onSave).toHaveBeenCalledWith(["audio.0.delay_ms=12574"]);
+  });
+
   it("does not offer Add audio over unsaved edits", async () => {
     const user = userEvent.setup();
     render(audio(audioFilm({})));
