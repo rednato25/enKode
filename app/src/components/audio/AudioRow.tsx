@@ -25,6 +25,8 @@ interface AudioRowProps {
   open: boolean;
   onToggle: (index: number) => void;
   onChange: (index: number, patch: Partial<AudioDraft>) => void;
+  onRemove?: (index: number) => void;
+  removeDisabled?: boolean;
   onOpenShimLog?: (relativePath: string) => void;
 }
 
@@ -46,6 +48,8 @@ export const AudioRow = memo(function AudioRow({
   open,
   onToggle,
   onChange,
+  onRemove,
+  removeDisabled = false,
   onOpenShimLog,
 }: AudioRowProps) {
   const id = useId();
@@ -156,17 +160,35 @@ export const AudioRow = memo(function AudioRow({
           <span className={`audiostatus ${tone}`}>{label}</span>
         </td>
         <td className="audiodetailcell">
-          <Button
-            size="sm"
-            variant="ghost"
-            className="audiodetailsbtn"
-            aria-expanded={open}
-            aria-controls={id}
-            aria-label={`${open ? "Hide" : "Show"} details for track ${number}`}
-            onClick={() => onToggle(track.index)}
-          >
-            {open ? "Hide" : "Details"}
-          </Button>
+          <div className="audiodetailbuttons">
+            <Button
+              size="sm"
+              variant="ghost"
+              className="audiodetailsbtn"
+              aria-expanded={open}
+              aria-controls={id}
+              aria-label={`${open ? "Hide" : "Show"} details for track ${number}`}
+              onClick={() => onToggle(track.index)}
+            >
+              {open ? "Hide" : "Details"}
+            </Button>
+            {track.addedFrom && onRemove ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="audioremovebtn"
+                disabled={removeDisabled}
+                title={
+                  removeDisabled
+                    ? "Save or discard the current edits before removing a track."
+                    : "Remove this added track from the list and delete its converted audio file. The film source is not changed."
+                }
+                onClick={() => onRemove(track.index)}
+              >
+                Remove
+              </Button>
+            ) : null}
+          </div>
         </td>
       </tr>
       {errors || notes ? (

@@ -156,6 +156,33 @@ describe("AudioScreen", () => {
     expect(onSave).toHaveBeenCalledWith(["audio.0.delay_ms=200"]);
   });
 
+  it("removes an added track from the list without touching a track from the source", async () => {
+    const onSave = save();
+    const user = userEvent.setup();
+    render(
+      audio(
+        audioFilm({
+          done: true,
+          file: "audio/06.flac",
+          added_from: {
+            file: "F:\\other\\Shanghai.Blues.CHN.mkv",
+            track: 1,
+            name: "Shanghai.Blues.CHN",
+            delay_ms: 12374,
+          },
+        }),
+        onSave,
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(["audio.0.remove=true"]));
+  });
+
+  it("does not offer to remove a track that comes from the film source", () => {
+    render(audio(audioFilm({})));
+    expect(screen.queryByRole("button", { name: "Remove" })).toBeNull();
+  });
+
   it("does not offer Add audio over unsaved edits", async () => {
     const user = userEvent.setup();
     render(audio(audioFilm({})));

@@ -90,7 +90,7 @@
 }
 
 .audiotable th:nth-child(7) {
-  width: 76px;
+  width: 132px;
 }
 
 .audiotable td {
@@ -183,6 +183,12 @@
 
 .audiodetailcell {
   text-align: right;
+}
+
+.audiodetailbuttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
 }
 
 .audiodetailrow td {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.22 (2026-12-27)
+
+- Audio: an added track can now be removed from the list, not only left out. Tracks that show **Added from** have a **Remove** button on their row; it deletes the entry from `film.json` and its generated file under `audio/` when no other track uses it. Tracks that come from the film source cannot be removed, only set to **Leave out**. Save or discard pending edits first. The next mux no longer includes removed tracks. The CLI equivalent is `film set audio.INDEX.remove=true` (0-based index), for example `film set audio.1.remove=true`.
+
 ## 0.9.21 (2026-12-27)
 
 - Audio: **Delay (ms)** is now shown and editable for every included track, including the ones taken straight from the film source. Before, the field only existed on tracks added from another file. The saved edit is `delay_ms` on the audio entry; an edited value overrides the delay measured from an added file. `film audio-set INDEX delay_ms=...` and `delay=+200/-200` work on any track. **Leave out** in the Output column remains the way to exclude a track from the film; the row stays in the list so it can be re-enabled.

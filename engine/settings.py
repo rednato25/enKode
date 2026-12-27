@@ -15,7 +15,7 @@ from .config import (
     TUNE_NOTES, TUNE_NOTES_X264, TUNE_X264, TUNE_X265, _set_bool, default_tune, edits_film, film_lock,
     film_p7fel, film_rc, film_tier, film_tune, load_film, read_film, save_film, tune_str,
 )
-from .audio import _apply_audio_field, _validate_audio_entry
+from .audio import _apply_audio_field, _validate_audio_entry, remove_added_audio
 from .subs import _apply_subs_field
 from .vpy import resize_report, target_size, write_vpy
 
@@ -114,6 +114,7 @@ def cmd_set(a):
     subs_order = None
     audio_touched = set()
     audio_invalidated = set()
+    audio_removals = []
     width_set = False
     height_set = False
 
@@ -137,6 +138,13 @@ def cmd_set(a):
                 die("index audio invalid: %s" % parts[1])
             if index < 0 or index >= len(audio):
                 die('audio index %d invalid (track 0..%d)' % (index, len(audio) - 1))
+            if parts[2] == "remove":
+                if not _set_bool(value, "audio.remove"):
+                    die('audio.%d.remove=true deletes the row from film.json' % index)
+                if not isinstance(audio[index].get("added_from"), dict):
+                    die('audio[%d] comes from the film source; set its Output to Leave out instead of removing it' % index)
+                audio_removals.append(index)
+                continue
             line, invalidate = _apply_audio_field(audio[index], parts[2], value)
             changed.append("audio.%d.%s" % (index, line))
             audio_touched.add(index)
@@ -334,11 +342,16 @@ def cmd_set(a):
                 "width, height, resize, preset, rc, crf, bitrate, bake, max_cll, cll_mode, measure_cll, dither, edges, edge_ranges, "
                 "x265_extra, tune.<key>, audio.INDEX.CAMP, subs.INDEX.CAMP, subs.order)" % key)
 
+    if audio_removals and (audio_touched or audio_invalidated or len(set(audio_removals)) != len(audio_removals)):
+        die("remove audio rows in their own film set call, one index at a time")
     for index in sorted(audio_touched):
         _validate_audio_entry(audio[index])
     for index in audio_invalidated:
         audio[index]["done"] = False
         audio[index]["file"] = ""
+    for index in sorted(audio_removals, reverse=True):
+        _entry, removed_file = remove_added_audio(cfg, d, index)
+        changed.append("audio.%d.remove%s" % (index, " (%s)" % removed_file if removed_file else ""))
     if subs_order is not None:
         cfg["subs"] = [subs[index] for index in subs_order]
     # a crop change recalculates width/height from the new active area (target_size):

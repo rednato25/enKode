@@ -63,6 +63,8 @@ If the added file’s audio starts later than its picture (its own container alr
 
 To correct any included track after mux — whether it comes from the film source or was added from another file — change its **Audio → Details → Delay (ms)** and **Save**, then mux again (no audio conversion). Positive milliseconds play the track later, negative earlier. The CLI equivalent is `film audio-set INDEX delay_ms=12574` for an absolute value or `film audio-set INDEX delay=+200` / `delay=-200` for a change from the current delay; `INDEX` is the 0-based `audio[]` index (for example 5 for the second included track of Shanghai Blues, 12374 → 12574 ms). To exclude a track without deleting its row, set its Output to **Leave out**.
 
+A track that shows **Added from** can be deleted from the list with its row’s **Remove** button (save or discard pending edits first). Its entry and converted file under `audio/` are deleted when no other track uses that file; the film source is not changed. Tracks that come from the film source have no Remove button and can only be set to **Leave out**. From the CLI: `film set audio.INDEX.remove=true` (0-based index). Run mux again to drop the removed track from the final.
+
 After a new format or bitrate, press **Run audio** again.
 
 ### Subtitles

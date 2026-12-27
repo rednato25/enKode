@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from engine import audio, config  # noqa: E402
+from engine import audio, config, settings  # noqa: E402
 
 
 class AudioAdd(unittest.TestCase):
@@ -225,6 +225,66 @@ class AudioDelayEdit(unittest.TestCase):
         self.assertEqual(self.track(0)["added_from"]["delay_ms"], 12374)
         self.assertEqual(audio.added_delay_ms(self.track(0)), 12374)
         self.assertIn("whole milliseconds", self.out)
+
+
+class AudioRemove(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.d = Path(tmp.name)
+        (self.d / "audio").mkdir()
+        (self.d / "audio" / "01.mka").write_bytes(b"source copy")
+        (self.d / "audio" / "02.flac").write_bytes(b"converted second track")
+        (self.d / "audio" / "03.ec3").write_bytes(b"converted third track")
+        config.save_film(
+            {"name": "Film.1984.1080p.BluRay.FLAC2.0.x265-Test", "codec": "x265", "tier": "transparent",
+             "source": str(self.d / "source.mkv"), "video": {}, "info": {},
+             "audio": [
+                 {"track": 0, "engine": "copy", "src": "FLAC", "label": "2.0", "lang": "chi",
+                  "done": True, "file": "audio/01.mka"},
+                 {"track": 4, "engine": "flac", "fmt": "flac", "src": "LPCM", "label": "1.0", "lang": "chi",
+                  "done": True, "file": "audio/02.flac",
+                  "added_from": {"file": str(self.d / "other.mkv"), "track": 0, "name": "other", "delay_ms": 12314}},
+                 {"track": 5, "engine": "deew", "fmt": "ddp", "bitrate": 1024, "src": "DTS", "label": "5.1",
+                  "lang": "chi", "done": True, "file": "audio/03.ec3",
+                  "added_from": {"file": str(self.d / "other.mkv"), "track": 1, "name": "other", "delay_ms": 12314}},
+             ]},
+            self.d,
+        )
+
+    def change(self, *pairs):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            try:
+                settings.cmd_set(types.SimpleNamespace(dir=str(self.d), set=list(pairs), vpy=False))
+                code = 0
+            except SystemExit as exc:
+                code = exc.code or 1
+        self.out = out.getvalue()
+        return code
+
+    def entries(self):
+        return config.read_film(self.d)["audio"]
+
+    def test_remove_deletes_the_added_row_and_its_converted_file_only(self):
+        self.assertEqual(self.change("audio.1.remove=true"), 0, self.out)
+        entries = self.entries()
+        self.assertEqual([e["track"] for e in entries], [0, 5])
+        self.assertFalse((self.d / "audio" / "02.flac").exists())
+        self.assertTrue((self.d / "audio" / "03.ec3").is_file())
+        self.assertTrue((self.d / "audio" / "01.mka").is_file())
+        self.assertIn("audio.1.remove (audio/02.flac)", self.out)
+
+    def test_a_track_from_the_film_source_cannot_be_removed(self):
+        self.assertEqual(self.change("audio.0.remove=true"), 1, self.out)
+        self.assertEqual([e["track"] for e in self.entries()], [0, 4, 5])
+        self.assertIn("comes from the film source", self.out)
+
+    def test_remove_needs_true_and_does_not_mix_with_other_audio_edits(self):
+        self.assertEqual(self.change("audio.1.remove=false"), 1, self.out)
+        self.assertEqual(self.change("audio.1.remove=true", "audio.2.mkv_name=Renamed"), 1, self.out)
+        self.assertEqual([e["track"] for e in self.entries()], [0, 4, 5])
+        self.assertIn("own film set call", self.out)
 
 
 if __name__ == "__main__":

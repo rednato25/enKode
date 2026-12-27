@@ -62,6 +62,15 @@ function AudioForm({ film, busy, blockedReason, jobLog, onSave, onAddAudio, onRu
       setSaving(false);
     }
   };
+  const removeTrack = async (index: number) => {
+    if (locked || dirty) return;
+    setSaving(true);
+    try {
+      await onSave([`audio.${index}.remove=true`]);
+    } finally {
+      setSaving(false);
+    }
+  };
   useEditorRegistration({ dirty, canSave, label: "Audio", save, discard });
 
   const addAudio = async () => {
@@ -206,6 +215,8 @@ function AudioForm({ film, busy, blockedReason, jobLog, onSave, onAddAudio, onRu
                 open={open.has(track.index)}
                 onToggle={toggle}
                 onChange={change}
+                onRemove={track.addedFrom ? (index) => void removeTrack(index) : undefined}
+                removeDisabled={locked || dirty}
                 onOpenShimLog={onOpenShimLog}
               />
             ))}

@@ -960,6 +960,29 @@ def cmd_audio_add(a):
     print("set Leave out for the ones not needed, then run film audio")
 
 
+def remove_added_audio(cfg, d, index):
+    """Remove one added track from film.json and its generated file under audio/; return (entry, removed path)."""
+    audio = cfg.get("audio") or []
+    entry = audio[index]
+    if not isinstance(entry.get("added_from"), dict):
+        die("audio[%d] comes from the film source; set its Output to Leave out instead of removing it" % index)
+    audio.pop(index)
+    removed = None
+    relative = entry.get("file") or ""
+    if relative:
+        folder = (Path(d) / "audio").resolve()
+        path = (Path(d) / relative).resolve()
+        if path.parent == folder and path.is_file() and not any(
+            other.get("file") and (Path(d) / other["file"]).resolve() == path for other in audio
+        ):
+            try:
+                path.unlink()
+                removed = relative
+            except OSError as exc:
+                print("warning: the row was removed but %s could not be deleted: %s" % (relative, exc))
+    return entry, removed
+
+
 AUDIO_ENGINES = ("copy", "flac", "deew", "skip", "manual", "shim")
 
 
