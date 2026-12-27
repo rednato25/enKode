@@ -776,6 +776,65 @@ class Memory(DescribeCase):
         self.assertEqual(memory["credits"][-1]["count"], 0)      # from the template comment
 
 
+class DoviSummary(DescribeCase):
+    """The dovi_tool report of the final RPU, next to the x265 log in a Dolby Vision film's description."""
+    MD5 = "0123456789abcdef0123456789abcdef"
+    FIELDS = ["Summary:", "  Frames: 110500", "  Profile: 8",
+              "  L6 metadata: Mastering display: 0.0001/1000 nits. MaxCLL: 506 nits, MaxFALL: 66 nits"]
+
+    def dovi_film(self, name="Quiet.River.1971.1080p.BluRay.x265-ZZiro", **fields):
+        d = self.film(name, codec="x265", video={"height": 1080, "dv": True}, **fields)
+        (d / "x264.log").rename(d / "x265.log")
+        final = d / (d.name + ".mkv")
+        stat = final.stat()
+        (d / "dovi_summary.json").write_text(json.dumps({
+            "final": final.name, "size": stat.st_size, "mtime_ns": stat.st_mtime_ns,
+            "rpu_md5": self.MD5, "lines": self.FIELDS,
+        }), encoding="utf-8")
+        return d
+
+    def test_the_final_rpu_summary_follows_the_x265_log(self):
+        d = self.dovi_film()
+        text = self.show(d)["text"]
+        block = ("[b][color=#e74c3c]dovi_tool summary[/color][/b]\n[spoiler][code]\n"
+                 + "\n".join(self.FIELDS) + "\n\nRPU MD5: " + self.MD5 + "\n[/code][/spoiler]")
+        self.assertIn(block, text)
+        self.assertIn("]x265 LOGS[/color][/b]", text)
+        self.assertLess(text.index("encoded 110500 frames"), text.index("dovi_tool summary"))
+        self.assertEqual(text.count("[spoiler]"), 2)
+
+    def test_only_dolby_vision_films_get_the_block(self):
+        d = self.film(codec="x265", video={"height": 1080, "dv": False})
+        (d / "x264.log").rename(d / "x265.log")
+        text = self.show(d)["text"]
+        self.assertNotIn("dovi_tool summary", text)
+        self.assertNotIn("RPU MD5", text)
+
+    def test_the_summary_is_read_back_and_does_not_look_like_encoder_lines(self):
+        d = self.dovi_film()
+        text = self.show(d)["text"]
+        parsed = description.parse_description(text)
+        self.assertEqual(parsed["dovi"], [{"episode": None, "lines": [x.strip() for x in self.FIELDS]
+                                           + ["RPU MD5: " + self.MD5]}])
+        self.assertEqual(len(parsed["logs"]), 1)
+        self.assertTrue(parsed["logs"][0]["lines"][-1].startswith("encoded "))
+        (d / "descriere.txt").write_text(text, encoding="utf-8")
+        shown = self.show(d, "--import")
+        self.assertEqual(shown["import"]["unparsed"], [])
+        self.assertEqual(shown["import"]["differences"], [])
+        self.assertIn("dovi_tool summary", shown["text"])
+
+    def test_each_episode_of_a_dolby_vision_series_has_its_own_summary(self):
+        one = self.dovi_film("Show.2001.S01E01.1080p.BluRay.x265-GRP", title="Show (2001)", extra=(), links=())
+        two = self.dovi_film("Show.2001.S01E02.1080p.BluRay.x265-GRP", title="Show (2001)", extra=(), links=())
+        text = self.show(one, "--series", str(two))["text"]
+        self.assertEqual(text.count("[b][color=#e74c3c]dovi_tool summary EP "), 2)
+        self.assertIn("dovi_tool summary EP 01", text)
+        self.assertIn("dovi_tool summary EP 02", text)
+        self.assertEqual(text.count("[code]"), 4)
+        self.assertEqual([x["episode"] for x in description.parse_description(text)["dovi"]], [1, 2])
+
+
 class Feature(unittest.TestCase):
     def test_app_can_detect_the_command(self) -> None:
         from engine import state

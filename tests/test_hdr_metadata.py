@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import json
 import sys
@@ -180,6 +181,69 @@ class EnhancementLayer(TempFilm):
         with self.assertRaises(SystemExit):
             self.extract(frames=[61])
         self.assertFalse((self.d / "el.hevc").exists())
+
+
+class DoviSummary(TempFilm):
+    """dovi_tool info -s of the RPU in the final, cached until the final changes."""
+    def final(self, body=b"final"):
+        path = self.d / (self.cfg["name"] + ".mkv")
+        path.write_bytes(body)
+        return path
+
+    def fake_run(self, calls, *, failure=None):
+        def run(cmd, *args, **kwargs):
+            words = [str(x) for x in cmd]
+            calls.append(words)
+            if failure is not None or "extract-rpu" in words:
+                if failure is not None:
+                    return result(code=failure, stderr="dovi_tool failed")
+                Path(words[words.index("-o") + 1]).write_bytes(b"RPU-bytes" * 20)
+                return result()
+            if "info" in words:
+                return result(stdout="Parsing RPU file...\n\nSummary:\n  Frames: 100\n  Profile: 8\n\n")
+            raise AssertionError(words)
+        return run
+
+    def test_summary_comes_from_the_final_and_is_cached(self):
+        self.final()
+        calls = []
+        with mock.patch.object(hdr, "run", side_effect=self.fake_run(calls)):
+            first = hdr.dovi_summary(self.cfg, self.d)
+            again = hdr.dovi_summary(self.cfg, self.d)
+        self.assertEqual(first["lines"], ["Summary:", "  Frames: 100", "  Profile: 8"])
+        self.assertEqual(first["rpu_md5"], hashlib.md5(b"RPU-bytes" * 20).hexdigest())
+        self.assertEqual(again, first)
+        self.assertEqual(len(calls), 2)
+        self.assertTrue((self.d / hdr.DOVI_SUMMARY_FILE).is_file())
+        self.assertIn("extract-rpu", calls[0])
+        self.assertIn("info", calls[1])
+
+    def test_a_new_final_replaces_the_cached_summary(self):
+        self.final()
+        calls = []
+        with mock.patch.object(hdr, "run", side_effect=self.fake_run(calls)):
+            hdr.dovi_summary(self.cfg, self.d)
+            final = self.final(b"a longer final")
+            updated = hdr.dovi_summary(self.cfg, self.d)
+        self.assertEqual(updated["size"], final.stat().st_size)
+        self.assertEqual(len(calls), 4)
+
+    def test_a_failed_read_leaves_no_cache_and_does_not_raise(self):
+        self.final()
+        calls = []
+        with mock.patch.object(hdr, "run", side_effect=self.fake_run(calls, failure=1)):
+            self.assertIsNone(hdr.dovi_summary(self.cfg, self.d))
+        self.assertEqual(len(calls), 1)
+        self.assertFalse((self.d / hdr.DOVI_SUMMARY_FILE).exists())
+
+    def test_only_x265_dolby_vision_films_get_a_summary(self):
+        self.final()
+        calls = []
+        with mock.patch.object(hdr, "run", side_effect=self.fake_run(calls)):
+            self.assertIsNone(hdr.dovi_summary({**self.cfg, "codec": "x264"}, self.d))
+            self.assertIsNone(hdr.dovi_summary(
+                {**self.cfg, "video": {**self.cfg["video"], "dv": False}}, self.d))
+        self.assertEqual(calls, [])
 
 
 if __name__ == "__main__":

@@ -93,7 +93,9 @@ const CODE = /\[code\][\s\S]*?\[\/code\]/g;
 
 /**
  * New bitrate, size and log lines in a text edited by hand; everything else
- * stays. null when a change cannot be placed exactly once.
+ * stays. The generated text may carry both the encoder log and the dovi_tool
+ * summary; they are replaced in order. null when a change cannot be placed
+ * exactly once.
  */
 export function updateNumbers(
   current: string,
@@ -106,8 +108,9 @@ export function updateNumbers(
     if (change.what === "log") {
       const old = out.match(CODE) ?? [];
       const next = generated.match(CODE) ?? [];
-      if (old.length !== 1 || next.length !== 1) return null;
-      out = out.replace(CODE, () => next[0]);
+      if (!next.length || old.length !== next.length) return null;
+      let index = 0;
+      out = out.replace(CODE, () => next[index++]);
       continue;
     }
     const parts = out.split(change.old);

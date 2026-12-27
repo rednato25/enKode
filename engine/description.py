@@ -10,6 +10,7 @@ from . import paths
 from .probe import source_video_kbps
 from .vpy import bake_method
 from .encoder import x265_stats
+from .hdr import dovi_summary
 
 _FMT_OUT = {"ddp": "DD+", "flac": "FLAC", "aac": "AAC"}
 
@@ -199,8 +200,15 @@ def film_facts(cfg, d, saved=None, text=""):
         keep["source_bytes"] = source_bytes
     if source_kbps:
         keep["source_video_kbps"] = source_kbps
+    dovi = None
+    if codec == "x265" and (cfg.get("video") or {}).get("dv"):
+        try:
+            dovi = dovi_summary(cfg, d)
+        except Exception:
+            dovi = None
     return {"kbps": kbps, "log": lines, "log_live": live, "codec": codec, "size": size,
-            "source_online": online, "final": bool(final_bytes), "keep": keep if len(keep) > 1 else {}}
+            "source_online": online, "final": bool(final_bytes), "dovi": dovi,
+            "keep": keep if len(keep) > 1 else {}}
 
 
 def episode_number(name):
@@ -528,7 +536,18 @@ def log_text(block, codec, episode, lines):
     return re.sub(r"\[code\].*?\[/code\]", lambda m: "[code]\n" + "\n".join(lines) + "\n[/code]", block, flags=re.S)
 
 
-def render_description(template, head, sources, comps, notes, logs):
+def dovi_log_text(episode, summary):
+    """The `dovi_tool info -s` report of the RPU in the final, as its own spoiler."""
+    lines = [str(x) for x in (summary or {}).get("lines") or []]
+    if not lines:
+        return ""
+    if summary.get("rpu_md5"):
+        lines += ["", "RPU MD5: %s" % summary["rpu_md5"]]
+    title = "dovi_tool summary" + (" EP %02d" % episode if episode is not None else "")
+    return "[b][color=#e74c3c]%s[/color][/b]\n[spoiler][code]\n%s\n[/code][/spoiler]" % (title, "\n".join(lines))
+
+
+def render_description(template, head, sources, comps, notes, logs, dovi=()):
     """Fill the template. head: title, year, tail, basename_no_ext, video_bitrate, ...; the rest are rows of the
     model that are shown. An empty section disappears together with its heading."""
     t, log_block = upgrade_template(template.replace("\r\n", "\n"))
@@ -536,7 +555,9 @@ def render_description(template, head, sources, comps, notes, logs):
     values["sources"] = "\n".join(source_line(n, row) for n, row in enumerate(sources, 1))
     values["comps"] = "\n".join(comp_line(row) for row in comps)
     values["notes"] = "\n".join("[*]" + text for text in notes)
-    values["logs"] = "\n\n".join(log_text(log_block, *log) for log in logs)
+    blocks = [log_text(log_block, *log) for log in logs]
+    blocks += [dovi_log_text(episode, summary) for episode, summary in dovi]
+    values["logs"] = "\n\n".join(block for block in blocks if block)
     t = re.sub(r"\{#.*?#\}[ \t]*\n?", "", t, flags=re.S)
     t = re.sub(r"\{%\s*set [^%]*%\}", "", t)
     if not values.get("video_bitrate"):
@@ -622,7 +643,8 @@ def _static_lines():
 
 def parse_description(text):
     """Rows of an existing descriere.txt. Lines it does not understand go to ``unparsed`` as {line, text}."""
-    out = {"title": "", "file_name": "", "bitrate": "", "sources": [], "comps": [], "notes": [], "logs": [], "unparsed": []}
+    out = {"title": "", "file_name": "", "bitrate": "", "sources": [], "comps": [], "notes": [], "logs": [],
+           "dovi": [], "unparsed": []}
     static = _static_lines()
     section, block, code = "", None, False
     for number, raw in enumerate(text.replace("\r\n", "\n").split("\n"), 1):
@@ -645,10 +667,16 @@ def parse_description(text):
             block = {"codec": plain[:4].lower(), "episode": int(m.group(1)) if m.group(1) else None, "lines": []}
             out["logs"].append(block)
             continue
+        m = re.match(r"(?i)^dovi_tool summary(?: EP\.? ?(\d+))?$", plain)
+        if m:
+            section = "dovi"
+            block = {"episode": int(m.group(1)) if m.group(1) else None, "lines": []}
+            out["dovi"].append(block)
+            continue
         if plain.upper().rstrip(":") in ("COMPS", "NOTES"):
             section = plain.lower().rstrip(":")
             continue
-        if "[code]" in line and section == "logs" and block is not None:
+        if "[code]" in line and section in ("logs", "dovi") and block is not None:
             rest = line.partition("[code]")[2]
             code = "[/code]" not in rest
             if rest.partition("[/code]")[0].strip():

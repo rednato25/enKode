@@ -275,6 +275,20 @@ describe("updateNumbers", () => {
     expect(next).toBe(generated.replace("Chapters included", "My chapters, included"));
     expect(updateNumbers("nothing", generated, [{ what: "bitrate", episode: null, old: "1 kbps", new: "2 kbps" }])).toBeNull();
   });
+
+  it("replaces the encoder log and the dovi_tool summary together", () => {
+    const code = (name: string, text: string) => `[spoiler][code]\n${name}\n${text}\n[/code][/spoiler]`;
+    const current = `My notes\n${code("x265", "encoded 100 frames")}\n${code("dovi", "Frames: 100")}`;
+    const generated = `Other notes\n${code("x265", "encoded 200 frames")}\n${code("dovi", "Frames: 200")}`;
+    expect(updateNumbers(current, generated, [{ what: "log", episode: null, old: "", new: "" }])).toBe(
+      `My notes\n${code("x265", "encoded 200 frames")}\n${code("dovi", "Frames: 200")}`,
+    );
+    expect(
+      updateNumbers(current, code("x265", "encoded 200 frames"), [
+        { what: "log", episode: null, old: "", new: "" },
+      ]),
+    ).toBeNull();
+  });
 });
 
 describe("bbcode", () => {

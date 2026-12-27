@@ -126,6 +126,63 @@ def rpu_frames(rpu):
     return int(parse_dv_info(Path(rpu)).get("frames") or 0) if Path(rpu).is_file() else 0
 
 
+DOVI_SUMMARY_FILE = "dovi_summary.json"
+
+
+def _dovi_summary_lines(text):
+    """Lines of `dovi_tool info -s` from "Summary:" on; [] when the tool printed no summary."""
+    lines = str(text or "").replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    start = next((i for i, line in enumerate(lines) if line.strip() == "Summary:"), None)
+    if start is None:
+        return []
+    return [line.rstrip() for line in lines[start:] if line.strip()]
+
+
+def dovi_summary(cfg, d):
+    """RPU summary read from the final MKV with dovi_tool, cached in the film folder.
+
+    -> {"final", "size", "mtime_ns", "rpu_md5", "lines"} or None when the film is not a Dolby Vision x265
+    release or the final cannot be read. The cache is tied to the final's name, size and mtime: a new mux
+    extracts the new RPU. Extraction is the slow part (the whole final is read once); `info` and later loads
+    are quick. The summary is only proof for the description, so a missing tool or a failed read never stops
+    an encode or a description."""
+    video = cfg.get("video") or {}
+    if cfg.get("codec", "x265") != "x265" or not video.get("dv"):
+        return None
+    d = Path(d)
+    final = d / ((cfg.get("name") or d.name) + ".mkv")
+    sig = _file_sig(final)
+    if not sig:
+        return None
+    cache = d / DOVI_SUMMARY_FILE
+    cached = _read_json(cache)
+    if (isinstance(cached, dict) and cached.get("final") == final.name and cached.get("size") == sig[0]
+            and cached.get("mtime_ns") == sig[1] and isinstance(cached.get("lines"), list) and cached["lines"]):
+        return cached
+    try:
+        with tempfile.TemporaryDirectory(prefix="enkode-dovi-") as tmp:
+            rpu = Path(tmp) / "final.rpu"
+            extracted = run([paths.DOVI, "extract-rpu", "-i", str(final), "-o", str(rpu)])
+            if extracted.returncode or not rpu.is_file() or rpu.stat().st_size < 100:
+                return None
+            info = run([paths.DOVI, "info", "-i", str(rpu), "-s"])
+            if info.returncode:
+                return None
+            lines = _dovi_summary_lines((info.stdout or "") + "\n" + (info.stderr or ""))
+            if not lines:
+                return None
+            digest = hashlib.md5()
+            with rpu.open("rb") as handle:
+                for block in iter(lambda: handle.read(1024 * 1024), b""):
+                    digest.update(block)
+            data = {"final": final.name, "size": sig[0], "mtime_ns": sig[1],
+                    "rpu_md5": digest.hexdigest(), "lines": lines}
+            atomic_write_text(cache, json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+            return data
+    except Exception:
+        return None
+
+
 def extract_rpu(stream, out, mode=()):
     """dovi_tool extract-rpu from an HEVC file; the target only appears when it is complete."""
     part = _part(out)

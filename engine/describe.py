@@ -380,7 +380,8 @@ def build_text(release, model):
                     video_bitrate="-".join(str(x) for x in dict.fromkeys((rates[0], rates[-1]))) if rates else "")
     sources, comps, notes = shown(model)
     logs = [(f.facts["codec"], f.episode, f.facts["log"]) for f in release.films if f.facts["log"]]
-    return render_description(load_template(), head, sources, comps, [r["text"] for r in notes], logs)
+    dovi = [(f.episode, f.facts["dovi"]) for f in release.films if f.facts.get("dovi")]
+    return render_description(load_template(), head, sources, comps, [r["text"] for r in notes], logs, dovi=dovi)
 
 
 # ---------------------------------------------------------------- current text against the film
