@@ -111,6 +111,7 @@ def cmd_set(a):
     edges_changed = False
     audio = cfg.get("audio") or []
     subs = cfg.get("subs") or []
+    audio_order = None
     subs_order = None
     audio_touched = set()
     audio_invalidated = set()
@@ -128,6 +129,17 @@ def cmd_set(a):
         if key in ("codec", "tier", "group"):
             die("%s can't be changed in-place; codec/tier can only be changed via film new" % key)
 
+        if key == "audio.order":
+            bits = [x.strip() for x in value.split(",") if x.strip() != ""]
+            try:
+                order = [int(x) for x in bits]
+            except ValueError:
+                die('audio.order wants comma-separated indices (e.g. 2,0,1)')
+            if sorted(order) != list(range(len(audio))):
+                die('audio.order must be a permutation of 0..%d' % (len(audio) - 1))
+            audio_order = order
+            changed.append("audio.order=%s" % ",".join(str(x) for x in order))
+            continue
         if key.startswith("audio."):
             parts = key.split(".")
             if len(parts) != 3:
@@ -340,10 +352,12 @@ def cmd_set(a):
         else:
             die("cheie necunoscuta: %s (am: title, tags.imdb/tmdb/tvdb, chapters, subs_auto, crop, "
                 "width, height, resize, preset, rc, crf, bitrate, bake, max_cll, cll_mode, measure_cll, dither, edges, edge_ranges, "
-                "x265_extra, tune.<key>, audio.INDEX.CAMP, subs.INDEX.CAMP, subs.order)" % key)
+                "x265_extra, tune.<key>, audio.INDEX.CAMP, audio.order, subs.INDEX.CAMP, subs.order)" % key)
 
     if audio_removals and (audio_touched or audio_invalidated or len(set(audio_removals)) != len(audio_removals)):
         die("remove audio rows in their own film set call, one index at a time")
+    if audio_removals and audio_order is not None:
+        die("audio.order can't be combined with audio removal in the same film set call")
     for index in sorted(audio_touched):
         _validate_audio_entry(audio[index])
     for index in audio_invalidated:
@@ -352,6 +366,8 @@ def cmd_set(a):
     for index in sorted(audio_removals, reverse=True):
         _entry, removed_file = remove_added_audio(cfg, d, index)
         changed.append("audio.%d.remove%s" % (index, " (%s)" % removed_file if removed_file else ""))
+    if audio_order is not None:
+        cfg["audio"] = [audio[index] for index in audio_order]
     if subs_order is not None:
         cfg["subs"] = [subs[index] for index in subs_order]
     # a crop change recalculates width/height from the new active area (target_size):

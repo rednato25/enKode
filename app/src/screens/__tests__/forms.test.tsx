@@ -190,6 +190,44 @@ describe("AudioScreen", () => {
     expect(button("Add audio…").disabled).toBe(true);
     expect(button("Add audio…").title).toContain("Save or discard");
   });
+
+  it("reorders audio tracks with the arrow buttons and saves audio.order, then follows the new film order", async () => {
+    const onSave = save();
+    const user = userEvent.setup();
+    const tracks = [0, 1, 2].map((slot) => ({
+      ...TRACK, track: slot, index: slot, stream: slot, title: `Source ${slot}`, mkv_name: `Mix ${slot}`,
+    }));
+    const view = render(audio(testFilm({ audio: tracks }), onSave));
+    const titles = () => [...view.container.querySelectorAll("tr.audiotrackrow .audiotracktitle")].map((node) => node.textContent);
+    expect(titles()).toEqual(["Source 0", "Source 1", "Source 2"]);
+    expect(button("Move track 1 up").disabled).toBe(true);
+    expect(button("Move track 3 down").disabled).toBe(true);
+    await user.click(button("Move track 3 up"));
+    expect(titles()).toEqual(["Source 0", "Source 2", "Source 1"]);
+    expect(button("Move track 2 up").disabled).toBe(false);
+    expect(button("Move track 3 down").disabled).toBe(true);
+    await user.click(button("Save"));
+    expect(onSave).toHaveBeenCalledWith(["audio.order=0,2,1"]);
+
+    const saved = [tracks[0], tracks[2], tracks[1]].map((track, index) => ({ ...track, index }));
+    view.rerender(audio(testFilm({ audio: saved }), onSave));
+    expect(titles()).toEqual(["Source 0", "Source 2", "Source 1"]);
+    expect(button("Save").disabled).toBe(true);
+  });
+
+  it("drops an audio order change when the order is moved back before saving", async () => {
+    const onSave = save();
+    const user = userEvent.setup();
+    const tracks = [0, 1, 2].map((slot) => ({
+      ...TRACK, track: slot, index: slot, stream: slot, title: `Source ${slot}`, mkv_name: `Mix ${slot}`,
+    }));
+    render(audio(testFilm({ audio: tracks }), onSave));
+    await user.click(button("Move track 3 up"));
+    expect(button("Save").disabled).toBe(false);
+    await user.click(button("Move track 3 up"));
+    expect(button("Save").disabled).toBe(true);
+    expect(onSave).not.toHaveBeenCalled();
+  });
 });
 
 describe("VideoScreen", () => {

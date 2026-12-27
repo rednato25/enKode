@@ -1,4 +1,4 @@
-import { Fragment, memo, useId, useState } from "react";
+import { Fragment, memo, useId, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { AudioTrackData, Film } from "../../data/types";
 import { addedDelayLabel } from "../../lib/audioFiles";
 import {
@@ -14,6 +14,8 @@ import {
 import { translateEngineText } from "../../lib/plan";
 import { Button } from "../Button";
 import { Field } from "../Field";
+import { Icon } from "../Icon";
+import type { BlockDrag } from "../subtitles/useBlockDrag";
 
 interface AudioRowProps {
   track: AudioTrackData;
@@ -23,6 +25,14 @@ interface AudioRowProps {
   errors: string;
   notes: string;
   open: boolean;
+  /** 1-based place in the final track order. */
+  place: number;
+  total: number;
+  dragging: boolean;
+  drop: "before" | "after" | null;
+  draggable: boolean;
+  onMove: (direction: -1 | 1) => void;
+  drag: Pick<BlockDrag, "onPointerDown" | "onPointerMove" | "onPointerUp" | "onPointerCancel">;
   onToggle: (index: number) => void;
   onChange: (index: number, patch: Partial<AudioDraft>) => void;
   onRemove?: (index: number) => void;
@@ -46,6 +56,13 @@ export const AudioRow = memo(function AudioRow({
   errors,
   notes,
   open,
+  place,
+  total,
+  dragging,
+  drop,
+  draggable,
+  onMove,
+  drag,
   onToggle,
   onChange,
   onRemove,
@@ -53,7 +70,7 @@ export const AudioRow = memo(function AudioRow({
   onOpenShimLog,
 }: AudioRowProps) {
   const id = useId();
-  const number = track.track + 1;
+  const number = place;
   const chosen = audioOutput(draft);
   const [allOutputs, setAllOutputs] = useState(false);
   const outputs = allOutputs ? AUDIO_OUTPUTS : usualOutputs(track, draft);
@@ -78,10 +95,49 @@ export const AudioRow = memo(function AudioRow({
     });
   };
 
+  const dragHandlers = draggable ? {
+    onPointerDown: (event: ReactPointerEvent<HTMLTableCellElement>) => drag.onPointerDown(event, track.index),
+    onPointerMove: drag.onPointerMove,
+    onPointerUp: drag.onPointerUp,
+    onPointerCancel: drag.onPointerCancel,
+  } : {};
+  const rowClass = [dragging && "audiodragrow", drop && `drop-${drop}`].filter(Boolean).join(" ");
+
   return (
     <Fragment>
-      <tr className="audiotrackrow">
-        <td className="audiotracknum">{number}</td>
+      <tr className={`audiotrackrow${rowClass ? ` ${rowClass}` : ""}`} data-track={track.index}>
+        <td className={`audiotracknum${draggable ? " audiodragcell" : ""}`} {...dragHandlers}>
+          <div className="audiotrackorder">
+            <span className={`audiodrag${draggable ? "" : " disabled"}`} aria-hidden="true">
+              <Icon name="grip" size={13} />
+            </span>
+            <span className="audiotrackplace">{number}</span>
+            {total > 1 ? (
+              <>
+                <button
+                  type="button"
+                  className="audionumove"
+                  disabled={number <= 1 || !draggable}
+                  aria-label={`Move track ${number} up`}
+                  title="Move up"
+                  onClick={() => onMove(-1)}
+                >
+                  <Icon name="arrowUp" size={11} />
+                </button>
+                <button
+                  type="button"
+                  className="audionumove"
+                  disabled={number >= total || !draggable}
+                  aria-label={`Move track ${number} down`}
+                  title="Move down"
+                  onClick={() => onMove(1)}
+                >
+                  <Icon name="arrowDown" size={11} />
+                </button>
+              </>
+            ) : null}
+          </div>
+        </td>
         <td>
           <div className="audiotracktitle" title={title}>
             {title}

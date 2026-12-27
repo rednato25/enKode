@@ -1,4 +1,6 @@
+import { useRef, useState } from "react";
 import type { AudioTrackData, Film } from "../data/types";
+import { rebase } from "./rebaseDraft";
 
 export interface AudioDraft {
   engine: string;
@@ -129,6 +131,65 @@ export function audioDraft(track: AudioTrackData): AudioDraft {
     commentary: track.commentary,
     file: track.file,
     delayMs: String(track.delayMs ?? 0),
+  };
+}
+
+export interface AudioForm {
+  /** One per track, in film.json order. */
+  drafts: AudioDraft[];
+  /** Track indexes in the order shown in the list and muxed into the film. */
+  order: number[];
+}
+
+export function audioForm(tracks: readonly AudioTrackData[]): AudioForm {
+  return { drafts: tracks.map(audioDraft), order: tracks.map((_, index) => index) };
+}
+
+const isNaturalAudioOrder = (order: readonly number[]) => order.every((index, place) => index === place);
+
+/** A track's slot stays with it when the list is reordered; it is what `film audio` writes into `audio/NN.*`. */
+const audioIds = (tracks: readonly AudioTrackData[]) => tracks.map((track) => String(track.track));
+
+/** Moves the user's edits and order onto the tracks film.json has now. */
+export function rebaseAudioForm(
+  form: AudioForm,
+  base: readonly AudioTrackData[],
+  next: readonly AudioTrackData[],
+): AudioForm {
+  const baseIds = audioIds(base);
+  const nextIds = audioIds(next);
+  const drafts = next.map((track, index) => {
+    const before = baseIds.indexOf(nextIds[index]);
+    const saved = audioDraft(track);
+    return before < 0 ? saved : rebase(form.drafts[before], audioDraft(base[before]), saved);
+  });
+  const wanted = form.order.map((index) => nextIds.indexOf(baseIds[index]));
+  const keepOrder = !isNaturalAudioOrder(form.order) && next.length === base.length && !wanted.includes(-1);
+  return { drafts, order: keepOrder ? wanted : next.map((_, index) => index) };
+}
+
+/** The Audio tab form; `version` changes when the film's audio rows change. */
+export function useAudioForm(tracks: readonly AudioTrackData[]) {
+  const [state, setState] = useState(() => ({ tracks, form: audioForm(tracks), version: 0 }));
+  const key = useRef(JSON.stringify(tracks));
+  let current = state;
+  const nextKey = JSON.stringify(tracks);
+  if (key.current !== nextKey) {
+    key.current = nextKey;
+    current = { tracks, form: rebaseAudioForm(state.form, state.tracks, tracks), version: state.version + 1 };
+    setState(current);
+  }
+  const setForm = (update: (form: AudioForm) => AudioForm) =>
+    setState((previous) => ({ ...previous, form: update(previous.form) }));
+  return {
+    form: current.form,
+    setForm,
+    version: current.version,
+    discard: () => setForm(() => audioForm(tracks)),
+    changedOrder: (() => {
+      const order = current.form.order;
+      return isNaturalAudioOrder(order) ? null : `audio.order=${order.join(",")}`;
+    })(),
   };
 }
 

@@ -70,7 +70,7 @@
 }
 
 .audiotable th:nth-child(1) {
-  width: 30px;
+  width: 92px;
 }
 
 .audiotable th:nth-child(3) {
@@ -107,6 +107,88 @@
   color: var(--dim);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+}
+
+.audiotrackorder {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.audiotrackplace {
+  min-width: 11px;
+  color: var(--dim);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.audiotable .audiodragcell {
+  cursor: grab;
+  user-select: none;
+}
+
+.audiotable .audiodragcell:active {
+  cursor: grabbing;
+}
+
+.audiotable.audiodragging {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.audiotable.audiodragging .audiodragcell {
+  cursor: grabbing;
+}
+
+.audiodrag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 18px;
+  color: var(--dim);
+}
+
+.audiodrag.disabled {
+  cursor: default;
+  opacity: 0.25;
+}
+
+.audionumove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 19px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--dim);
+  cursor: pointer;
+}
+
+.audionumove:hover:not(:disabled) {
+  border-color: var(--line2);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+}
+
+.audionumove:disabled {
+  cursor: default;
+  opacity: 0.25;
+}
+
+.audiotable tbody tr.audiodragrow > td {
+  opacity: 0.45;
+}
+
+.audiotable tbody tr.drop-before > td {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.audiotable tbody tr.drop-after > td {
+  box-shadow: inset 0 -2px 0 var(--accent);
 }
 
 .audiotracktitle {

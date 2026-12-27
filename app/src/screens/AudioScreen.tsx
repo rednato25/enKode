@@ -1,16 +1,17 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
 import type { Film } from "../data/types";
 import { AudioRow } from "../components/audio/AudioRow";
 import { Button } from "../components/Button";
 import { EmptyState } from "../components/EmptyState";
 import { JobLogBar, type JobLogView } from "../components/JobLogBar";
+import { useBlockDrag } from "../components/subtitles/useBlockDrag";
 import { AUDIO_SOURCE_EXTENSIONS } from "../lib/audioFiles";
-import { audioDraft, checkAudioDraft, extraDubs, suggestedName, type AudioDraft } from "../lib/audioForm";
+import { checkAudioDraft, extraDubs, suggestedName, useAudioForm, type AudioDraft } from "../lib/audioForm";
 import { IS_DESKTOP } from "../lib/bridge";
 import { useEditorRegistration } from "../lib/editorGuard";
 import { errorText } from "../lib/errors";
-import { useRebasedDraft } from "../lib/rebaseDraft";
+import { dropRows, shiftRows } from "../lib/subtitles";
 
 interface AudioScreenProps {
   film: Film;
@@ -26,7 +27,9 @@ interface AudioScreenProps {
 
 function AudioForm({ film, busy, blockedReason, jobLog, onSave, onAddAudio, onRunAudio, onOpenShimLog }: AudioScreenProps) {
   const tracks = film.audio ?? [];
-  const { draft: drafts, setDraft, discard } = useRebasedDraft(tracks.map(audioDraft));
+  const { form, setForm, version, discard, changedOrder } = useAudioForm(tracks);
+  const { drafts, order } = form;
+  const bodyRef = useRef<HTMLTableSectionElement>(null);
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
   const [saving, setSaving] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -34,11 +37,15 @@ function AudioForm({ film, busy, blockedReason, jobLog, onSave, onAddAudio, onRu
 
   const change = useCallback(
     (index: number, patch: Partial<AudioDraft>) =>
-      setDraft((current) =>
-        current.map((draft, position) => (position === index ? { ...draft, ...patch } : draft)),
-      ),
-    [setDraft],
+      setForm((current) => ({
+        ...current,
+        drafts: current.drafts.map((draft, position) => (position === index ? { ...draft, ...patch } : draft)),
+      })),
+    [setForm],
   );
+  useEffect(() => {
+    setOpen(new Set());
+  }, [version]);
   const toggle = useCallback((index: number) => {
     setOpen((current) => {
       const next = new Set(current);
@@ -50,10 +57,24 @@ function AudioForm({ film, busy, blockedReason, jobLog, onSave, onAddAudio, onRu
   const checks = tracks.map((track, index) => checkAudioDraft(track, drafts[index]));
   const dubs = extraDubs(drafts);
   const pairs = checks.flatMap((check) => check.pairs);
+  if (changedOrder) pairs.push(changedOrder);
   const hasErrors = checks.some((check) => check.errors.length > 0);
   const locked = busy || saving || adding;
   const dirty = pairs.length > 0;
   const canSave = !locked && dirty && !hasErrors;
+  const reorder = (next: (current: number[]) => number[]) =>
+    setForm((current) => ({ ...current, order: next(current.order) }));
+  const drag = useBlockDrag({
+    bodyRef,
+    enabled: tracks.length > 1 && !locked,
+    blockOf: (index) => [index],
+    onStart: () => {},
+    onDrop: (dragged, target) => reorder((current) => dropRows(current, dragged, target)),
+  });
+  const moveTrack = (index: number, delta: -1 | 1) => {
+    if (locked || tracks.length < 2) return;
+    reorder((current) => shiftRows(current, new Set([index]), delta));
+  };
   const save = async () => {
     setSaving(true);
     try {
@@ -127,13 +148,14 @@ function AudioForm({ film, busy, blockedReason, jobLog, onSave, onAddAudio, onRu
             disabled={locked}
             title="Fill in the track names from the source titles. Nothing is saved yet."
             onClick={() =>
-              setDraft((current) =>
-                current.map((draft, index) => ({
+              setForm((current) => ({
+                ...current,
+                drafts: current.drafts.map((draft, index) => ({
                   ...draft,
                   mkvName:
                     tracks[index].commentary && draft.mkvName.trim() ? draft.mkvName : suggestedName(tracks[index]),
                 })),
-              )
+              }))
             }
           >
             Suggest names
@@ -169,16 +191,17 @@ function AudioForm({ film, busy, blockedReason, jobLog, onSave, onAddAudio, onRu
       {dubs.length ? (
         <div className="dbanner audiodubs" role="status">
           <span>
-            Extra dub: {dubs.map((index) => `${drafts[index].lang} (track ${tracks[index].track + 1})`).join(", ")}
+            Extra dub: {dubs.map((index) => `${drafts[index].lang} (track ${order.indexOf(index) + 1})`).join(", ")}
             <small>Usually only the original language, one English dub and commentaries are kept.</small>
           </span>
           <Button
             size="sm"
             disabled={locked}
             onClick={() =>
-              setDraft((current) =>
-                current.map((draft, index) => (dubs.includes(index) ? { ...draft, engine: "skip", fmt: "" } : draft)),
-              )
+              setForm((current) => ({
+                ...current,
+                drafts: current.drafts.map((draft, index) => (dubs.includes(index) ? { ...draft, engine: "skip", fmt: "" } : draft)),
+              }))
             }
           >
             {dubs.length === 1 ? "Leave it out" : "Leave them out"}
@@ -187,11 +210,11 @@ function AudioForm({ film, busy, blockedReason, jobLog, onSave, onAddAudio, onRu
       ) : null}
 
       <fieldset className="audioform" disabled={locked}>
-        <table className="audiotable" aria-label="Audio tracks">
+        <table className={`audiotable${drag.dragged ? " audiodragging" : ""}`} aria-label="Audio tracks">
           <thead>
             <tr>
-              <th scope="col">
-                <span className="sr-only">Number</span>
+              <th scope="col" title="Drag a row or use its arrows to change the order in the final file.">
+                <span className="sr-only">Order</span>
               </th>
               <th scope="col">Source</th>
               <th scope="col">Output</th>
@@ -203,8 +226,10 @@ function AudioForm({ film, busy, blockedReason, jobLog, onSave, onAddAudio, onRu
               </th>
             </tr>
           </thead>
-          <tbody>
-            {tracks.map((track, index) => (
+          <tbody ref={bodyRef}>
+            {order.map((index, place) => {
+              const track = tracks[index];
+              return (
               <AudioRow
                 key={track.index}
                 track={track}
@@ -213,13 +238,21 @@ function AudioForm({ film, busy, blockedReason, jobLog, onSave, onAddAudio, onRu
                 errors={checks[index].errors.join(" ")}
                 notes={checks[index].notes.join(" ")}
                 open={open.has(track.index)}
+                place={place + 1}
+                total={tracks.length}
+                dragging={drag.dragged?.has(index) ?? false}
+                drop={drag.target?.index === index ? drag.target.position : null}
+                draggable={tracks.length > 1 && !locked}
+                onMove={(delta) => moveTrack(index, delta)}
+                drag={drag}
                 onToggle={toggle}
                 onChange={change}
                 onRemove={track.addedFrom ? (index) => void removeTrack(index) : undefined}
                 removeDisabled={locked || dirty}
                 onOpenShimLog={onOpenShimLog}
               />
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </fieldset>
