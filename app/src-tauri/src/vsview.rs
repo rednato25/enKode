@@ -18,6 +18,8 @@ use crate::process::blocking;
 pub struct VsviewUpload {
     url: String,
     film_dirs: Vec<String>,
+    /// Some("reupscaled") when the active script was the Reupscaled Downscale proof.
+    proof: Option<String>,
 }
 
 #[derive(Default)]
@@ -93,6 +95,7 @@ fn uploads_from_cached_log(
             "crop_cmp.vpy",
             "source_view.vpy",
             "tests/compare_files.vpy",
+            "reupscaled/compare.vpy",
         ]
         .iter()
         .any(|name| normalized_text.contains(&format!("{film}/{name}")));
@@ -105,7 +108,11 @@ fn uploads_from_cached_log(
     }
     matched.sort_by_key(|(score, _)| *score);
     matched.dedup_by(|left, right| left.1 == right.1);
+    let mut loaded = String::new();
     for line in cached.raw.lines() {
+        if let Some(start) = line.find("load_content called: path=") {
+            loaded = line[start..].replace('\\', "/").to_lowercase();
+        }
         let Some(position) = line.find("Upload complete: ") else {
             continue;
         };
@@ -129,6 +136,11 @@ fn uploads_from_cached_log(
         uploads.push(VsviewUpload {
             url: url.to_string(),
             film_dirs: matched.iter().map(|(_, film)| film.clone()).collect(),
+            proof: if loaded.contains("/reupscaled/compare.vpy") {
+                Some("reupscaled".to_string())
+            } else {
+                None
+            },
         });
     }
     uploads
@@ -447,6 +459,37 @@ mod tests {
             let mut seen = HashSet::new();
             let uploads = uploads_from_cached_log(&cached, &known, &mut seen);
             assert_eq!(uploads.len(), 1);
+            assert_eq!(uploads[0].film_dirs, vec!["D:\\films\\_work\\Film"]);
+        }
+    }
+
+    #[test]
+    fn vsview_upload_marks_only_the_reupscaled_proof_script() {
+        let known = vec![(
+            "D:\\films\\_work\\Film".to_string(),
+            "d:/films/_work/film".to_string(),
+        )];
+        let proof = concat!(
+            "load_content called: path=WindowsPath('D:/films/_work/Film/reupscaled/compare.vpy'), frame=None\n",
+            "Upload complete: https://slow.pics/c/Reup123\n",
+        );
+        let compare = concat!(
+            "load_content called: path=WindowsPath('D:/films/_work/Film/compare.vpy'), frame=None\n",
+            "Upload complete: https://slow.pics/c/Compare123\n",
+        );
+        for (raw, url, kind) in [(proof, "https://slow.pics/c/Reup123", Some("reupscaled")),
+                                 (compare, "https://slow.pics/c/Compare123", None)] {
+            let cached = VsviewCachedLog {
+                len: raw.len() as u64,
+                modified: 0,
+                normalized: raw.replace('\\', "/").to_lowercase(),
+                raw: raw.to_string(),
+            };
+            let mut seen = HashSet::new();
+            let uploads = uploads_from_cached_log(&cached, &known, &mut seen);
+            assert_eq!(uploads.len(), 1);
+            assert_eq!(uploads[0].url, url);
+            assert_eq!(uploads[0].proof.as_deref(), kind);
             assert_eq!(uploads[0].film_dirs, vec!["D:\\films\\_work\\Film"]);
         }
     }

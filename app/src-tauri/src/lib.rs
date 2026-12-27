@@ -85,6 +85,7 @@ pub fn run() {
             films::write_film_description,
             vsview::scan_vsview_uploads,
             engine::add_slowpics_link,
+            engine::add_proof_link,
             engine::film_state,
             engine::film_jobs,
             jobs::native_jobs,

@@ -1,9 +1,11 @@
-"""Proof pages on slow.pics for the generated bitrate and dynamic-HDR plots.
+"""Proof pages on slow.pics: generated plots and the Reupscaled Downscale comparison.
 
 The plots exist as pairs of PNGs in the film folder (source + encode). `film plot` makes them and
 `ensure_proof_links()` uploads each group as a link-only slow.pics comparison. The result is kept in
 `film.json -> links.proofs`, with a fingerprint of the exact images: a changed plot is uploaded again.
-The description builder shows the stored links under COMPS with `proof_lines()`.
+`film reupscaled` opens a separate VSView comparison where the smaller encode is upscaled back to
+the source size; the slow.pics link its upload yields is saved as `links.proofs.reupscaled` by
+`film proof-add reupscaled URL`. The description builder shows all stored proof links under COMPS.
 """
 from __future__ import annotations
 
@@ -11,12 +13,15 @@ import hashlib
 import http.cookiejar
 import json
 import re
+import sys
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib import error, parse, request
 
-from .config import update_film
+from . import paths
+from .config import load_film, update_film
+from .core import die, run
 
 BASE_URL = "https://slow.pics"
 HEADERS = {
@@ -39,8 +44,12 @@ GROUPS = {
 }
 KINDS = ("plots", "bitrate")
 LABELS = {"plots": "Plots", "bitrate": "Bitrate"}
-PROOF_STYLES = {"plots": ("★", "#f1c40f"), "bitrate": ("▲", "#1abc9c")}
-PROOF_TITLE = re.compile(r"^(?:Plots|Bitrate) Source vs Encode(?: Episode \d+)?$")
+PROOF_STYLES = {
+    "reupscaled": ("◆", "#3498db"),
+    "plots": ("★", "#f1c40f"),
+    "bitrate": ("▲", "#1abc9c"),
+}
+PROOF_TITLE = re.compile(r"^(?:(?:Plots|Bitrate) Source vs Encode|Reupscaled Downscale)(?: Episode \d+)?$")
 
 
 class ProofUploadError(RuntimeError):
@@ -102,16 +111,21 @@ def proof_links_for(cfg, d, groups=None):
 
 
 def proof_lines(release):
-    """The generated Plot and Bitrate links, in COMPS order: after the comparisons, Plots before Bitrate."""
+    """The generated proof links under COMPS: after the comparisons, Reupscaled, Plots, Bitrate."""
     films = []
     for film in release.films:
         try:
             links = dict(proof_links_for(film.cfg, film.d))
         except OSError:
             links = {}
+        proofs = _links(film.cfg).get("proofs")
+        entry = proofs.get("reupscaled") if isinstance(proofs, dict) else None
+        url = str(entry.get("url") or "") if isinstance(entry, dict) else ""
+        if url.startswith(BASE_URL + "/c/"):
+            links["reupscaled"] = url
         films.append((film, links))
     out = []
-    for kind in KINDS:
+    for kind in ("reupscaled", "plots", "bitrate"):
         for film, links in sorted(films, key=lambda item: item[0].episode or 0):
             url = links.get(kind)
             if not url:
@@ -119,8 +133,8 @@ def proof_lines(release):
             episode = " Episode %d" % film.episode if release.series and film.episode else ""
             symbol, colour = PROOF_STYLES[kind]
             mark = "[color=%s]%s[/color]" % (colour, symbol)
-            out.append("%s [url=%s]%s Source vs Encode%s[/url] %s"
-                       % (mark, url, LABELS[kind], episode, mark))
+            label = "Reupscaled Downscale" if kind == "reupscaled" else "%s Source vs Encode" % LABELS[kind]
+            out.append("%s [url=%s]%s%s[/url] %s" % (mark, url, label, episode, mark))
     return out
 
 
@@ -289,3 +303,92 @@ def ensure_proof_links(release, uploader=None, timeout=45):
         film.cfg, film_errors = ensure_film_proofs(film.cfg, film.d, uploader, timeout)
         errors += film_errors
     return errors
+
+
+def cmd_proof_add(a):
+    """Save the slow.pics link of a separately uploaded proof, e.g. the Reupscaled Downscale page."""
+    if a.kind != "reupscaled":
+        die("unknown proof kind: %s (only reupscaled)" % a.kind)
+    cfg, d = load_film(a.dir)
+    url = str(a.url).strip().rstrip("/")
+    if not re.fullmatch(r"https://slow\.pics/c/[A-Za-z0-9]+", url):
+        die("link slow.pics invalid: %s" % a.url)
+
+    def change(latest):
+        links = latest.get("links")
+        if not isinstance(links, dict):
+            links = latest["links"] = {}
+        proofs = links.get("proofs")
+        if not isinstance(proofs, dict):
+            proofs = links["proofs"] = {}
+        proofs["reupscaled"] = {
+            "url": url, "key": url.rsplit("/", 1)[-1],
+            "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
+        }
+        # It may have been stored as an ordinary comparison before this kind existed.
+        urls = links.get("slowpics")
+        if isinstance(urls, list) and url in urls:
+            links["slowpics"] = [item for item in urls if item != url]
+        meta = links.get("slowpics_meta")
+        if isinstance(meta, dict):
+            meta.pop(url, None)
+        return True
+
+    update_film(d, change)
+    print("slow.pics proof saved (%s): %s" % (a.kind, url))
+
+
+def cmd_reupscaled(a):
+    """Open a separate VSView comparison: the source against its smaller encode upscaled back to it."""
+    cfg, d = load_film(a.dir)
+    final = d / (cfg["name"] + ".mkv")
+    if not final.is_file():
+        die("can't find %s (run film mux first)" % final)
+    info = cfg.get("info") or {}
+    video = cfg.get("video") or {}
+    source = Path(cfg.get("source") or "")
+    if not source.is_file():
+        die("can't find the source: %s" % source)
+    sw, sh = int(info.get("width") or 0), int(info.get("height") or 0)
+    ow, oh = int(video.get("width") or 0), int(video.get("height") or 0)
+    if not sw or not sh or not ow or not oh:
+        die("the source or encode dimensions are missing from film.json; run film probe / film new again")
+    crop = video.get("crop") or [0, 0, 0, 0]
+    cl, cr, ct, cb = (int(x) for x in crop) if isinstance(crop, (list, tuple)) and len(crop) == 4 else (0, 0, 0, 0)
+    active_w, active_h = sw - cl - cr, sh - ct - cb
+    if active_w <= ow and active_h <= oh:
+        die("the encode is not smaller than the source (%dx%d vs %dx%d active); there is nothing to reupscale"
+            % (ow, oh, active_w, active_h))
+    outdir = d / "reupscaled"
+    outdir.mkdir(exist_ok=True)
+    inputs = [str(source) + "|Source", str(final) + "|Encode (reupscaled)"]
+    crop_arg = "%d,%d,%d,%d" % (ct, cb, cl, cr)
+    ps_tool = paths.ENGINE_DIR / "compare-tool.ps1"
+    py_tool = paths.ENGINE_DIR / "compare_tool.py"
+    if paths.IS_WINDOWS and ps_tool.is_file():
+        cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ps_tool),
+               "-Files", *inputs, "-OutDir", str(outdir), "-Width", str(active_w),
+               "-Crop", crop_arg, "-CropFirst"]
+        if getattr(a, "no_tonemap", False):
+            cmd += ["-NoTonemap"]
+        if getattr(a, "no_labels", False):
+            cmd += ["-NoLabels"]
+    elif py_tool.is_file():
+        cmd = [sys.executable, str(py_tool), "--out-dir", str(outdir), "--crop", crop_arg,
+               "--crop-first", "--width", str(active_w)]
+        for item in inputs:
+            cmd += ["--input", item]
+        if paths.VSPY.is_file():
+            cmd += ["--vspy", str(paths.VSPY)]
+        if paths.FFPROBE.is_file():
+            cmd += ["--ffprobe", str(paths.FFPROBE)]
+        if paths.VSVIEW.is_file():
+            cmd += ["--vsview", str(paths.VSVIEW)]
+        if getattr(a, "no_tonemap", False):
+            cmd += ["--no-tonemap"]
+        if getattr(a, "no_labels", False):
+            cmd += ["--no-labels"]
+    else:
+        die("compare tool is missing: %s" % (ps_tool if paths.IS_WINDOWS else py_tool))
+    print("reupscaled proof: %dx%d encode upscaled to %dx%d source; upload from VSView" % (ow, oh, active_w, active_h))
+    run(cmd, capture=False)

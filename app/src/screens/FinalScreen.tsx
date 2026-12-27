@@ -26,6 +26,7 @@ export type FinalActionKey =
 export interface FinalRunOptions {
   extras?: string[];
   baked?: boolean;
+  reupscaled?: boolean;
   cllFile?: string;
   cllSet?: boolean;
 }

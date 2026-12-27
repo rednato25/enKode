@@ -51,6 +51,7 @@ describe("film command arguments", () => {
       "compare", "--no-ask", "--baked", "F:\\a.mkv|A", "--dir", DIR,
     ]);
     expect(compareArgs(DIR, { update: true })).toEqual(["compare", "--no-ask", "--update", "--dir", DIR]);
+    expect(compareArgs(DIR, { reupscaled: true })).toEqual(["reupscaled", "--dir", DIR]);
   });
 
   it("maps Final buttons to labels and commands", () => {

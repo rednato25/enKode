@@ -79,6 +79,37 @@ pub async fn add_slowpics_link(
 }
 
 #[tauri::command]
+pub async fn add_proof_link(
+    python: String,
+    film_py: String,
+    film_dir: String,
+    url: String,
+    kind: String,
+) -> Result<(), String> {
+    blocking(move || {
+        let args = vec![
+            film_py,
+            "proof-add".to_string(),
+            "--dir".to_string(),
+            film_dir,
+            kind,
+            url,
+        ];
+        let result = spawn_command(&python, &args, None)?;
+        if result.code == Some(0) {
+            Ok(())
+        } else {
+            Err((result.stderr + &result.stdout)
+                .trim()
+                .chars()
+                .take(500)
+                .collect())
+        }
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn film_state(
     python: String,
     film_py: String,

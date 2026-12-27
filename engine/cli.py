@@ -14,6 +14,7 @@ from .edges import cmd_autocrop, cmd_edges
 from .hdr import cmd_cll
 from .charts import cmd_plot
 from .compare import cmd_compare, cmd_cropview, cmd_link_add, cmd_view
+from .proofs import cmd_proof_add, cmd_reupscaled
 from .quality import cmd_test, cmd_teste, cmd_vmaf, cmd_worst
 from .describe import cmd_descriere, cmd_describe
 from .mux import cmd_mux, cmd_tags, cmd_verify
@@ -342,6 +343,17 @@ def main():
     la = sub.add_parser("link-add", parents=[common], help="save a slow.pics link in film.json -> links.slowpics[]")
     la.add_argument("url")
     la.set_defaults(func=cmd_link_add)
+
+    rp = sub.add_parser("reupscaled", parents=[common],
+                        help='Reupscaled Downscale proof: compare the source with the smaller encode upscaled back to it (VSView)')
+    rp.add_argument("--no-tonemap", action="store_true", help="raw HDR instead of tonemapped")
+    rp.add_argument("--no-labels", action="store_true", help="no text burned into the frames")
+    rp.set_defaults(func=cmd_reupscaled)
+
+    pp = sub.add_parser("proof-add", parents=[common], help="save a slow.pics link of a separately uploaded proof")
+    pp.add_argument("kind", choices=("reupscaled",))
+    pp.add_argument("url")
+    pp.set_defaults(func=cmd_proof_add)
 
     vf = sub.add_parser("verify", parents=[common], help='run 08-verify on the final and write final_verify.json')
     vf.set_defaults(func=cmd_verify)

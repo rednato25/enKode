@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import hashlib
+import contextlib
+import io
 import json
 import sys
 import tempfile
@@ -10,6 +12,7 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 from urllib import parse
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -218,6 +221,91 @@ class SlowPicsUpload(unittest.TestCase):
         with self.assertRaises(proofs.ProofUploadError) as caught:
             proofs.upload_proof("bitrate", groups, "Film", "browser", timeout=7, base_url=self.base)
         self.assertIn("419", str(caught.exception))
+
+
+class ReupscaledProof(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="enkode-reupscaled-")
+        self.addCleanup(tmp.cleanup)
+        self.d = Path(tmp.name)
+        self.source = self.d / "source.mkv"
+        self.source.write_bytes(b"source")
+        self.final = self.d / "Film.2024.1080p.UHD.BluRay.FLAC2.0.x265-GRP.mkv"
+        self.final.write_bytes(b"final")
+        self.write_config()
+
+    def write_config(self, *, info=(3840, 2160), video=(1920, 1080), crop=(0, 0, 0, 0)):
+        cfg = {
+            "name": "Film.2024.1080p.UHD.BluRay.FLAC2.0.x265-GRP", "source": str(self.source),
+            "info": {"width": info[0], "height": info[1]},
+            "video": {"width": video[0], "height": video[1], "crop": list(crop)},
+            "links": {"slowpics": ["https://slow.pics/c/old"],
+                      "slowpics_meta": {"https://slow.pics/c/old": {"labels": [], "baked": False}},
+                      "proofs": {"plots": {"url": "https://slow.pics/c/plots"}}},
+        }
+        (self.d / "film.json").write_text(dump_film(cfg), encoding="utf-8")
+
+    def args(self, *, no_tonemap=False, no_labels=False):
+        return SimpleNamespace(dir=str(self.d), no_tonemap=no_tonemap, no_labels=no_labels)
+
+    def test_generates_a_source_against_upscaled_encode_comparison(self):
+        with mock.patch.object(proofs, "run") as run:
+            proofs.cmd_reupscaled(self.args())
+        self.assertEqual(run.call_count, 1)
+        cmd = run.call_args.args[0]
+        joined = " ".join(cmd)
+        self.assertIn("-Width 3840", joined)
+        self.assertIn("-OutDir %s" % (self.d / "reupscaled"), joined)
+        self.assertIn(str(self.source) + "|Source", joined)
+        self.assertIn(str(self.final) + "|Encode (reupscaled)", joined)
+        self.assertIn("-Crop 0,0,0,0", joined)
+        self.assertIn("-CropFirst", joined)
+        self.assertTrue((self.d / "reupscaled").is_dir())
+
+    def test_crop_is_applied_before_the_reupscale(self):
+        self.write_config(crop=(2, 2, 4, 4))     # left, right, top, bottom
+        with mock.patch.object(proofs, "run") as run:
+            proofs.cmd_reupscaled(self.args(no_tonemap=True, no_labels=True))
+        cmd = run.call_args.args[0]
+        joined = " ".join(cmd)
+        self.assertIn("-Width 3836", joined)
+        self.assertIn("-Crop 4,4,2,2", joined)
+        self.assertIn("-NoTonemap", cmd)
+        self.assertIn("-NoLabels", cmd)
+
+    def test_refuses_a_release_the_same_size_as_its_source(self):
+        self.write_config(info=(1920, 1080), video=(1920, 1080))
+        err = io.StringIO()
+        with mock.patch.object(proofs, "run") as run, contextlib.redirect_stdout(err):
+            with self.assertRaises(SystemExit) as caught:
+                proofs.cmd_reupscaled(self.args())
+        self.assertEqual(caught.exception.code, 1)
+        self.assertIn("nothing to reupscale", err.getvalue())
+        run.assert_not_called()
+
+    def test_a_saved_reupscaled_link_becomes_a_proof_line(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            proofs.cmd_proof_add(SimpleNamespace(dir=str(self.d), kind="reupscaled",
+                                                 url="https://slow.pics/c/reup123"))
+        links = read_film(self.d)["links"]
+        self.assertEqual(links["proofs"]["reupscaled"]["url"], "https://slow.pics/c/reup123")
+        self.assertEqual(links["proofs"]["reupscaled"]["key"], "reup123")
+        self.assertEqual(links["slowpics"], ["https://slow.pics/c/old"])
+        release = SimpleNamespace(
+            films=[SimpleNamespace(d=self.d, cfg=read_film(self.d), episode=None)], series=False)
+        self.assertEqual(proofs.proof_lines(release), [
+            "[color=#3498db]◆[/color] [url=https://slow.pics/c/reup123]Reupscaled Downscale[/url] [color=#3498db]◆[/color]",
+        ])
+        self.assertTrue(proofs.is_proof_title("Reupscaled Downscale"))
+
+    def test_proof_add_rejects_a_non_slowpics_url(self):
+        err = io.StringIO()
+        with contextlib.redirect_stdout(err):
+            with self.assertRaises(SystemExit) as caught:
+                proofs.cmd_proof_add(SimpleNamespace(dir=str(self.d), kind="reupscaled",
+                                                     url="https://example.org/not-slowpics"))
+        self.assertEqual(caught.exception.code, 1)
+        self.assertIn("invalid", err.getvalue())
 
 
 if __name__ == "__main__":

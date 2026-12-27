@@ -86,8 +86,9 @@ export function muxArgs(filmDir: string, pgs: boolean | null = null): string[] {
 
 export function compareArgs(
   filmDir: string,
-  options: { extras?: readonly string[]; baked?: boolean; update?: boolean },
+  options: { extras?: readonly string[]; baked?: boolean; update?: boolean; reupscaled?: boolean },
 ): string[] {
+  if (options.reupscaled) return ["reupscaled", "--dir", filmDir];
   return [
     "compare",
     "--no-ask",

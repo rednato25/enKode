@@ -59,6 +59,15 @@ export function CompareSection({ film, busy, blockedReason, compareRunning, onRu
       : !film.hasFinal && !testsOnly
         ? "Available once the final MKV or a test exists."
         : null;
+  const source = film.sourceInfo;
+  const output = film.videoConfig;
+  const crop = output?.crop ?? [0, 0, 0, 0];
+  const activeW = (source?.width ?? 0) - (crop[0] ?? 0) - (crop[1] ?? 0);
+  const activeH = (source?.height ?? 0) - (crop[2] ?? 0) - (crop[3] ?? 0);
+  const canReupscale = Boolean(
+    film.hasFinal && source && output && activeW > 0 && activeH > 0
+    && (activeW > output.width || activeH > output.height),
+  );
 
   // After the first open, every edit rewrites compare.vpy for VSView's Ctrl+R.
   useEffect(() => {
@@ -110,6 +119,16 @@ export function CompareSection({ film, busy, blockedReason, compareRunning, onRu
         >
           {liveCompare ? "Open again in VSView" : "Compare in VSView"}
         </Button>
+        {canReupscale ? (
+          <Button
+            variant="ghost"
+            disabled={reason !== null}
+            title={reason ?? "Compare the source with this encode upscaled back to source resolution. Upload the page from VSView; the link is saved as a proof."}
+            onClick={() => onRun("compare", { reupscaled: true })}
+          >
+            Reupscaled Downscale proof
+          </Button>
+        ) : null}
         <span className="dhint">
           {testsOnly
             ? "Compares the source with the tests."

@@ -240,6 +240,8 @@ export interface TrackerFiles {
 export interface VsviewUpload {
   url: string;
   filmDirs: string[];
+  /** The upload came from the Reupscaled Downscale proof script, not an ordinary comparison. */
+  proof?: string | null;
 }
 
 export interface FilmPollStamps {
@@ -344,6 +346,16 @@ export async function addSlowpicsLink(
   url: string,
 ): Promise<void> {
   return invoke<void>("add_slowpics_link", { python, filmPy, filmDir, url });
+}
+
+export async function addProofLink(
+  python: string,
+  filmPy: string,
+  filmDir: string,
+  url: string,
+  kind: string,
+): Promise<void> {
+  return invoke<void>("add_proof_link", { python, filmPy, filmDir, url, kind });
 }
 
 export async function readImageData(path: string): Promise<string> {

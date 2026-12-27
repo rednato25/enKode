@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { Film } from "../data/types";
-import { addSlowpicsLink, scanVsviewUploads } from "./bridge";
+import { addProofLink, addSlowpicsLink, scanVsviewUploads } from "./bridge";
 import { errorText } from "./errors";
 import type { BridgeSettings } from "./settings";
 import { uploadTargetFilm } from "./slowpics";
@@ -74,7 +74,11 @@ export function useSlowpicsCapture({
             continue;
           }
           try {
-            await addSlowpicsLink(python, filmPy, target.path, upload.url);
+            if (upload.proof === "reupscaled") {
+              await addProofLink(python, filmPy, target.path, upload.url, upload.proof);
+            } else {
+              await addSlowpicsLink(python, filmPy, target.path, upload.url);
+            }
             seenRef.current.add(upload.url);
             failedRef.current.delete(upload.url);
             let trackerError: unknown = null;
