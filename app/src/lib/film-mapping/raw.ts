@@ -93,7 +93,7 @@ export interface RawFilmJson {
   audio?: RawAudio[];
   subs?: RawSubtitle[];
   tags?: Record<string, unknown>;
-  links?: { slowpics?: unknown };
+  links?: { slowpics?: unknown; proofs?: unknown };
 }
 
 export interface RawEncodeJson {

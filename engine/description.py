@@ -12,6 +12,7 @@ from .probe import source_video_kbps
 from .vpy import bake_method
 from .encoder import x265_stats
 from .hdr import dovi_summary
+from .proofs import is_proof_title
 
 _FMT_OUT = {"ddp": "DD+", "flac": "FLAC", "aac": "AAC"}
 _BBCode_TAG = re.compile(r"(\[[^\[\]\n]*\])")
@@ -587,8 +588,6 @@ DEFAULT_TEMPLATE = """[center][b][color=#6aaccf]{{ title }}{% if year %} ({{ yea
 [/list]
 {% endif %}
 
-{{ proofs }}
-
 {{ logs }}
 """
 
@@ -679,20 +678,14 @@ def dovi_log_text(episode, summary):
     return "[b][color=#e74c3c]%s[/color][/b]\n[spoiler][code]\n%s\n[/code][/spoiler]" % (title, "\n".join(lines))
 
 
-def render_description(template, head, sources, comps, notes, logs, dovi=(), proofs=""):
+def render_description(template, head, sources, comps, notes, logs, dovi=(), extra_comps=()):
     """Fill the template. head: title, year, tail, basename_no_ext, video_bitrate, ...; the rest are rows of the
     model that are shown. An empty section disappears together with its heading."""
     t, log_block = upgrade_template(template.replace("\r\n", "\n"))
-    if not re.search(r"\{\{\s*proofs\s*\}\}", t):
-        if re.search(r"\{\{\s*logs\s*\}\}", t):
-            t = re.sub(r"(\{\{\s*logs\s*\}\})", "{{ proofs }}\n\n" + r"\1", t, count=1)
-        elif re.search(r"\{\{\s*notes\s*\}\}", t):
-            t = re.sub(r"(\{\{\s*notes\s*\}\})", r"\1" + "\n\n{{ proofs }}", t, count=1)
     values = dict(head)
     values["sources"] = "\n".join(source_line(n, row) for n, row in enumerate(sources, 1))
-    values["comps"] = "\n".join(comp_line(row) for row in comps)
+    values["comps"] = "\n".join([comp_line(row) for row in comps] + list(extra_comps))
     values["notes"] = "\n".join("[*]" + text for text in notes)
-    values["proofs"] = proofs or ""
     blocks = [log_text(log_block, *log) for log in logs]
     blocks += [dovi_log_text(episode, summary) for episode, summary in dovi]
     values["logs"] = "\n\n".join(block for block in blocks if block)
@@ -829,7 +822,9 @@ def parse_description(text):
             continue
         links = re.findall(r"\[url=([^\]]*)\](.*?)\[/url\]", line)
         if section == "comps" and links:
-            out["comps"] += [{"url": u.strip(), "title": t.strip(), "line": number, "raw": line} for u, t in links]
+            for u, t in links:
+                key = "proofs" if is_proof_title(t) else "comps"
+                out[key].append({"url": u.strip(), "title": t.strip(), "line": number, "raw": line})
             continue
         if section == "proofs":
             if links:

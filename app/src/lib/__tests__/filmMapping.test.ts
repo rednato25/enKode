@@ -1,6 +1,24 @@
 import { describe, expect, it } from "vitest";
 import type { EngineFilmState, EngineJob, FilmBundle, FilmFolder } from "../bridge";
 import { mapLiveFilm } from "../filmMapping";
+import { slowPicsLinksFromConfig } from "../film-mapping/final";
+
+describe("slow.pics proof links", () => {
+  it("lists captured comparisons and the generated plots/bitrate proof pages", () => {
+    expect(slowPicsLinksFromConfig({
+      slowpics: ["https://slow.pics/c/compare"],
+      proofs: {
+        bitrate: { url: "https://slow.pics/c/bitrate" },
+        plots: { url: "https://slow.pics/c/plots" },
+      },
+    })).toEqual([
+      "https://slow.pics/c/compare",
+      "https://slow.pics/c/bitrate",
+      "https://slow.pics/c/plots",
+    ]);
+    expect(slowPicsLinksFromConfig({ proofs: { bitrate: { url: "not a slowpics link" } } })).toBeUndefined();
+  });
+});
 
 const folderName = "Test.Film.2024.1080p.BluRay.FLAC2.0.x264-Clear";
 

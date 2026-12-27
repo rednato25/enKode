@@ -146,4 +146,8 @@ def cmd_plot(a):
     for x in out:
         print("plot: %s (%d KB)" % (x, x.stat().st_size // 1024 if x.is_file() else 0))
     if out:
-        print("upload source and encode together to slow.pics and put the link under Proofs or Notes")
+        from .describe import load_release
+        from .proofs import ensure_proof_links
+        for problem in ensure_proof_links(load_release(str(d))):
+            print("proof upload: %s" % problem)
+        print("plot proof links are saved under COMPS in the description")

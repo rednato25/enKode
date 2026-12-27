@@ -23,7 +23,7 @@ import {
   updateRow,
 } from "../description";
 import { descriptionStage, filmGroup, formWarnings, missingParts, noteTextWarnings, subtitleNotes } from "../descriptionHints";
-import { composeText, updateNumbers } from "../descriptionText";
+import { composeText, proofLines, updateNumbers } from "../descriptionText";
 import { describeResult, descriptionText } from "../../test/describeFixture";
 
 const result = describeResult();
@@ -117,18 +117,36 @@ describe("composeText gives the engine's text", () => {
     expect(composeText(without, none, base)).toBe(result.text);
   });
 
-  it("adds missing notes before Proofs and leaves the proof link to the engine", () => {
-    const proof = "[b][color=#e74c3c]PROOFS[/color][/b]\n"
-      + "Comparisons: [url=https://slow.pics/c/one]Source vs Encode[/url]";
-    const withProof = descriptionText({ notes: [] }).replace(
-      "[b][color=#e74c3c]x264 LOGS",
-      `${proof}\n\n[b][color=#e74c3c]x264 LOGS`,
+  const plain = "[color=#e74c3c]▼[/color] [url=https://slow.pics/c/one]Source vs Encode[/url] [color=#e74c3c]▼[/color]";
+  const plots = "📊 [url=https://slow.pics/c/plots]Plots Source vs Encode[/url] 📊";
+  const bitrate = "📈 [url=https://slow.pics/c/bitrate]Bitrate Source vs Encode[/url] 📈";
+
+  it("keeps the engine-owned Plots and Bitrate proof links under COMPS", () => {
+    const withProofs = descriptionText({ comps: [plain, plots, bitrate] });
+    expect(proofLines(withProofs)).toEqual([plots, bitrate]);
+    expect(composeText(withProofs, base, base)).toBe(withProofs);
+    const edited = updateRow(base, "comps", "comp-1", { title: "Source vs Encode (edited)" });
+    const next = composeText(withProofs, base, edited);
+    expect(next).toBe(
+      descriptionText({
+        comps: ["[color=#e74c3c]▼[/color] [url=https://slow.pics/c/one]Source vs Encode (edited)[/url] [color=#e74c3c]▼[/color]", plots, bitrate],
+      }),
     );
-    const start = { ...base, notes: [] };
-    const draft = insertRow(start, "notes", newNote("A new note."), 0);
-    const next = composeText(withProof, start, draft);
-    expect(next.indexOf("[b][color=#e74c3c]NOTES")).toBeLessThan(next.indexOf("[b][color=#e74c3c]PROOFS"));
-    expect(next).toContain("Comparisons: [url=https://slow.pics/c/one]Source vs Encode[/url]");
+  });
+
+  it("keeps the proof links when the last comparison is hidden, and adds a comparison before them", () => {
+    const withProofs = descriptionText({ comps: [plain, plots, bitrate] });
+    const withoutComps = updateRow(base, "comps", "comp-1", { hidden: true });
+    expect(composeText(withProofs, base, withoutComps)).toBe(descriptionText({ comps: [plots, bitrate] }));
+    const proofOnly = descriptionText({ comps: [plots, bitrate] });
+    expect(composeText(proofOnly, withoutComps, base)).toBe(withProofs);
+  });
+
+  it("keeps series proof labels as the engine wrote them", () => {
+    const episode = "📊 [url=https://slow.pics/c/ep1]Plots Source vs Encode Episode 1[/url] 📊";
+    const withProof = descriptionText({ comps: [plain, episode] });
+    expect(proofLines(withProof)).toEqual([episode]);
+    expect(composeText(withProof, base, base)).toBe(withProof);
   });
 });
 

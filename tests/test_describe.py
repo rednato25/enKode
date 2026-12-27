@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from engine import cli, describe, description, paths
+from engine import cli, describe, description, paths, proofs
 from engine.config import dump_film, read_film
 
 STOCK_TEMPLATE = (ROOT / "description_template.txt").read_text(encoding="utf-8")
@@ -76,9 +76,6 @@ FULL_TEXT = """[center][b][color=#6aaccf]Quiet River (1971) — 1080p BluRay FLA
 [*]AUDIO 1 was dithered to 16-bit from 24-bit FLAC 1.0.
 
 [/list]
-
-[b][color=#e74c3c]PROOFS[/color][/b]
-Comparisons: [url=https://slow.pics/c/aaaa]Source vs Encode[/url]
 
 [b][color=#e74c3c]x264 LOGS[/color][/b]
 [spoiler][code]
@@ -838,30 +835,72 @@ class DoviSummary(DescribeCase):
 
 
 class Proofs(DescribeCase):
-    def test_proofs_copy_only_the_plain_source_vs_encode_slowpics_link(self):
-        shown = self.show(self.film())
-        text = shown["text"]
-        self.assertIn("[b][color=#e74c3c]PROOFS[/color][/b]\n"
-                      "Comparisons: [url=https://slow.pics/c/aaaa]Source vs Encode[/url]", text)
-        proof = text.split("[b][color=#e74c3c]PROOFS[/color][/b]")[1].split("[b][color=#e74c3c]x264 LOGS")[0]
-        self.assertNotIn("bbbb", proof)
-        self.assertNotIn("OTHER", proof)
-        self.assertEqual([(p["url"], p["title"]) for p in description.parse_description(text)["proofs"]],
-                         [("https://slow.pics/c/aaaa", "Source vs Encode")])
+    def plot_pair(self, d, kind):
+        names = {
+            "plots": ("plot_dv_source.png", "plot_dv.png"),
+            "bitrate": ("plot_bitrate_source.png", "plot_bitrate.png"),
+        }[kind]
+        for name in names:
+            (d / name).write_bytes(b"png-" + name.encode())
 
-    def test_no_plain_link_means_no_proofs_block(self):
-        d = self.film(links=(), extra=("Quiet.River.1971.1080p.BluRay.x264-OTHER.mkv|OTHER|+12",))
-        self.assertNotIn("PROOFS", self.show(d)["text"])
+    def store_proof(self, d, kind, url):
+        cfg = read_film(d)
+        links = cfg.setdefault("links", {})
+        links.setdefault("proofs", {})[kind] = {
+            "url": url, "key": url.rsplit("/", 1)[-1], "fingerprint": proofs.fingerprint(proofs.proof_groups(d)[kind]),
+        }
+        links["proofs_browser_id"] = "browser"
+        (d / "film.json").write_text(dump_film(cfg), encoding="utf-8")
 
-    def test_the_proofs_block_also_works_in_a_series(self):
+    def test_proof_links_are_added_under_comps_after_the_comparisons(self):
+        d = self.film()
+        self.plot_pair(d, "plots")
+        self.plot_pair(d, "bitrate")
+        self.store_proof(d, "plots", "https://slow.pics/c/plots1")
+        self.store_proof(d, "bitrate", "https://slow.pics/c/bitrate1")
+        text = self.show(d)["text"]
+        self.assertNotIn("PROOFS", text)
+        block = text.split("[b][color=#e74c3c]COMPS[/color][/b]\n")[1].split("\n\n", 1)[0].splitlines()
+        self.assertEqual(block, [
+            "[color=#e74c3c]▼[/color] [url=https://slow.pics/c/aaaa]Source vs Encode[/url] [color=#e74c3c]▼[/color]",
+            "[color=#e74c3c]▼[/color] [url=https://slow.pics/c/bbbb]Source vs Encode vs OTHER[/url] [color=#e74c3c]▼[/color]",
+            "📊 [url=https://slow.pics/c/plots1]Plots Source vs Encode[/url] 📊",
+            "📈 [url=https://slow.pics/c/bitrate1]Bitrate Source vs Encode[/url] 📈",
+        ])
+        parsed = description.parse_description(text)
+        self.assertEqual([r["title"] for r in parsed["comps"]], ["Source vs Encode", "Source vs Encode vs OTHER"])
+        self.assertEqual([(r["url"], r["title"]) for r in parsed["proofs"]],
+                         [("https://slow.pics/c/plots1", "Plots Source vs Encode"),
+                          ("https://slow.pics/c/bitrate1", "Bitrate Source vs Encode")])
+
+    def test_a_changed_plot_hides_the_old_link_until_it_is_uploaded_again(self):
+        d = self.film()
+        self.plot_pair(d, "bitrate")
+        self.store_proof(d, "bitrate", "https://slow.pics/c/bitrate1")
+        (d / "plot_bitrate.png").write_bytes(b"changed graph")
+        release = describe.load_release(str(d))
+        text = describe.build_text(release, describe.build_model(release))
+        self.assertNotIn("bitrate1", text)
+        self.assertNotIn("Bitrate Source vs Encode", text)
+
+    def test_the_plot_and_bitrate_links_work_in_a_series(self):
         one = self.film("Show.2001.S01E01.1080p.BluRay.x264-Clear", title="Show (2001)", extra=(), links=("ep1",))
         two = self.film("Show.2001.S01E02.1080p.BluRay.x264-Clear", title="Show (2001)", extra=(), links=("ep2",))
+        for d, n in ((one, 1), (two, 2)):
+            self.plot_pair(d, "plots")
+            self.plot_pair(d, "bitrate")
+            self.store_proof(d, "plots", "https://slow.pics/c/plots%d" % n)
+            self.store_proof(d, "bitrate", "https://slow.pics/c/bitrate%d" % n)
         text = self.show(one, "--series", str(two))["text"]
-        self.assertIn("[b][color=#e74c3c]PROOFS[/color][/b]\nComparisons: "
-                      "[url=https://slow.pics/c/ep1]Source vs Encode Episode 1[/url] || "
-                      "[url=https://slow.pics/c/ep2]Source vs Encode Episode 2[/url]", text)
+        self.assertIn("📊 [url=https://slow.pics/c/plots1]Plots Source vs Encode Episode 1[/url] 📊", text)
+        self.assertIn("📊 [url=https://slow.pics/c/plots2]Plots Source vs Encode Episode 2[/url] 📊", text)
+        self.assertIn("📈 [url=https://slow.pics/c/bitrate1]Bitrate Source vs Encode Episode 1[/url] 📈", text)
+        self.assertIn("📈 [url=https://slow.pics/c/bitrate2]Bitrate Source vs Encode Episode 2[/url] 📈", text)
+        self.assertLess(text.index("plots1"), text.index("plots2"))
+        self.assertLess(text.index("plots2"), text.index("bitrate1"))
+        self.assertLess(text.index("bitrate1"), text.index("bitrate2"))
 
-    def test_an_old_saved_my_encode_plain_title_is_normalized_and_used_as_proof(self):
+    def test_an_old_saved_my_encode_plain_title_stays_source_vs_encode(self):
         d = self.film()
         plain = next(r for r in self.show(d)["model"]["comps"] if r["title"] == "Source vs Encode")
         cfg = read_film(d)
@@ -871,7 +910,8 @@ class Proofs(DescribeCase):
         shown = self.show(d)
         self.assertEqual(next(r["title"] for r in shown["model"]["comps"] if r["id"] == plain["id"]),
                          "Source vs Encode")
-        self.assertIn("Comparisons: [url=https://slow.pics/c/aaaa]Source vs Encode[/url]", shown["text"])
+        self.assertIn("[url=https://slow.pics/c/aaaa]Source vs Encode[/url]", shown["text"])
+        self.assertNotIn("My Encode", shown["text"])
 
 
 class NotePolish(DescribeCase):

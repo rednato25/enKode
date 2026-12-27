@@ -27,6 +27,7 @@ from . import paths
 from .core import atomic_write_text, die
 from .config import film_dir, load_film, name_group, read_film, update_film
 from .hdr import hdr_plots
+from .proofs import ensure_proof_links, proof_lines
 from .compare import (
     _RELEASE, _name_key, compare_config_for_state, compare_history_for_state, compare_items, is_own_release,
     release_credit, release_group, release_name,
@@ -257,20 +258,6 @@ def auto_comps(release):
     return rows
 
 
-def proof_text(release, model):
-    """The Proofs block: only the slow.pics link of the plain `Source vs Encode` comparison, when captured."""
-    links = []
-    plain = re.compile(r"(?i)^Source vs Encode(?: Episode \d+)?$")
-    for row in shown(model)[1]:
-        title, url = str(row["title"]).strip(), str(row["url"]).strip()
-        if not url or not plain.match(title):
-            continue
-        links.append("[url=%s]%s[/url]" % (url, title))
-    if not links:
-        return ""
-    return "[b][color=#e74c3c]PROOFS[/color][/b]\nComparisons: " + " || ".join(dict.fromkeys(links))
-
-
 def auto_notes(release):
     return generated_notes([(f.cfg, f.d, f.facts, f.episode) for f in release.films])
 
@@ -409,7 +396,7 @@ def build_text(release, model):
     logs = [(f.facts["codec"], f.episode, f.facts["log"]) for f in release.films if f.facts["log"]]
     dovi = [(f.episode, f.facts["dovi"]) for f in release.films if f.facts.get("dovi")]
     return render_description(load_template(), head, sources, comps, [r["text"] for r in notes], logs, dovi=dovi,
-                              proofs=proof_text(release, model))
+                              extra_comps=proof_lines(release))
 
 
 # ---------------------------------------------------------------- current text against the film
@@ -851,6 +838,8 @@ def leave_series(d):
 def refresh_description(d):
     """After a mux: rebuild descriere.txt, unless the user edited it by hand. Prints one line."""
     release = load_release(str(d))
+    for problem in ensure_proof_links(release):
+        print("proof upload: %s" % problem)
     text = build_text(release, build_model(release))
     if edited_by_hand(release, text):
         print("description: edited by hand, left as it is (film describe --json shows what changed)")
@@ -1010,6 +999,7 @@ def cmd_describe(a):
     if a.series and a.no_series:
         die("--series and --no-series exclude each other")
     release = load_release(a.dir, series=a.series, single=a.no_series)
+    upload_errors = ensure_proof_links(release)
     report = import_description(release) if a.import_ else None
     if a.raw is not None:
         text = _argument_text(a.raw).replace("\r\n", "\n")
@@ -1037,7 +1027,10 @@ def cmd_describe(a):
             leave_series(release.main.d)
         write_description(release, text, model=model)
     if a.json:
-        print(json.dumps(describe_json(release, report), ensure_ascii=False, indent=1))
+        answer = describe_json(release, report)
+        if upload_errors:
+            answer["proof_upload_errors"] = upload_errors
+        print(json.dumps(answer, ensure_ascii=False, indent=1))
     elif a.raw is not None or a.save is not None:
         for film in release.films:
             print("description: %s" % (film.d / "descriere.txt"))
@@ -1055,13 +1048,17 @@ def cmd_descriere(a):
     if edited_by_hand(release, text) and not a.force:
         die("descriere.txt was edited by hand and stays as it is; --force replaces it "
             "(film describe --import reads it into the model)", 4)
+    plots = hdr_plots(release.main.cfg, release.main.d)
+    for problem in ensure_proof_links(release):
+        print("proof upload: %s" % problem)
+    model = build_model(release)
+    text = build_text(release, model)
     if write_description(release, text):
         print("old description kept in descriere.prev.txt")
     print("description: %s (%d lines)" % (release.main.d / "descriere.txt", text.count("\n") + 1))
     for warning in description_warnings(release, model):
         print("  check: %s" % warning["message"])
-    plots = hdr_plots(release.main.cfg, release.main.d)
     for x in plots:
         print("plot: %s (%d KB)" % (x, x.stat().st_size // 1024))
     if plots:
-        print("upload the graphs (plot_*.png) to slow.pics and put the link under Proofs if you want")
+        print("plot proof links are added under COMPS in the description")

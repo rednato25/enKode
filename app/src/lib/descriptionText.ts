@@ -58,10 +58,16 @@ const SECTION: Record<keyof Blocks, (rows: string) => string> = {
 };
 
 const FOLLOWING: Record<keyof Blocks, RegExp> = {
-  sources: /\[b\]\[color=[^\]]*\](?:COMPS|NOTES|PROOFS|x26[45][^[]*LOGS)\[/,
-  comps: /\[b\]\[color=[^\]]*\](?:NOTES|PROOFS|x26[45][^[]*LOGS)\[/,
-  notes: /\[b\]\[color=[^\]]*\](?:PROOFS|x26[45][^[]*LOGS)\[/,
+  sources: /\[b\]\[color=[^\]]*\](?:COMPS|NOTES|x26[45][^[]*LOGS)\[/,
+  comps: /\[b\]\[color=[^\]]*\](?:NOTES|x26[45][^[]*LOGS)\[/,
+  notes: /\[b\]\[color=[^\]]*\](?:x26[45][^[]*LOGS)\[/,
 };
+
+/** Links the engine owns under COMPS: the slow.pics proof pages for plots and bitrate. */
+export function proofLines(text: string): string[] {
+  const proof = /\[url=[^\]]+\](?:Plots|Bitrate) Source vs Encode(?: Episode \d+)?\[\/url\]/;
+  return text.split(/\r?\n/).map((line) => line.trim()).filter((line) => proof.test(line));
+}
 
 /**
  * `text` is what the engine built from `saved`. Put the rows of `draft` in it.
@@ -70,7 +76,15 @@ const FOLLOWING: Record<keyof Blocks, RegExp> = {
 export function composeText(text: string, saved: DescriptionDraft, draft: DescriptionDraft): string {
   const before = blocks(saved);
   const after = blocks(draft);
+  const proofs = proofLines(text);
   let out = text;
+  if (proofs.length) {
+    const owned = new Set(proofs);
+    out = out.split("\n").filter((line) => !owned.has(line.trim())).join("\n");
+    // Proofs alone keep the COMPS heading; a new comparison must not add a second one.
+    const empty = `${heading("COMPS")}\n\n`;
+    if (!before.comps && out.includes(empty)) out = out.replace(empty, "");
+  }
   for (const name of ["sources", "comps", "notes"] as const) {
     const old = before[name];
     const next = after[name];
@@ -86,7 +100,21 @@ export function composeText(text: string, saved: DescriptionDraft, draft: Descri
     const at = anchor >= 0 ? anchor : out.length;
     out = `${out.slice(0, at)}${anchor >= 0 ? "" : "\n"}${SECTION[name](next)}${out.slice(at)}`;
   }
-  return out;
+  if (!proofs.length) return out;
+  const lines = out.split("\n");
+  const headingAt = lines.indexOf(heading("COMPS"));
+  if (headingAt >= 0) {
+    let at = headingAt + 1;
+    while (at < lines.length && lines[at].trim() !== "") at++;
+    lines.splice(at, 0, ...proofs);
+    return lines.join("\n");
+  }
+  const anchor = out.search(FOLLOWING.comps);
+  if (anchor >= 0) {
+    return `${out.slice(0, anchor)}${heading("COMPS")}\n${proofs.join("\n")}\n\n${out.slice(anchor)}`;
+  }
+  const lead = out.endsWith("\n\n") ? "" : out.endsWith("\n") ? "\n" : "\n\n";
+  return `${out}${lead}${heading("COMPS")}\n${proofs.join("\n")}\n`;
 }
 
 const CODE = /\[code\][\s\S]*?\[\/code\]/g;

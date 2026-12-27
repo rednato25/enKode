@@ -40,11 +40,18 @@ export function parseFinalVmaf(text?: string | null) {
   }
 }
 
-export function slowPicsLinksFromConfig(links?: { slowpics?: unknown }): string[] | undefined {
-  if (!Array.isArray(links?.slowpics)) return undefined;
+export function slowPicsLinksFromConfig(links?: { slowpics?: unknown; proofs?: unknown }): string[] | undefined {
+  const raw: unknown[] = Array.isArray(links?.slowpics) ? [...links.slowpics] : [];
+  if (links?.proofs && typeof links.proofs === "object" && !Array.isArray(links.proofs)) {
+    for (const value of Object.values(links.proofs)) {
+      if (value && typeof value === "object" && typeof (value as { url?: unknown }).url === "string") {
+        raw.push((value as { url: string }).url);
+      }
+    }
+  }
   const seen = new Set<string>();
   const result: string[] = [];
-  for (const item of links.slowpics) {
+  for (const item of raw) {
     if (typeof item !== "string") continue;
     const url = item.trim().replace(/\/+$/, "");
     if (!url.startsWith("https://slow.pics/c/") || seen.has(url)) continue;
