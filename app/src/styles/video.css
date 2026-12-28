@@ -143,6 +143,56 @@
   margin-top: 10px;
 }
 
+.deinterlacecard .dhint {
+  margin-top: 8px;
+}
+
+.deinterlacescan {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-field);
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.deinterlacescan.mixed {
+  border-color: rgba(241, 196, 15, 0.45);
+}
+
+.deinterlacescanhead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--text);
+}
+
+.deinterlacescanhead time {
+  color: var(--dim);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.deinterlacescan p {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.deinterlacechange {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.deinterlacechange code {
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
 .advancedintro {
   margin-bottom: 12px;
   color: var(--dim);

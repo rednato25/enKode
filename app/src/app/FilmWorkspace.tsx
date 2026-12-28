@@ -153,6 +153,8 @@ function TabContent({
           onViewEdges={actions.viewEdges}
           onViewSource={actions.viewSource}
           onPreviewCrop={actions.previewCrop}
+          onAnalyzeDeinterlace={actions.analyzeDeinterlace}
+          onApplyDeinterlace={actions.applyDeinterlace}
         />
       );
 

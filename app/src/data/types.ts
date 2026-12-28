@@ -109,6 +109,10 @@ export interface VideoConfig {
   measure_cll: boolean;
   cll_mode: "full" | "source" | "off";
   x265_extra: string;
+  /** QTGMC/TIVTC setting saved in video.filters.deinterlace. */
+  deinterlace: import("../lib/deinterlace").DeinterlaceSetting | null;
+  /** Last field analysis saved by `film deinterlace --scan` or `film new`. */
+  interlaceScan: import("../lib/deinterlace").InterlaceScan | null;
   edges: string[];
   /** Repairs that replace `edges` on some frames, both ends included. */
   edgeRanges: EdgeRange[];

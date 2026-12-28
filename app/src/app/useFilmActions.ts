@@ -5,6 +5,7 @@ import {
   openFolder,
 } from "../lib/bridge";
 import { cropPreviewArgs, sourceViewArgs } from "../lib/cropPreview";
+import { deinterlaceArgs } from "../lib/deinterlace";
 import { normalizePath } from "../lib/engine";
 import { errorText } from "../lib/errors";
 import { joinPath } from "../lib/platform";
@@ -147,6 +148,10 @@ export function useFilmActions({
         start("Preview crop before/after", "final", (path) =>
           cropPreviewArgs(path, crop, width, height, resize),
         ),
+      analyzeDeinterlace: () =>
+        start("Analyze source fields", "final", (path) => deinterlaceArgs(path, "analyze"), { log: true }),
+      applyDeinterlace: () =>
+        start("Apply recommended deinterlace", "final", (path) => deinterlaceArgs(path, "apply"), { log: true }),
 
       // Tests
       runTests: (value: string, variants: string[], mode: "crf" | "bitrate" = "crf", sample?: SampleRequest) =>

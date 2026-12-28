@@ -241,6 +241,8 @@ describe("VideoScreen", () => {
       onViewEdges={none}
       onViewSource={none}
       onPreviewCrop={none}
+      onAnalyzeDeinterlace={none}
+      onApplyDeinterlace={none}
     />
   );
   const tune = { "aq-mode": 5, "aq-strength": 0.85, "psy-rd": 1.5, "psy-rdoq": 1.2, ipratio: 1.3, pbratio: 1.2, bframes: 12, ref: 5 };
@@ -266,6 +268,41 @@ describe("VideoScreen", () => {
     await user.type(top, "22");
     expect(screen.getByLabelText<HTMLInputElement>("Width").value).toBe("1920");
     expect(screen.getByLabelText<HTMLInputElement>("Height").value).toBe("1038");
+  });
+
+  it("shows the saved field analysis and lets the recommendation be applied", async () => {
+    const onAnalyze = vi.fn();
+    const onApply = vi.fn();
+    const film = testFilm({
+      video: { filters: { deinterlace: null } },
+      interlace_scan: {
+        at: "2026-12-28T10:00:00.000Z",
+        text: "interlaced video: QTGMC, top field first (13 telecine, 23 video, 1 progressive). The film is mixed",
+        sure: false,
+        recommended: { method: "qtgmc", tff: true },
+      },
+    });
+    render(
+      <VideoScreen
+        film={film}
+        busy={false}
+        onSave={save()}
+        onRunEdges={none}
+        onClearEdges={none}
+        onViewEdges={none}
+        onViewSource={none}
+        onPreviewCrop={none}
+        onAnalyzeDeinterlace={onAnalyze}
+        onApplyDeinterlace={onApply}
+      />,
+    );
+    expect(screen.getByRole("status").textContent).toContain("Mixed film");
+    expect(screen.getByRole("status").textContent).toContain("13 telecine");
+    expect(screen.getByText(/from None to QTGMC · TFF · Slower · FPSDivisor 2/)).toBeTruthy();
+    await userEvent.setup().click(button("Apply QTGMC"));
+    expect(onApply).toHaveBeenCalledTimes(1);
+    await userEvent.setup().click(button("Analyze again"));
+    expect(onAnalyze).toHaveBeenCalledTimes(1);
   });
 
   it("takes the measured max CLL while another field is edited", async () => {

@@ -22,6 +22,7 @@ export interface RawVideo {
   dither?: string;
   x265_extra?: string;
   filters?: {
+    deinterlace?: unknown;
     edges?: string[];
     edge_ranges?: { from?: number; to?: number; lines?: string[]; auto?: boolean }[];
   };
@@ -90,6 +91,7 @@ export interface RawFilmJson {
     l1_fall?: number | null;
     l5?: Record<string, number>;
   };
+  interlace_scan?: unknown;
   audio?: RawAudio[];
   subs?: RawSubtitle[];
   tags?: Record<string, unknown>;

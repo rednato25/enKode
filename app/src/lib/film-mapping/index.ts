@@ -1,6 +1,7 @@
 import type { AudioTrackData, Film, PillTone, SubtitleTrackData, VideoConfig } from "../../data/types";
 import type { EngineFilmState, EngineJob, FilmBundle, FilmFolder } from "../bridge";
 import { parseCompareHistory } from "../compareUpdate";
+import { parseDeinterlace, parseInterlaceScan } from "../deinterlace";
 import { normalizeTestCrfInput } from "../testCrfDefaults";
 import { crfModelFor, filmSeconds } from "./crf";
 import { encodeDataFromLive, encodeResult } from "./encode";
@@ -102,6 +103,8 @@ export function mapLiveFilm(
           ? "full"
           : "off",
     x265_extra: rawVideo.x265_extra ?? "",
+    deinterlace: parseDeinterlace(rawVideo.filters?.deinterlace),
+    interlaceScan: parseInterlaceScan(config.interlace_scan),
     edges: Array.isArray(rawVideo.filters?.edges)
       ? rawVideo.filters.edges.filter((line): line is string => typeof line === "string")
       : [],

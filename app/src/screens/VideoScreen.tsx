@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Film, VideoConfig } from "../data/types";
 import { AdvancedEncoderDialog } from "../components/AdvancedEncoderDialog";
 import { Button } from "../components/Button";
+import { DeinterlaceCard } from "../components/video/DeinterlaceCard";
 import { EmptyState } from "../components/EmptyState";
 import { EdgesCard } from "../components/video/EdgesCard";
 import { GeometryCard } from "../components/video/GeometryCard";
@@ -25,6 +26,8 @@ interface VideoScreenProps {
   onViewEdges: () => void;
   onViewSource: () => void;
   onPreviewCrop: (crop: Crop, width: number, height: number, resize: string) => void;
+  onAnalyzeDeinterlace: () => void;
+  onApplyDeinterlace: () => void;
 }
 
 interface VideoFormProps extends VideoScreenProps {
@@ -42,6 +45,8 @@ function VideoForm({
   onViewEdges,
   onViewSource,
   onPreviewCrop,
+  onAnalyzeDeinterlace,
+  onApplyDeinterlace,
 }: VideoFormProps) {
   const { draft, setDraft, discard } = useRebasedDraft(videoDraft(config));
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -108,6 +113,16 @@ function VideoForm({
       <fieldset className="videoform" disabled={locked}>
         <div className="videogrid">
           <div className="videocol">
+            <DeinterlaceCard
+              film={film}
+              draft={draft}
+              setDraft={setDraft}
+              check={check}
+              blockedReason={blockedReason}
+              dirty={dirty}
+              onAnalyze={onAnalyzeDeinterlace}
+              onApply={onApplyDeinterlace}
+            />
             <GeometryCard {...card} onViewSource={onViewSource} onPreviewCrop={onPreviewCrop} />
             <EdgesCard
               {...card}
