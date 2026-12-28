@@ -600,4 +600,24 @@ describe("comparisons", () => {
     expect(screen.getAllByRole("region", { name: "Active job" })).toHaveLength(1);
     expect(jobBar()?.textContent).toContain("Run audio");
   });
+
+  it("opens the deinterlace proof beside another film's encode", async () => {
+    const film = fake.films[1];
+    const json = JSON.parse(film.bundle.filmJson ?? "{}");
+    json.video = { ...json.video, filters: { ...json.video.filters, deinterlace: { method: "qtgmc", tff: true } } };
+    film.bundle.filmJson = JSON.stringify(json);
+    film.state.encode.final = true;
+    const user = await renderApp();
+    await runCommand(user, "Run audio");
+    await user.keyboard("{Escape}");
+    await user.click(sidebarFilm("Beta Film"));
+    await user.click(tab("Final"));
+    await user.click(screen.getByRole("button", { name: "Raw vs QTGMC vs encode proof" }));
+    await waitFor(() => expect(actionFor("deinterlace")).toBeTruthy());
+    expect(actionFor("deinterlace")?.args).toEqual(["deinterlace", "--preview", "--dir", BETA_DIR]);
+    await waitFor(() => expect(screen.getAllByRole("region", { name: "Active job" })).toHaveLength(2));
+    await finish(actionFor("deinterlace"), "0");
+    expect(screen.getAllByRole("region", { name: "Active job" })).toHaveLength(1);
+    expect(jobBar()?.textContent).toContain("Run audio");
+  });
 });

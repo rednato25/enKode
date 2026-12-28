@@ -117,7 +117,7 @@ export function useFilmCompare({
   ]);
 
   const start = useCallback(
-    async (film: Film, args: string[]): Promise<boolean> => {
+    async (film: Film, args: string[], label = "Run compare"): Promise<boolean> => {
       if (!IS_DESKTOP || !film.path) {
         pushToast("Run compare is available only in the desktop app.");
         return false;
@@ -131,7 +131,7 @@ export function useFilmCompare({
         return false;
       }
       if (task || busyRef.current) {
-        pushToast("Run compare is already running.");
+        pushToast(`${label} is already running.`);
         return false;
       }
       busyRef.current = true;
@@ -144,7 +144,7 @@ export function useFilmCompare({
           filmId: film.id,
           filmTitle: film.title,
           kind: "final",
-          label: "Run compare",
+          label,
           pid: started.pid,
           logPath: started.logPath,
           exitPath: started.exitPath,
@@ -171,11 +171,11 @@ export function useFilmCompare({
           live: true,
           startedAt,
         });
-        pushToast("Run compare: started.");
+        pushToast(`${label}: started.`);
         return true;
       } catch (caught) {
         busyRef.current = false;
-        pushToast(`Run compare: ${errorText(caught)}`);
+        pushToast(`${label}: ${errorText(caught)}`);
         return false;
       }
     },

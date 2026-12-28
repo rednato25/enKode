@@ -42,7 +42,7 @@ interface FilmActionsOptions {
   films: readonly Film[];
   paths: BridgeSettings;
   startAction: StartAction;
-  startCompare: (film: Film, args: string[]) => Promise<boolean>;
+  startCompare: (film: Film, args: string[], label?: string) => Promise<boolean>;
   requestPreflight: RequestMuxPreflight;
   /** Leave the "encode again" form once an encode starts. */
   closeReencode: () => void;
@@ -154,8 +154,11 @@ export function useFilmActions({
         start("Analyze source fields thoroughly", "final", (path) => deinterlaceArgs(path, "thorough"), { log: true }),
       applyDeinterlace: () =>
         start("Apply recommended deinterlace", "final", (path) => deinterlaceArgs(path, "apply"), { log: true }),
-      previewDeinterlace: () =>
-        start("Open raw vs deinterlaced in VSView", "final", (path) => ["deinterlace", "--preview", "--dir", path]),
+      previewDeinterlace: () => {
+        if (!film?.path) return;
+        // Writing this script and opening VSView is safe beside another film's encode, like Compare.
+        void startCompare(film, ["deinterlace", "--preview", "--dir", film.path], "Open deinterlace proof in VSView");
+      },
 
       // Tests
       runTests: (value: string, variants: string[], mode: "crf" | "bitrate" = "crf", sample?: SampleRequest) =>
