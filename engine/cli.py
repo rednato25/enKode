@@ -306,6 +306,8 @@ def main():
     dm.add_argument("--scan", action="store_true", help="measure and save the recommendation without changing the setting")
     dm.add_argument("--apply-saved", action="store_true", help="apply the recommendation saved by --scan (no new measurement)")
     di.add_argument("--scenes", type=int, default=None, help="how many scenes to measure (default 40; thorough 120)")
+    di.add_argument("--preview", action="store_true",
+                    help="open VSView on the raw source vs deinterlaced source (plus the final encode when it exists); no encode")
     di.set_defaults(func=cmd_deinterlace)
 
     ed = sub.add_parser("edges", parents=[common], help="dirty lines: measure the edges, add rektlvls/bbmod to film.json")
@@ -361,7 +363,7 @@ def main():
     rp.set_defaults(func=cmd_reupscaled)
 
     pp = sub.add_parser("proof-add", parents=[common], help="save a slow.pics link of a separately uploaded proof")
-    pp.add_argument("kind", choices=("reupscaled",))
+    pp.add_argument("kind", choices=("reupscaled", "deinterlace"))
     pp.add_argument("url")
     pp.set_defaults(func=cmd_proof_add)
 

@@ -307,6 +307,21 @@ class ReupscaledProof(unittest.TestCase):
         self.assertEqual(caught.exception.code, 1)
         self.assertIn("invalid", err.getvalue())
 
+    def test_a_deinterlace_link_is_saved_as_its_own_proof_line(self):
+        update_film(self.d, lambda c: c["video"].setdefault("filters", {}).update(
+            deinterlace={"method": "qtgmc", "tff": True}))
+        with contextlib.redirect_stdout(io.StringIO()):
+            proofs.cmd_proof_add(SimpleNamespace(dir=str(self.d), kind="deinterlace",
+                                                 url="https://slow.pics/c/deint123"))
+        links = read_film(self.d)["links"]
+        self.assertEqual(links["proofs"]["deinterlace"]["method"], "qtgmc")
+        release = SimpleNamespace(
+            films=[SimpleNamespace(d=self.d, cfg=read_film(self.d), episode=None)], series=False)
+        self.assertEqual(proofs.proof_lines(release), [
+            "[color=#9b59b6]↕[/color] [url=https://slow.pics/c/deint123]Deinterlace QTGMC vs raw[/url] [color=#9b59b6]↕[/color]",
+        ])
+        self.assertTrue(proofs.is_proof_title("Deinterlace QTGMC vs raw"))
+
 
 if __name__ == "__main__":
     unittest.main()

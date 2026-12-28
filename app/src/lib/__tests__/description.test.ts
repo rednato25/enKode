@@ -119,6 +119,7 @@ describe("composeText gives the engine's text", () => {
 
   const plain = "[color=#e74c3c]▼[/color] [url=https://slow.pics/c/one]Source vs Encode[/url] [color=#e74c3c]▼[/color]";
   const reupscaled = "[color=#3498db]◆[/color] [url=https://slow.pics/c/reupscaled]Reupscaled Downscale[/url] [color=#3498db]◆[/color]";
+  const deinterlace = "[color=#9b59b6]↕[/color] [url=https://slow.pics/c/deinterlace]Deinterlace QTGMC vs raw[/url] [color=#9b59b6]↕[/color]";
   const plots = "[color=#f1c40f]★[/color] [url=https://slow.pics/c/plots]Plots Source vs Encode[/url] [color=#f1c40f]★[/color]";
   const bitrate = "[color=#1abc9c]▲[/color] [url=https://slow.pics/c/bitrate]Bitrate Source vs Encode[/url] [color=#1abc9c]▲[/color]";
 
@@ -157,6 +158,18 @@ describe("composeText gives the engine's text", () => {
     expect(composeText(withProofs, base, edited)).toBe(
       descriptionText({
         comps: ["[color=#e74c3c]▼[/color] [url=https://slow.pics/c/one]Source vs Encode (edited)[/url] [color=#e74c3c]▼[/color]", reupscaled, plots, bitrate],
+      }),
+    );
+  });
+
+  it("keeps the engine-owned Deinterlace proof link under COMPS", () => {
+    const withProofs = descriptionText({ comps: [plain, deinterlace, reupscaled, plots, bitrate] });
+    expect(proofLines(withProofs)).toEqual([deinterlace, reupscaled, plots, bitrate]);
+    expect(composeText(withProofs, base, base)).toBe(withProofs);
+    const edited = updateRow(base, "comps", "comp-1", { title: "Source vs Encode (edited)" });
+    expect(composeText(withProofs, base, edited)).toBe(
+      descriptionText({
+        comps: ["[color=#e74c3c]▼[/color] [url=https://slow.pics/c/one]Source vs Encode (edited)[/url] [color=#e74c3c]▼[/color]", deinterlace, reupscaled, plots, bitrate],
       }),
     );
   });

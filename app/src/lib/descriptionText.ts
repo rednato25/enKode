@@ -65,7 +65,7 @@ const FOLLOWING: Record<keyof Blocks, RegExp> = {
 
 /** Links the engine owns under COMPS: the slow.pics proof pages for plots and bitrate. */
 export function proofLines(text: string): string[] {
-  const proof = /\[url=[^\]]+\](?:(?:Plots|Bitrate) Source vs Encode|Reupscaled Downscale)(?: Episode \d+)?\[\/url\]/;
+  const proof = /\[url=[^\]]+\](?:(?:Plots|Bitrate) Source vs Encode|Reupscaled Downscale|Deinterlace (?:QTGMC|TIVTC) vs raw)(?: Episode \d+)?\[\/url\]/;
   return text.split(/\r?\n/).map((line) => line.trim()).filter((line) => proof.test(line));
 }
 

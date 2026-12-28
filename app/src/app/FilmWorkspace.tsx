@@ -156,6 +156,7 @@ function TabContent({
           onAnalyzeDeinterlace={actions.analyzeDeinterlace}
           onApplyDeinterlace={actions.applyDeinterlace}
           onAnalyzeDeinterlaceThorough={actions.analyzeDeinterlaceThorough}
+          onPreviewDeinterlace={actions.previewDeinterlace}
         />
       );
 

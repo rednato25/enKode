@@ -18,7 +18,7 @@ use crate::process::blocking;
 pub struct VsviewUpload {
     url: String,
     film_dirs: Vec<String>,
-    /// Some("reupscaled") when the active script was the Reupscaled Downscale proof.
+    /// "reupscaled" or "deinterlace" when the active script was one of those proof scripts.
     proof: Option<String>,
 }
 
@@ -96,6 +96,7 @@ fn uploads_from_cached_log(
             "source_view.vpy",
             "tests/compare_files.vpy",
             "reupscaled/compare.vpy",
+            "deinterlace/compare.vpy",
         ]
         .iter()
         .any(|name| normalized_text.contains(&format!("{film}/{name}")));
@@ -136,7 +137,9 @@ fn uploads_from_cached_log(
         uploads.push(VsviewUpload {
             url: url.to_string(),
             film_dirs: matched.iter().map(|(_, film)| film.clone()).collect(),
-            proof: if loaded.contains("/reupscaled/compare.vpy") {
+            proof: if loaded.contains("/deinterlace/compare.vpy") {
+                Some("deinterlace".to_string())
+            } else if loaded.contains("/reupscaled/compare.vpy") {
                 Some("reupscaled".to_string())
             } else {
                 None
@@ -477,7 +480,12 @@ mod tests {
             "load_content called: path=WindowsPath('D:/films/_work/Film/compare.vpy'), frame=None\n",
             "Upload complete: https://slow.pics/c/Compare123\n",
         );
+        let deinterlace = concat!(
+            "load_content called: path=WindowsPath('D:/films/_work/Film/deinterlace/compare.vpy'), frame=None\n",
+            "Upload complete: https://slow.pics/c/Deint123\n",
+        );
         for (raw, url, kind) in [(proof, "https://slow.pics/c/Reup123", Some("reupscaled")),
+                                 (deinterlace, "https://slow.pics/c/Deint123", Some("deinterlace")),
                                  (compare, "https://slow.pics/c/Compare123", None)] {
             let cached = VsviewCachedLog {
                 len: raw.len() as u64,

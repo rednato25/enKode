@@ -154,6 +154,8 @@ export function useFilmActions({
         start("Analyze source fields thoroughly", "final", (path) => deinterlaceArgs(path, "thorough"), { log: true }),
       applyDeinterlace: () =>
         start("Apply recommended deinterlace", "final", (path) => deinterlaceArgs(path, "apply"), { log: true }),
+      previewDeinterlace: () =>
+        start("Open raw vs deinterlaced in VSView", "final", (path) => ["deinterlace", "--preview", "--dir", path]),
 
       // Tests
       runTests: (value: string, variants: string[], mode: "crf" | "bitrate" = "crf", sample?: SampleRequest) =>

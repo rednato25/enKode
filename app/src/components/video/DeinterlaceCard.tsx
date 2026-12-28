@@ -11,6 +11,7 @@ interface DeinterlaceCardProps extends CheckedVideoCardProps {
   onAnalyze: () => void;
   onAnalyzeThorough: () => void;
   onApply: () => void;
+  onPreview: () => void;
 }
 
 export function DeinterlaceCard({
@@ -20,6 +21,7 @@ export function DeinterlaceCard({
   onAnalyze,
   onAnalyzeThorough,
   onApply,
+  onPreview,
 }: DeinterlaceCardProps) {
   const setting = film.videoConfig?.deinterlace ?? null;
   const scan = film.videoConfig?.interlaceScan ?? null;
@@ -77,6 +79,17 @@ export function DeinterlaceCard({
         >
           Analyze thoroughly (120 scenes)
         </Button>
+        {setting ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={Boolean(reason)}
+            title={reason ?? "Open VSView with Source (no deinterlace) and the deinterlaced source, plus the final encode when it exists. Nothing is encoded; pick frames and upload them."}
+            onClick={onPreview}
+          >
+            Open raw vs {setting.method.toUpperCase()} in VSView
+          </Button>
+        ) : null}
         {scan && (change === "apply" || change === "remove") ? (
           <Button
             size="sm"

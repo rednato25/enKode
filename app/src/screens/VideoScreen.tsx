@@ -29,6 +29,7 @@ interface VideoScreenProps {
   onAnalyzeDeinterlace: () => void;
   onAnalyzeDeinterlaceThorough: () => void;
   onApplyDeinterlace: () => void;
+  onPreviewDeinterlace: () => void;
 }
 
 interface VideoFormProps extends VideoScreenProps {
@@ -49,6 +50,7 @@ function VideoForm({
   onAnalyzeDeinterlace,
   onAnalyzeDeinterlaceThorough,
   onApplyDeinterlace,
+  onPreviewDeinterlace,
 }: VideoFormProps) {
   const { draft, setDraft, discard } = useRebasedDraft(videoDraft(config));
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -125,6 +127,7 @@ function VideoForm({
               onAnalyze={onAnalyzeDeinterlace}
               onAnalyzeThorough={onAnalyzeDeinterlaceThorough}
               onApply={onApplyDeinterlace}
+              onPreview={onPreviewDeinterlace}
             />
             <GeometryCard {...card} onViewSource={onViewSource} onPreviewCrop={onPreviewCrop} />
             <EdgesCard

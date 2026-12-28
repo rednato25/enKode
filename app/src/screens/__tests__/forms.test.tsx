@@ -244,6 +244,7 @@ describe("VideoScreen", () => {
       onAnalyzeDeinterlace={none}
       onAnalyzeDeinterlaceThorough={none}
       onApplyDeinterlace={none}
+      onPreviewDeinterlace={none}
     />
   );
   const tune = { "aq-mode": 5, "aq-strength": 0.85, "psy-rd": 1.5, "psy-rdoq": 1.2, ipratio: 1.3, pbratio: 1.2, bframes: 12, ref: 5 };
@@ -298,6 +299,7 @@ describe("VideoScreen", () => {
         onAnalyzeDeinterlace={onAnalyze}
         onAnalyzeDeinterlaceThorough={onAnalyzeThorough}
         onApplyDeinterlace={onApply}
+        onPreviewDeinterlace={none}
       />,
     );
     expect(screen.getByRole("status").textContent).toContain("Mixed film");
@@ -310,6 +312,31 @@ describe("VideoScreen", () => {
     expect(onAnalyze).toHaveBeenCalledTimes(1);
     await userEvent.setup().click(button("Analyze thoroughly (120 scenes)"));
     expect(onAnalyzeThorough).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens the raw-vs-QTGMC preview once a deinterlacer is applied", async () => {
+    const onPreview = vi.fn();
+    const film = testFilm({
+      video: { filters: { deinterlace: { method: "qtgmc", tff: true } } },
+    });
+    render(
+      <VideoScreen
+        film={film}
+        busy={false}
+        onSave={save()}
+        onRunEdges={none}
+        onClearEdges={none}
+        onViewEdges={none}
+        onViewSource={none}
+        onPreviewCrop={none}
+        onAnalyzeDeinterlace={none}
+        onAnalyzeDeinterlaceThorough={none}
+        onApplyDeinterlace={none}
+        onPreviewDeinterlace={onPreview}
+      />,
+    );
+    await userEvent.setup().click(button("Open raw vs QTGMC in VSView"));
+    expect(onPreview).toHaveBeenCalledTimes(1);
   });
 
   it("takes the measured max CLL while another field is edited", async () => {

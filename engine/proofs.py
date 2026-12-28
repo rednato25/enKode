@@ -20,7 +20,7 @@ from pathlib import Path
 from urllib import error, parse, request
 
 from . import paths
-from .config import load_film, update_film
+from .config import deinterlace, load_film, update_film
 from .core import die, run
 
 BASE_URL = "https://slow.pics"
@@ -45,11 +45,13 @@ GROUPS = {
 KINDS = ("plots", "bitrate")
 LABELS = {"plots": "Plots", "bitrate": "Bitrate"}
 PROOF_STYLES = {
+    "deinterlace": ("↕", "#9b59b6"),
     "reupscaled": ("◆", "#3498db"),
     "plots": ("★", "#f1c40f"),
     "bitrate": ("▲", "#1abc9c"),
 }
-PROOF_TITLE = re.compile(r"^(?:(?:Plots|Bitrate) Source vs Encode|Reupscaled Downscale)(?: Episode \d+)?$")
+PROOF_TITLE = re.compile(
+    r"^(?:(?:Plots|Bitrate) Source vs Encode|Reupscaled Downscale|Deinterlace (?:QTGMC|TIVTC) vs raw)(?: Episode \d+)?$")
 
 
 class ProofUploadError(RuntimeError):
@@ -111,7 +113,7 @@ def proof_links_for(cfg, d, groups=None):
 
 
 def proof_lines(release):
-    """The generated proof links under COMPS: after the comparisons, Reupscaled, Plots, Bitrate."""
+    """The generated proof links under COMPS: after the comparisons, Deinterlace, Reupscaled, Plots, Bitrate."""
     films = []
     for film in release.films:
         try:
@@ -119,21 +121,30 @@ def proof_lines(release):
         except OSError:
             links = {}
         proofs = _links(film.cfg).get("proofs")
-        entry = proofs.get("reupscaled") if isinstance(proofs, dict) else None
-        url = str(entry.get("url") or "") if isinstance(entry, dict) else ""
-        if url.startswith(BASE_URL + "/c/"):
-            links["reupscaled"] = url
-        films.append((film, links))
+        stored = {}
+        for kind in ("deinterlace", "reupscaled"):
+            entry = proofs.get(kind) if isinstance(proofs, dict) else None
+            url = str(entry.get("url") or "") if isinstance(entry, dict) else ""
+            if url.startswith(BASE_URL + "/c/"):
+                links[kind] = url
+                stored[kind] = entry
+        films.append((film, links, stored))
     out = []
-    for kind in ("reupscaled", "plots", "bitrate"):
-        for film, links in sorted(films, key=lambda item: item[0].episode or 0):
+    for kind in ("deinterlace", "reupscaled", "plots", "bitrate"):
+        for film, links, stored in sorted(films, key=lambda item: item[0].episode or 0):
             url = links.get(kind)
             if not url:
                 continue
             episode = " Episode %d" % film.episode if release.series and film.episode else ""
             symbol, colour = PROOF_STYLES[kind]
             mark = "[color=%s]%s[/color]" % (colour, symbol)
-            label = "Reupscaled Downscale" if kind == "reupscaled" else "%s Source vs Encode" % LABELS[kind]
+            if kind == "reupscaled":
+                label = "Reupscaled Downscale"
+            elif kind == "deinterlace":
+                method = str((stored.get(kind) or {}).get("method") or "qtgmc").upper()
+                label = "Deinterlace %s vs raw" % method
+            else:
+                label = "%s Source vs Encode" % LABELS[kind]
             out.append("%s [url=%s]%s%s[/url] %s" % (mark, url, label, episode, mark))
     return out
 
@@ -306,9 +317,9 @@ def ensure_proof_links(release, uploader=None, timeout=45):
 
 
 def cmd_proof_add(a):
-    """Save the slow.pics link of a separately uploaded proof, e.g. the Reupscaled Downscale page."""
-    if a.kind != "reupscaled":
-        die("unknown proof kind: %s (only reupscaled)" % a.kind)
+    """Save the slow.pics link of a separately uploaded proof, e.g. Reupscaled Downscale or deinterlace."""
+    if a.kind not in ("reupscaled", "deinterlace"):
+        die("unknown proof kind: %s (use reupscaled or deinterlace)" % a.kind)
     cfg, d = load_film(a.dir)
     url = str(a.url).strip().rstrip("/")
     if not re.fullmatch(r"https://slow\.pics/c/[A-Za-z0-9]+", url):
@@ -321,10 +332,11 @@ def cmd_proof_add(a):
         proofs = links.get("proofs")
         if not isinstance(proofs, dict):
             proofs = links["proofs"] = {}
-        proofs["reupscaled"] = {
-            "url": url, "key": url.rsplit("/", 1)[-1],
-            "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
-        }
+        entry = {"url": url, "key": url.rsplit("/", 1)[-1],
+                 "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"}
+        if a.kind == "deinterlace":
+            entry["method"] = str((deinterlace(latest) or {}).get("method") or "qtgmc").lower()
+        proofs[a.kind] = entry
         # It may have been stored as an ordinary comparison before this kind existed.
         urls = links.get("slowpics")
         if isinstance(urls, list) and url in urls:

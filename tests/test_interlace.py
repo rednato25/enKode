@@ -176,6 +176,23 @@ class NewFilm(CreateCase):
             self.film_cli("deinterlace", "--dir", str(folder), "--scan", "--scenes", "5", code=1)
             detect.assert_not_called()
 
+    def test_preview_writes_raw_and_deinterlaced_branches_without_encoding(self):
+        cfg, _ = self.new({"deinterlace": None, "sure": True, "text": "progressive"})
+        folder = self.work / cfg["name"]
+        config.update_film(folder, lambda c: c["video"]["filters"].update(
+            deinterlace={"method": "qtgmc", "tff": True}))
+        cfg = config.read_film(folder)
+        with mock.patch.object(interlace, "_vsview_open") as opened:
+            script = interlace.open_deinterlace_preview(cfg, folder)
+        self.assertEqual(script, folder / "deinterlace" / "compare.vpy")
+        wrapper = script.read_text(encoding="utf-8")
+        self.assertIn('"Source (no QTGMC)"', wrapper)
+        self.assertIn('"Source (QTGMC)"', wrapper)
+        self.assertNotIn("Encode (", wrapper)
+        self.assertIn("QTGMC", (folder / "deinterlace" / "deinterlaced.vpy").read_text(encoding="utf-8"))
+        self.assertNotIn("QTGMC", (folder / "deinterlace" / "raw.vpy").read_text(encoding="utf-8"))
+        opened.assert_called_once_with(script)
+
 
 if __name__ == "__main__":
     unittest.main()
