@@ -21,7 +21,8 @@ from .core import (
     _file_sig, _py_str, _read_json, _read_log_window, _spawn_kwargs, _vsview_open, atomic_write_text, die, num, run,
 )
 from .config import (
-    default_tune, film_rc, film_tier, film_tune, fps_float, load_film, mkv_fps, rc_str, read_film, tune_str,
+    default_tune, film_rc, film_tier, film_tune, fps_float, load_film, mkv_fps, output_fps_float, rc_str, read_film,
+    tune_str,
 )
 from .vpy import build_vpy, clip_info, ensure_vpy, wants_bake
 from .encoder import encode_rc, is_hdr, print_stats, x265_stats
@@ -599,6 +600,15 @@ def _log_geometry(text):
     return (int(m.group(1)), int(m.group(2))) if m else None
 
 
+def _log_fps(text):
+    """The frame rate the frame server gave the encoder: x264 '@ 30000/1001 fps', x265 'fps 24/1'."""
+    m = (re.search(r"@\s*(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)\s+fps\b", text, re.I)
+         or re.search(r"\bfps\s+(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)\b", text, re.I))
+    if not m or float(m.group(2)) == 0:
+        return None
+    return float(m.group(1)) / float(m.group(2))
+
+
 def _is_base_test(stem, manifest):
     """A test goes into the CRF curve only if it has the film.json settings: crf_19 or a variant without changes."""
     if stem in manifest:
@@ -678,7 +688,8 @@ def test_summary(cfg, d, show=True):
         manifest = json.loads((tdir / "variants.json").read_text(encoding="utf-8")) if (tdir / "variants.json").is_file() else {}
     except Exception:
         manifest = {}
-    rows, pts, stale, elsewhere, settings_stale = [], [], [], [], []
+    rows, pts, stale, fps_stale, elsewhere, settings_stale = [], [], [], [], [], []
+    current_fps = output_fps_float(cfg)
     checks = {}
     made_with, sample = _read_json(tdir / "settings.json"), (sample_info(tdir) or {}).get("key")
     for lg in tdir.glob("*.log"):
@@ -693,6 +704,9 @@ def test_summary(cfg, d, show=True):
         crf = float(m.group(1)) if m and "crf" in lg.stem else None
         lg_geom = _log_geometry(t)
         other = bool(lg_geom and all(geom) and lg_geom != geom)
+        lg_fps = _log_fps(t)
+        # 24 vs 23.976 in an old log is rounding; deinterlace changes the rate by 20-50%.
+        rate_stale = bool(lg_fps and current_fps and abs(lg_fps - current_fps) > max(0.05, current_fps * 0.01))
         vm = {}
         vj = lg.with_suffix(".vmaf.json")
         if vj.is_file():
@@ -714,13 +728,15 @@ def test_summary(cfg, d, show=True):
             settings_stale.append((lg.stem, changed))
         if check:
             checks[lg.stem] = check
-        stale_row = other or moved or bool(changed)
+        stale_row = other or rate_stale or moved or bool(changed)
         rows.append((lg.stem, crf, st, qp, vm, stale_row, base))
         if other:
             stale.append((lg.stem, lg_geom))
+        if rate_stale:
+            fps_stale.append((lg.stem, lg_fps))
         elif moved:
             elsewhere.append(lg.stem)
-        elif not changed and crf is not None and st.get("b_qp") and base:
+        elif not changed and not rate_stale and crf is not None and st.get("b_qp") and base:
             pts.append((crf, st["kbps"], st["b_qp"]))
     if not rows:
         if show:
@@ -743,6 +759,10 @@ def test_summary(cfg, d, show=True):
         out.append(' x = different resolution than the current movie (%dx%d), ignored for recommendation: %s' % (
             geom[0], geom[1], ", ".join("%s %dx%d" % (s, g[0], g[1]) for s, g in sorted(stale))))
         out.append('     (redo them with film test after changing crop / width; you can delete the old ones)')
+    if fps_stale:
+        out.append(' x = different frame rate than the current video pipeline (%.3f fps now), ignored for recommendation: %s'
+                   % (current_fps, ", ".join("%s %.3f" % (s, f) for s, f in sorted(fps_stale))))
+        out.append('     rerun film test after changing deinterlacing or the frame rate; old results cannot be compared')
     if elsewhere:
         out.append(' x = measured on other scenes than the newest tests, ignored for recommendation: %s' % ", ".join(sorted(elsewhere)))
     if settings_stale:
@@ -793,14 +813,14 @@ def test_summary(cfg, d, show=True):
             tinta.append("")
             tinta.append("AFTER ENCODE check the 'frame B: ... Avg QP:' line in <film>\\%s.log - it should come out close to the B QP of the CRF used." % codec)
             tinta.append('ratio = kb/s / 1000 / QP B. Above ~1.0 = enough bits; below 1.0 = too few (lower CRF = more bits).')
-    if settings_stale and not pts:
+    if (settings_stale or fps_stale) and not pts:
         tinta = ["WHICH CRF TO USE:",
-                 "  no current recommendation: the base tests were made with other settings than the film has now.",
-                 "  rerun film test to measure the current tune / preset / extra flags."]
+                 "  no current recommendation: the base tests were made with other settings or a different frame rate.",
+                 "  rerun film test to measure the current video pipeline / settings."]
     if pts:
         known = {"src_kbps": round(src_kbps), "src_from": src_from} if rec is not None and src_kbps else {}
         _save_points(tdir, codec, pts, geometry="%dx%d" % geom, recommended=rec, **known)
-    elif settings_stale or (tdir / "crf_points.json").is_file():
+    elif settings_stale or fps_stale or (tdir / "crf_points.json").is_file():
         _save_points(tdir, codec, [], geometry="%dx%d" % geom, recommended=None)
     sect = [PLAN_TESTE, '(from tests\\*.log; QP B = the one to go by, B-frames are ~80% of the movie)'] + out + [""] + tinta
     atomic_write_text(tdir / "rezultate.txt", "\n".join(sect) + "\n")

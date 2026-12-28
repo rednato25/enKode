@@ -209,6 +209,13 @@ class AutoProbes(WorkFolder):
         self.assertEqual(nxt([12.0], 3.0), 10.0)
 
 
+class LogHeader(unittest.TestCase):
+    def test_the_frame_server_rate_is_read_for_both_encoders(self) -> None:
+        self.assertAlmostEqual(quality._log_fps("vpy  [INFO]: 1920x1080 1:1 @ 30000/1001 fps (cfr)"), 30000 / 1001)
+        self.assertAlmostEqual(quality._log_fps("vpy  [INFO]: 1920x1080 fps 24/1 i420p10 frames 0 - 7249"), 24.0)
+        self.assertIsNone(quality._log_fps("x264 [INFO]: no frame header here"))
+
+
 class TestCommand(WorkFolder):
     """cmd_test with an encoder that follows a known curve: ratio 1.0 near CRF 17.3."""
 
@@ -239,7 +246,8 @@ class TestCommand(WorkFolder):
         if crf in self.failing:
             return False
         kbps, bqp = 16000 * 0.85 ** (crf - 17), 16.0 + 1.0 * (crf - 17)
-        log.write_text("x264 [INFO]: cabac=1 ref=4 crf=%s\nx264 [INFO]: frame B:5000 Avg QP:%.2f size: 1\n"
+        log.write_text("vpy [INFO]: 1920x1080 1:1 @ 24/1 fps (cfr)\n"
+                       "x264 [INFO]: cabac=1 ref=4 crf=%s\nx264 [INFO]: frame B:5000 Avg QP:%.2f size: 1\n"
                        "encoded %d frames, 24.00 fps, %.2f kb/s, duration 0:05:00.00\n" % (
                            crf, bqp, 24 if preset == "ultrafast" else 75, kbps), encoding="utf-8")
         out.write_bytes(b"x")
@@ -281,6 +289,19 @@ class TestCommand(WorkFolder):
         self.assertEqual(self.test_("16,17,18"), 0)
         self.assertEqual(self.made, ["crf_16", "crf_17", "crf_18"])
         self.assertAlmostEqual(self.points()["recommended"], 17.0, delta=0.15)
+
+    def test_tests_made_before_a_frame_rate_change_are_ignored(self):
+        self.assertEqual(self.test_("16,17,18"), 0)
+        self.assertIsNotNone(self.points()["recommended"])
+        for log in (self.d / "tests").glob("crf_*.log"):
+            log.write_text(log.read_text(encoding="utf-8").replace("@ 24/1 fps", "@ 48/1 fps"), encoding="utf-8")
+        self.cfg["video"]["filters"]["deinterlace"] = {"method": "qtgmc", "tff": True}
+        with contextlib.redirect_stdout(io.StringIO()):
+            table = "\n".join(quality.test_summary(self.cfg, self.d))
+        self.assertIn("different frame rate than the current video pipeline", table)
+        self.assertNotIn("recommended by tests", table)
+        self.assertIsNone(self.points()["recommended"])
+        self.assertEqual(self.points()["points"], [])
 
     def test_smoke_leaves_no_trace_in_the_real_results(self):
         self.test_("16,17,18")
