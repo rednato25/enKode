@@ -20,6 +20,7 @@ interface CompareSectionProps {
   compareRunning: boolean;
   onRun: (action: FinalActionKey, options?: FinalRunOptions) => void;
   onUpdateCompare?: (extras: string[], baked: boolean) => Promise<{ ok: boolean; error?: string }>;
+  onPreviewDeinterlace?: () => void;
 }
 
 /** Extra files typed but not compared yet, so a tab change does not lose them. */
@@ -29,7 +30,15 @@ export function resetCompareDrafts(): void {
   drafts.clear();
 }
 
-export function CompareSection({ film, busy, blockedReason, compareRunning, onRun, onUpdateCompare }: CompareSectionProps) {
+export function CompareSection({
+  film,
+  busy,
+  blockedReason,
+  compareRunning,
+  onRun,
+  onUpdateCompare,
+  onPreviewDeinterlace,
+}: CompareSectionProps) {
   const [draft, setDraft] = useState(() => drafts.get(film.id) ?? compareEditorDraft(film.compare));
   const { extrasText, baked } = draft;
   const change = (patch: Partial<CompareEditorDraft>) => {
@@ -127,6 +136,16 @@ export function CompareSection({ film, busy, blockedReason, compareRunning, onRu
             onClick={() => onRun("compare", { reupscaled: true })}
           >
             Reupscaled Downscale proof
+          </Button>
+        ) : null}
+        {film.videoConfig?.deinterlace && onPreviewDeinterlace ? (
+          <Button
+            variant="ghost"
+            disabled={reason !== null}
+            title={reason ?? "Open VSView with Source (no deinterlace), Source (QTGMC), and the final encode when it exists. Nothing is encoded: pick frames and upload them."}
+            onClick={onPreviewDeinterlace}
+          >
+            {film.hasFinal ? "Raw vs QTGMC vs encode proof" : "Raw vs QTGMC proof in VSView"}
           </Button>
         ) : null}
         <span className="dhint">

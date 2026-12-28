@@ -41,6 +41,7 @@ interface FinalScreenProps {
   engineFeatures: readonly string[];
   onRun: (action: FinalActionKey, options?: FinalRunOptions) => void;
   onUpdateCompare?: (extras: string[], baked: boolean) => Promise<{ ok: boolean; error?: string }>;
+  onPreviewDeinterlace?: () => void;
   onSaveTags: (pairs: string[]) => Promise<boolean>;
   /** A description was written, for the copy in the tracker. */
   onDescriptionSaved: (filmDirs: string[], text: string) => void;
@@ -70,6 +71,7 @@ export function FinalScreen({
   engineFeatures,
   onRun,
   onUpdateCompare,
+  onPreviewDeinterlace,
   onSaveTags,
   onDescriptionSaved,
   onOpenFilm,
@@ -103,7 +105,12 @@ export function FinalScreen({
         <DescriptionSection film={film} films={films} description={description} canUseForm={canUseForm} onOpenFilm={onOpenFilm} />
       </Section>
       <Section id="compare" title="Compare and slow.pics">
-        <CompareSection {...locks} compareRunning={compareRunning} onUpdateCompare={onUpdateCompare} />
+        <CompareSection
+          {...locks}
+          compareRunning={compareRunning}
+          onUpdateCompare={onUpdateCompare}
+          onPreviewDeinterlace={onPreviewDeinterlace}
+        />
       </Section>
       {film.encodeResult ? (
         <Section id="quality" title="Encode quality">

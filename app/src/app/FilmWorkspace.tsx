@@ -156,7 +156,6 @@ function TabContent({
           onAnalyzeDeinterlace={actions.analyzeDeinterlace}
           onApplyDeinterlace={actions.applyDeinterlace}
           onAnalyzeDeinterlaceThorough={actions.analyzeDeinterlaceThorough}
-          onPreviewDeinterlace={actions.previewDeinterlace}
         />
       );
 
@@ -291,6 +290,7 @@ function TabContent({
           engineFeatures={engineFeatures}
           onRun={actions.runFinal}
           onUpdateCompare={onUpdateCompare}
+          onPreviewDeinterlace={actions.previewDeinterlace}
           onSaveTags={actions.saveTags}
           onDescriptionSaved={actions.descriptionSaved}
           onOpenFilm={(filmId) => navigation.openFilmTab(filmId, "final")}
