@@ -9,6 +9,7 @@ import type { CheckedVideoCardProps } from "./types";
 interface DeinterlaceCardProps extends CheckedVideoCardProps {
   dirty: boolean;
   onAnalyze: () => void;
+  onAnalyzeThorough: () => void;
   onApply: () => void;
 }
 
@@ -17,6 +18,7 @@ export function DeinterlaceCard({
   dirty,
   blockedReason,
   onAnalyze,
+  onAnalyzeThorough,
   onApply,
 }: DeinterlaceCardProps) {
   const setting = film.videoConfig?.deinterlace ?? null;
@@ -39,7 +41,7 @@ export function DeinterlaceCard({
         <div className={`deinterlacescan${scan.sure ? "" : " mixed"}`} role="status">
           <div className="deinterlacescanhead">
             <strong>{scan.sure ? "Field analysis" : "Mixed film — check the picture"}</strong>
-            {when ? <time dateTime={scan.at}>{when}</time> : null}
+            {when ? <time dateTime={scan.at}>{scan.scenes ?? 40} scenes · {when}</time> : null}
           </div>
           <p>{scan.text}</p>
           <p>
@@ -65,6 +67,15 @@ export function DeinterlaceCard({
           onClick={onAnalyze}
         >
           {scan ? "Analyze again" : "Analyze fields"}
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={Boolean(reason)}
+          title={reason ?? "Measure 120 scenes for a firmer answer (about 30 seconds)."}
+          onClick={onAnalyzeThorough}
+        >
+          Analyze thoroughly (120 scenes)
         </Button>
         {scan && (change === "apply" || change === "remove") ? (
           <Button

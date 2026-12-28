@@ -163,6 +163,19 @@ class NewFilm(CreateCase):
         cfg, _ = self.new({"deinterlace": None, "sure": True, "text": "progressive"})
         self.film_cli("deinterlace", "--dir", str(self.work / cfg["name"]), "--apply-saved", code=1)
 
+    def test_a_thorough_scan_uses_and_remembers_120_scenes(self):
+        cfg, _ = self.new({"deinterlace": None, "sure": True, "text": "progressive"})
+        folder = self.work / cfg["name"]
+        found = {"deinterlace": {"method": "qtgmc", "tff": True}, "sure": False, "text": "mixed"}
+        with mock.patch.object(interlace, "probe_source", self.probe):
+            with mock.patch.object(interlace, "detect", return_value=found) as detect:
+                self.film_cli("deinterlace", "--dir", str(folder), "--scan", "--scenes", "120")
+            self.assertEqual(detect.call_args.args[2], 120)
+            self.assertEqual(config.read_film(folder)["interlace_scan"]["scenes"], 120)
+            detect.reset_mock()
+            self.film_cli("deinterlace", "--dir", str(folder), "--scan", "--scenes", "5", code=1)
+            detect.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

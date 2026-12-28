@@ -19,6 +19,7 @@ from .probe import probe_source
 from .vpy import write_vpy
 
 SCENES, FRAMES = 40, 100
+THOROUGH_SCENES = 120
 WIDE, HIGH = 480, 132           # of a field: small enough that grain and compression do not hide the motion
 STILL = 0.5                     # less motion than this says nothing
 REPEATED = 0.62                 # telecine 0.02-0.60, everything else from 0.66 (10 films)
@@ -105,7 +106,7 @@ def decide(scenes, tff=True):
         name, "top" if value["tff"] else "bottom", said, "" if sure else ". The film is mixed: check it in film view")}
 
 
-def detect(src, inf):
+def detect(src, inf, scenes=SCENES):
     """Measure a source (as probe_source returns it); see decide."""
     try:
         import numpy  # noqa: F401
@@ -115,24 +116,24 @@ def detect(src, inf):
 
     def one(i):
         try:
-            fields = read_fields(src, inf["duration"] * (0.05 + 0.9 * (i + 0.5) / SCENES))
+            fields = read_fields(src, inf["duration"] * (0.05 + 0.9 * (i + 0.5) / scenes))
         except (OSError, subprocess.TimeoutExpired):
             fields = None
         return classify(*fields, inf["height"], telecine) if fields else (None, None)
 
     with ThreadPoolExecutor(max_workers=4) as pool:
-        scenes = list(pool.map(one, range(SCENES)))
-    return decide(scenes, _stream(inf).get("field_order") not in ("bb", "bt"))
+        found = list(pool.map(one, range(scenes)))
+    return decide(found, _stream(inf).get("field_order") not in ("bb", "bt"))
 
 
-def detect_and_print(src, inf):
-    print("deinterlace: measuring %d scenes..." % SCENES, flush=True)
-    found = detect(src, inf)
+def detect_and_print(src, inf, scenes=SCENES):
+    print("deinterlace: measuring %d scenes..." % scenes, flush=True)
+    found = detect(src, inf, scenes)
     print("%sdeinterlace: %s" % ("" if found["sure"] else "WARNING: ", found["text"]))
     return found
 
 
-def scan_record(found):
+def scan_record(found, scenes=SCENES):
     """The answer saved in film.json -> interlace_scan, so the app can show it without measuring again."""
     recommended = found.get("deinterlace")
     return {
@@ -140,13 +141,14 @@ def scan_record(found):
         "text": str(found.get("text") or ""),
         "sure": bool(found.get("sure")),
         "recommended": dict(recommended) if isinstance(recommended, dict) else None,
+        "scenes": int(scenes),
     }
 
 
-def _save_scan(d, inf, found, apply):
+def _save_scan(d, inf, found, apply, scenes=SCENES):
     """Save the scan and the normalized source frame facts; optionally change video.filters.deinterlace."""
     def change(cfg):
-        cfg["interlace_scan"] = scan_record(found)
+        cfg["interlace_scan"] = scan_record(found, scenes)
         if apply:
             cfg["video"].setdefault("filters", {})["deinterlace"] = found.get("deinterlace")
             info = cfg.setdefault("info", {})
@@ -168,12 +170,17 @@ def cmd_deinterlace(a):
         found = {"deinterlace": saved.get("recommended"), "sure": bool(saved.get("sure")), "text": saved.get("text") or ""}
         print("deinterlace: saved scan: %s%s" % ("" if found["sure"] else "WARNING: ", found["text"]))
     else:
-        found = detect_and_print(cfg["source"], inf)
+        scenes = getattr(a, "scenes", None) or SCENES
+        if not 12 <= scenes <= 1500:
+            die("--scenes must be between 12 and 1500")
+        found = detect_and_print(cfg["source"], inf, scenes)
+    if getattr(a, "apply_saved", False):
+        scenes = int(saved.get("scenes") or SCENES)
     now = (cfg["video"].get("filters") or {}).get("deinterlace")
     print("now in film.json: %s" % (now or "nothing"))
     if not found["sure"] and not found["deinterlace"]:
         if not getattr(a, "dry", False):
-            _save_scan(d, inf, found, apply=False)
+            _save_scan(d, inf, found, apply=False, scenes=scenes)
         if getattr(a, "scan", False):
             print("saved: no recommendation yet; check the picture in film view")
             return
@@ -184,7 +191,7 @@ def cmd_deinterlace(a):
     scan_only = bool(getattr(a, "scan", False))
     same = (now or None) == found["deinterlace"]
     old_info = dict(cfg.get("info") or {})
-    cfg = _save_scan(d, inf, found, apply=not scan_only)
+    cfg = _save_scan(d, inf, found, apply=not scan_only, scenes=scenes)
     if scan_only:
         print("saved field analysis: recommended %s%s" % (found["deinterlace"] or "nothing",
                                                            "" if found["sure"] else " (mixed; check in film view)"))

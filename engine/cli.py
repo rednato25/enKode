@@ -305,6 +305,7 @@ def main():
     dm.add_argument("--dry", action="store_true", help="show only, don't write")
     dm.add_argument("--scan", action="store_true", help="measure and save the recommendation without changing the setting")
     dm.add_argument("--apply-saved", action="store_true", help="apply the recommendation saved by --scan (no new measurement)")
+    di.add_argument("--scenes", type=int, default=None, help="how many scenes to measure (default 40; thorough 120)")
     di.set_defaults(func=cmd_deinterlace)
 
     ed = sub.add_parser("edges", parents=[common], help="dirty lines: measure the edges, add rektlvls/bbmod to film.json")

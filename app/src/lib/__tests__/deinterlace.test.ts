@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  THOROUGH_SCENES,
   deinterlaceArgs,
   deinterlaceChange,
   deinterlaceSummary,
@@ -24,9 +25,10 @@ describe("saved deinterlace settings", () => {
   it("reads the saved recommendation and fills the engine defaults in its description", () => {
     const scan = parseInterlaceScan({
       at: "2026-12-28T10:00:00Z", text: "interlaced video, top field first",
-      sure: false, recommended: { method: "qtgmc", tff: true },
+      sure: false, recommended: { method: "qtgmc", tff: true }, scenes: 120,
     });
     expect(scan?.recommended).toEqual({ method: "qtgmc", tff: true });
+    expect(scan?.scenes).toBe(120);
     expect(deinterlaceSummary(scan?.recommended)).toBe("QTGMC · TFF · Slower · FPSDivisor 2");
     expect(deinterlaceSummary({ method: "tivtc", tff: false })).toBe("TIVTC · BFF · decimate");
     expect(deinterlaceSummary({ method: "tivtc", tff: true, decimate: false })).toBe("TIVTC · TFF · no decimation");
@@ -53,6 +55,9 @@ describe("saved deinterlace settings", () => {
   it("uses the engine scan resp. apply command and shows invalid times as empty", () => {
     expect(deinterlaceArgs("E:\\work\\Film", "analyze")).toEqual(["deinterlace", "--scan", "--dir", "E:\\work\\Film"]);
     expect(deinterlaceArgs("E:\\work\\Film", "apply")).toEqual(["deinterlace", "--apply-saved", "--dir", "E:\\work\\Film"]);
+    expect(deinterlaceArgs("E:\\work\\Film", "thorough")).toEqual([
+      "deinterlace", "--scan", "--scenes", String(THOROUGH_SCENES), "--dir", "E:\\work\\Film",
+    ]);
     expect(interlaceScanTime({ text: "", sure: true, recommended: null })).toBe("");
     expect(interlaceScanTime({ text: "", sure: true, recommended: null, at: "not a date" })).toBe("");
     expect(interlaceScanTime({ text: "", sure: true, recommended: null, at: "2026-12-28T10:00:00Z" })).not.toBe("");

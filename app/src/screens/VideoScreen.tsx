@@ -27,6 +27,7 @@ interface VideoScreenProps {
   onViewSource: () => void;
   onPreviewCrop: (crop: Crop, width: number, height: number, resize: string) => void;
   onAnalyzeDeinterlace: () => void;
+  onAnalyzeDeinterlaceThorough: () => void;
   onApplyDeinterlace: () => void;
 }
 
@@ -46,6 +47,7 @@ function VideoForm({
   onViewSource,
   onPreviewCrop,
   onAnalyzeDeinterlace,
+  onAnalyzeDeinterlaceThorough,
   onApplyDeinterlace,
 }: VideoFormProps) {
   const { draft, setDraft, discard } = useRebasedDraft(videoDraft(config));
@@ -121,6 +123,7 @@ function VideoForm({
               blockedReason={blockedReason}
               dirty={dirty}
               onAnalyze={onAnalyzeDeinterlace}
+              onAnalyzeThorough={onAnalyzeDeinterlaceThorough}
               onApply={onApplyDeinterlace}
             />
             <GeometryCard {...card} onViewSource={onViewSource} onPreviewCrop={onPreviewCrop} />

@@ -155,6 +155,7 @@ function TabContent({
           onPreviewCrop={actions.previewCrop}
           onAnalyzeDeinterlace={actions.analyzeDeinterlace}
           onApplyDeinterlace={actions.applyDeinterlace}
+          onAnalyzeDeinterlaceThorough={actions.analyzeDeinterlaceThorough}
         />
       );
 

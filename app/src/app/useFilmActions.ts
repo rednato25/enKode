@@ -150,6 +150,8 @@ export function useFilmActions({
         ),
       analyzeDeinterlace: () =>
         start("Analyze source fields", "final", (path) => deinterlaceArgs(path, "analyze"), { log: true }),
+      analyzeDeinterlaceThorough: () =>
+        start("Analyze source fields thoroughly", "final", (path) => deinterlaceArgs(path, "thorough"), { log: true }),
       applyDeinterlace: () =>
         start("Apply recommended deinterlace", "final", (path) => deinterlaceArgs(path, "apply"), { log: true }),
 

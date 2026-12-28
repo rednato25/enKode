@@ -12,7 +12,11 @@ export interface InterlaceScan {
   text: string;
   sure: boolean;
   recommended: DeinterlaceSetting | null;
+  scenes?: number;
 }
+
+/** The optional thorough analysis: three times the normal sample, about half a minute on a feature. */
+export const THOROUGH_SCENES = 120;
 
 /** Read the setting written by the engine; older files may still have only the method string. */
 export function parseDeinterlace(value: unknown): DeinterlaceSetting | null {
@@ -38,6 +42,7 @@ export function parseInterlaceScan(value: unknown): InterlaceScan | null {
     text: raw.text,
     sure: Boolean(raw.sure),
     recommended: parseDeinterlace(raw.recommended),
+    ...(Number.isFinite(raw.scenes) && Number(raw.scenes) > 0 ? { scenes: Number(raw.scenes) } : {}),
   };
 }
 
@@ -76,9 +81,16 @@ export function deinterlaceChange(
   return sameSetting(scan.recommended, current ?? null) ? "same" : "apply";
 }
 
-/** Engine arguments: analysis only, or applying the saved answer without measuring again. */
-export function deinterlaceArgs(filmDir: string, action: "analyze" | "apply"): string[] {
-  return ["deinterlace", action === "analyze" ? "--scan" : "--apply-saved", "--dir", filmDir];
+/** Engine arguments: normal or thorough analysis, or applying the saved answer without measuring again. */
+export function deinterlaceArgs(filmDir: string, action: "analyze" | "thorough" | "apply"): string[] {
+  if (action === "apply") return ["deinterlace", "--apply-saved", "--dir", filmDir];
+  return [
+    "deinterlace",
+    "--scan",
+    ...(action === "thorough" ? ["--scenes", String(THOROUGH_SCENES)] : []),
+    "--dir",
+    filmDir,
+  ];
 }
 
 /** Local time for the saved measurement, or an empty string for an old/missing timestamp. */
