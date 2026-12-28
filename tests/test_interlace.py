@@ -201,12 +201,13 @@ class NewFilm(CreateCase):
         config.update_film(folder, lambda c: c["video"]["filters"].update(
             deinterlace={"method": "qtgmc", "tff": True}))
         cfg = config.read_film(folder)
+        cfg["name"] = cfg["name"].rsplit("-", 1)[0] + "-ZZiro"
         (folder / (cfg["name"] + ".mkv")).write_bytes(b"")
         with mock.patch.object(interlace, "_vsview_open"):
             script = interlace.open_deinterlace_preview(cfg, folder)
         wrapper = script.read_text(encoding="utf-8")
         owner = interlace._preview_encoder_label(cfg)
-        self.assertEqual(owner, "ZZiro/kHAZZ")
+        self.assertEqual(owner, "ZZiro")
         self.assertIn("_label(_encode, %r, _hdr(_encode))" % (owner + " QTGMC"), wrapper)
         self.assertIn("_set_output(_encode, 2, %r)" % (owner + " QTGMC"), wrapper)
 

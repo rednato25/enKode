@@ -16,7 +16,7 @@ from pathlib import Path
 
 from . import paths
 from .core import _py_str, _vsview_open, die
-from .config import TIER_GROUP, load_film, update_film
+from .config import load_film, name_group, update_film
 from .probe import probe_source
 from .vpy import build_vpy, write_vpy
 
@@ -252,12 +252,9 @@ def open_deinterlace_preview(cfg, d):
 
 
 def _preview_encoder_label(cfg):
-    """The user's release names on a proof image: transparent groups, then compact ones (ZZiro/kHAZZ here)."""
-    names = [g for g, tier in TIER_GROUP.items() if tier == "transparent"]
-    names += [g for g, tier in TIER_GROUP.items() if tier == "compact"]
-    if names:
-        return "/".join(names)
-    return "Encode"
+    """The one release group this film is encoded under, exactly like the normal comparisons: -ZZiro or -kHAZZ."""
+    group, _version = name_group(str(cfg.get("name") or ""))
+    return group or "Encode"
 
 
 def cmd_deinterlace(a):
