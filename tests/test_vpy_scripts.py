@@ -16,9 +16,11 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from engine import paths, vpy  # noqa: E402
+from engine import config, paths, vpy, workflow  # noqa: E402
 
 HAS_VS = importlib.util.find_spec("vapoursynth") is not None
+HAS_QTGMC = HAS_VS and (paths.VSPLUGINS / "Scripts" / "havsfunc.py").is_file()
+HAS_TIVTC = HAS_VS and any((paths.VSPLUGINS / "TIVTC" / n).is_file() for n in ("tivtc.dll", "libtivtc.so"))
 
 
 def film(codec="x265", width=3840, height=2160, crop=(0, 0, 42, 42), out=(1920, 1038), **video):
@@ -201,6 +203,98 @@ class FrameServer(unittest.TestCase):
 
     def test_a_broken_script_exits_with_an_error(self):
         self.assertNotEqual(self.dump("raise RuntimeError('boom')\n").returncode, 0)
+
+
+def interlaced(fps="25/1", **deint):
+    cfg = film("x264", 640, 480, (0, 0, 0, 0), (640, 480), hdr=False, filters={"deinterlace": deint})
+    cfg["info"]["fps"] = fps
+    return cfg
+
+
+class Deinterlace(unittest.TestCase):
+    def test_the_field_order_of_film_json_is_the_one_on_the_frames(self):
+        # std.SeparateFields believes _FieldBased and ignores tff: every TFF film was read as BFF
+        for method in config.DEINTERLACE:
+            for tff, value in ((True, 2), (False, 1)):
+                with self.subTest(method=method, tff=tff):
+                    self.assertIn('prop="_FieldBased", intval=%d)' % value, vpy.build_vpy(interlaced(method=method, tff=tff)))
+        cfg = interlaced()
+        cfg["video"]["filters"]["deinterlace"] = "qtgmc"
+        self.assertIn('prop="_FieldBased", intval=2)', vpy.build_vpy(cfg))
+        cfg["video"]["filters"]["deinterlace"] = None
+        self.assertIn('prop="_FieldBased", intval=0)', vpy.build_vpy(cfg))
+
+    def test_the_final_gets_the_frame_rate_of_the_encode(self):
+        for fps, deint, want in [("30000/1001", {"method": "tivtc"}, "0:24000/1001p"),
+                                 ("25/1", {"method": "tivtc", "decimate": False}, "0:25/1p"),
+                                 ("25/1", {"method": "qtgmc"}, "0:25/1p"),
+                                 ("25/1", {"method": "qtgmc", "fpsdivisor": 1}, "0:50/1p")]:
+            with self.subTest(fps=fps, **deint):
+                cfg = interlaced(fps, **deint)
+                self.assertEqual(config.mkv_fps(cfg, config.fps_float(cfg)), want)
+
+    def test_check_refuses_decimation_at_25_fps_and_unknown_methods(self):
+        def errors(cfg):
+            with tempfile.TemporaryDirectory() as td:
+                return [e for e in quiet(workflow.film_check, cfg, Path(td))[0][0] if "deinterlace" in e]
+        self.assertIn("decimate", errors(interlaced(method="tivtc"))[0])
+        self.assertIn("bwdif", errors(interlaced(method="bwdif"))[0])
+        self.assertEqual(errors(interlaced(method="tivtc", decimate=False)), [])
+        self.assertEqual(errors(interlaced("30000/1001", method="tivtc")), [])
+
+    def test_edge_ranges_of_a_sample_count_frames_after_decimation(self):
+        cfg = interlaced("30000/1001", method="tivtc")
+        cfg["video"]["filters"]["edge_ranges"] = [{"from": 800, "to": 899, "lines": ["clip = a(clip)"]}]
+        text = vpy.build_vpy(cfg, src=["a.mkv", "b.mkv"], scene_frames=250, scene_starts=[0, 1000])
+        self.assertIn("_edges_1(_dirty), 200, 299)", text)
+
+    # A box that moves 4 pixels per picture, as fields: where its left side is shows which moment a frame comes from.
+    MOVING = '''
+import vapoursynth as vs
+core = vs.core
+back = core.std.BlankClip(width=640, height=480, format=vs.YUV420P8, length=1, color=[40, 128, 128])
+box = core.std.BlankClip(back, width=100, color=[200, 128, 128])
+film = core.std.Splice([core.std.StackHorizontal([back.std.Crop(right=600 - 4 * n), box, back.std.Crop(left=140 + 4 * n)])
+                        for n in range(100)]).std.RemoveFrameProps("_FieldBased")
+fields = film.std.SeparateFields(tff=%(tff)s)
+'''
+
+    def positions(self, cfg, weave, frames):
+        """The left side of the box in the frames the generated script gives for `weave`."""
+        text = vpy.build_vpy(cfg)
+        opened = next(x for x in text.splitlines() if x.startswith("clip = core."))
+        deint = config.deinterlace(cfg)
+        source = self.MOVING % {"tff": deint["tff"]} + "clip = " + weave + ".std.DoubleWeave(tff=%s)[::2]" % deint["tff"]
+        with tempfile.TemporaryDirectory() as td:
+            script = Path(td) / "a.vpy"
+            script.write_text(text.replace(opened, source, 1), encoding="utf-8")
+            clip = vpy.vpy_info(script)
+            row = [clip.get_frame(n)[0] for n in frames]
+            return clip.num_frames, [next(x for x in range(640) if y[240, x] > 120) for y in row]
+
+    @unittest.skipUnless(HAS_QTGMC, "needs the QTGMC plugins")
+    def test_qtgmc_keeps_the_motion_in_order(self):
+        for tff in (True, False):
+            with self.subTest(tff=tff):
+                cfg = interlaced(method="qtgmc", tff=tff, fpsdivisor=1, preset="Fast")
+                n, at = self.positions(cfg, "fields.std.SelectEvery(4, [0, 3])", range(20, 28))
+                self.assertEqual((n, at), (100, [40 + 4 * k for k in range(20, 28)]))
+
+    @unittest.skipUnless(HAS_TIVTC, "needs TIVTC")
+    def test_tivtc_gives_back_every_film_frame(self):
+        # 2:3 pulldown: four film frames A B C D become the fields AA BBB CC DDD
+        for tff in (True, False):
+            with self.subTest(tff=tff):
+                cfg = interlaced("30000/1001", method="tivtc", tff=tff)
+                n, at = self.positions(cfg, "fields.std.SelectEvery(8, [0, 1, 2, 3, 2, 5, 4, 7, 6, 7])", range(20, 40))
+                self.assertEqual((n, at), (100, [40 + 4 * k for k in range(20, 40)]))
+
+    @unittest.skipUnless(HAS_TIVTC, "needs TIVTC")
+    def test_tivtc_without_decimation_joins_shifted_fields(self):
+        cfg = interlaced(method="tivtc", decimate=False)
+        n, at = self.positions(cfg, "fields.std.Trim(1, 198).std.SelectEvery(2, [1, 0])", range(20, 30))
+        self.assertEqual(n, 99)
+        self.assertEqual({b - a for a, b in zip(at, at[1:])}, {4})
 
 
 if __name__ == "__main__":

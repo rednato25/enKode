@@ -19,7 +19,8 @@ from types import SimpleNamespace
 from . import paths
 from .core import _file_sig, _read_json, _retry_busy, ask, atomic_write_text, die, progress_line, run
 from .config import (
-    TIER_GROUP, film_tier, fps_float, group_fits, group_names, load_film, mkv_fps, name_group, save_film, video_build_key,
+    TIER_GROUP, film_tier, fps_float, group_fits, group_names, load_film, mkv_fps, name_group, output_fps_float, save_film,
+    video_build_key,
 )
 from .probe import extract_chapters_xml, probe_chapters_count, title_from_name
 from .subs import (
@@ -151,7 +152,7 @@ def moved_final(cfg, d):
         return None
     stats = _read_json(d / "encode.json").get("stats") or {}
     try:
-        video = float(stats["kbps"]) * 125 * float(stats["frames"]) / fps_float(cfg)
+        video = float(stats["kbps"]) * 125 * float(stats["frames"]) / output_fps_float(cfg)
     except (KeyError, TypeError, ValueError, ZeroDivisionError):
         return None
     return found[0] if found[0].stat().st_size >= 0.95 * video else None

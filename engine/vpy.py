@@ -14,7 +14,7 @@ from pathlib import Path
 
 from . import paths
 from .core import _py_str, atomic_write_text, die, progress_line
-from .config import load_film
+from .config import deinterlace, fps_ratio, load_film
 from .indexing import script_lines
 
 
@@ -90,6 +90,50 @@ def _filter_plugins(f):
             for p in (f.get("plugins") or [])]
 
 
+def _load_plugins(plugins):
+    """Script lines that load the plugins ((namespace, file names to try), ...) from vsplugins, unless they are there."""
+    out = ['_P = %s' % _py_str(paths.VSPLUGINS), "for _ns, _cands in ("]
+    for ns, cands in plugins:
+        out.append("    (%r, (%s,))," % (ns, ", ".join(_py_str(c) for c in cands)))
+    return out + ["):",
+                  "    if not hasattr(core, _ns):",
+                  "        for _cand in _cands:",
+                  "            _plugin = os.path.join(_P, _cand)",
+                  "            if os.path.isfile(_plugin):",
+                  "                core.std.LoadPlugin(_plugin, altsearchpath=True)",
+                  "                break"]
+
+
+def _qtgmc_lines(deint):
+    plugins = (
+        [("fmtc", ("fmtconv/fmtconv.dll",)), ("mv", ("mvtools/mvtools.dll",)),
+         ("znedi3", ("nnedi3/znedi3.dll",)), ("rgvs", ("RemoveGrainVS/RemoveGrainVS.dll",)),
+         ("eedi3m", ("EEDI3m/EEDI3m.dll",)), ("misc", ("MiscFilters/MiscFilters.dll",))]
+        if paths.IS_WINDOWS else
+        [("fmtc", ("libfmtconv.so", "fmtconv/libfmtconv.so", "fmtconv.so")),
+         ("mv", ("libmvtools.so", "mvtools/libmvtools.so", "mvtools.so")),
+         ("znedi3", ("libznedi3.so", "nnedi3/libznedi3.so", "znedi3.so")),
+         ("rgvs", ("libremovegrain.so", "RemoveGrainVS/libremovegrain.so", "librgvs.so", "rgvs.so")),
+         ("eedi3m", ("libeedi3m.so", "EEDI3m/libeedi3m.so", "eedi3m.so")),
+         ("misc", ("libmiscfilters.so", "MiscFilters/libmiscfilters.so", "miscfilters.so"))]
+    )
+    return ["", '# ---- QTGMC deinterlace (tools/vsplugins; TFF/BFF from film.json) ----', *_load_plugins(plugins),
+            'sys.path += [os.path.join(_P, "Scripts"), os.path.join(_P, "mvsfunc")]',
+            "import havsfunc",
+            "clip = havsfunc.QTGMC(clip, Preset=%r, TFF=%s, FPSDivisor=%d)" % (
+                str(deint.get("preset", "Slower")), deint["tff"], int(deint.get("fpsdivisor", 2)))]
+
+
+def _tivtc_lines(deint):
+    files = ("TIVTC/tivtc.dll",) if paths.IS_WINDOWS else ("libtivtc.so", "TIVTC/libtivtc.so", "tivtc.so")
+    out = ["", '# ---- TIVTC: the film frames back from their fields (tools/vsplugins; TFF/BFF from film.json) ----',
+           *_load_plugins([("tivtc", files)]),
+           "clip = core.tivtc.TFM(clip, order=%d)" % deint["tff"]]
+    if deint.get("decimate", True):
+        out.append("clip = core.tivtc.TDecimate(clip)")
+    return out + ["clip = core.std.SetFieldBased(clip, 0)"]
+
+
 def build_vpy(cfg, src=None, fmt=None, view=None, scene_frames=0, scene_starts=None):
     """The VapourSynth script of a film. A list as `src` is a test sample: the first scene_frames frames of each file.
 
@@ -136,47 +180,21 @@ def build_vpy(cfg, src=None, fmt=None, view=None, scene_frames=0, scene_starts=N
         out.append("clip = core.std.AssumeFPS(clip, fpsnum=%d, fpsden=%d)" % (fps.numerator, fps.denominator))
     else:
         out.append(opened[2] if whole else "clip = core.bs.VideoSource(SRC)")
-    out.append('clip = core.std.SetFrameProp(clip, prop="_FieldBased", intval=%d)' % (1 if f.get("deinterlace") else 0))
+    deint = deinterlace(cfg)
+    if deint and not scenes:        # a file can count fields: 59.94 for 29.97
+        fps = Fraction(str((cfg.get("info") or {}).get("fps") or "30000/1001"))
+        out.append("clip = core.std.AssumeFPS(clip, fpsnum=%d, fpsden=%d)" % (fps.numerator, fps.denominator))
+    # 0 = progressive, 1 = bottom field first, 2 = top field first; the filters believe this and not their own tff
+    out.append('clip = core.std.SetFrameProp(clip, prop="_FieldBased", intval=%d)' % (
+        0 if not deint else 2 if deint["tff"] else 1))
     if not (v.get("hdr") or v.get("dv")):
         # SDR: keep explicit BT.709 props so VSView displays the source correctly
         out.append('# SDR BT.709: explicit color props so VSView displays correctly')
         out.append("clip = core.std.SetFrameProps(clip, _Matrix=1, _Transfer=1, _Primaries=1)")
-    deint = f.get("deinterlace")
-    if deint:
-        if isinstance(deint, str):
-            deint = {"method": deint}
-        if str(deint.get("method", "qtgmc")).lower() == "qtgmc":
-            out.append("")
-            out.append('# ---- QTGMC deinterlace (tools/vsplugins; TFF/BFF from film.json) ----')
-            out.append('_P = %s' % _py_str(paths.VSPLUGINS))
-            qtgmc_plugins = (
-                [("fmtc", ("fmtconv/fmtconv.dll",)), ("mv", ("mvtools/mvtools.dll",)),
-                 ("znedi3", ("nnedi3/znedi3.dll",)), ("rgvs", ("RemoveGrainVS/RemoveGrainVS.dll",)),
-                 ("eedi3m", ("EEDI3m/EEDI3m.dll",)), ("misc", ("MiscFilters/MiscFilters.dll",))]
-                if paths.IS_WINDOWS else
-                [("fmtc", ("libfmtconv.so", "fmtconv/libfmtconv.so", "fmtconv.so")),
-                 ("mv", ("libmvtools.so", "mvtools/libmvtools.so", "mvtools.so")),
-                 ("znedi3", ("libznedi3.so", "nnedi3/libznedi3.so", "znedi3.so")),
-                 ("rgvs", ("libremovegrain.so", "RemoveGrainVS/libremovegrain.so", "librgvs.so", "rgvs.so")),
-                 ("eedi3m", ("libeedi3m.so", "EEDI3m/libeedi3m.so", "eedi3m.so")),
-                 ("misc", ("libmiscfilters.so", "MiscFilters/libmiscfilters.so", "miscfilters.so"))]
-            )
-            out.append("for _ns, _cands in (")
-            for _ns, _cands in qtgmc_plugins:
-                out.append("    (%r, (%s))," % (_ns, ", ".join(_py_str(c) for c in _cands)))
-            out.append("):")
-            out.append("    if not hasattr(core, _ns):")
-            out.append("        for _cand in _cands:")
-            out.append("            _plugin = os.path.join(_P, _cand)")
-            out.append("            if os.path.isfile(_plugin):")
-            out.append("                core.std.LoadPlugin(_plugin, altsearchpath=True)")
-            out.append("                break")
-            out.append('sys.path += [os.path.join(_P, "Scripts"), os.path.join(_P, "mvsfunc")]')
-            out.append("import havsfunc")
-            out.append("clip = havsfunc.QTGMC(clip, Preset=%r, TFF=%s, FPSDivisor=%d)" % (
-                str(deint.get("preset", "Slower")),
-                "True" if deint.get("tff", True) else "False",
-                int(deint.get("fpsdivisor", 2))))
+    if deint and deint["method"] == "qtgmc":
+        out += _qtgmc_lines(deint)
+    elif deint and deint["method"] == "tivtc":
+        out += _tivtc_lines(deint)
     out.append("")
     out.append('# ---- custom filters: before crop (write lines that change `clip`) ----')
     for line in (f.get("pre") or []):
@@ -210,7 +228,9 @@ def build_vpy(cfg, src=None, fmt=None, view=None, scene_frames=0, scene_starts=N
         out.append("clip = core.std.Crop(clip, %d, %d, %d, %d)" % (cl, cr, ct, cb))
     if f.get("edges") or f.get("edge_ranges"):
         out.append('# ---- dirty lines (film edges): rektlvls / bbmod, on the cropped frame ----')
-        out += edge_script(f, (scene_starts, scene_frames) if scenes and scene_starts else None)
+        ratio = fps_ratio(cfg)      # the ranges count the frames after deinterlacing
+        out += edge_script(f, ([int(s * ratio) for s in scene_starts], int(scene_frames * ratio))
+                           if scenes and scene_starts else None)
     if (w, h) != (cfg["info"]["width"] - cl - cr, cfg["info"]["height"] - ct - cb):
         out.append("clip = core.resize.%s(clip, %d, %d, format=vs.%s%s)" % (kernel, w, h, fmt, dither_arg(v)))
     elif codec == "x265":

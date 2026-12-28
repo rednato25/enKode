@@ -182,10 +182,46 @@ def tune_args(cfg):
 
 
 def fps_float(cfg) -> float:
+    """The frame rate of the source. info.frames counts source frames too, so frames / fps is the length of the film."""
     try:
         return float(Fraction(cfg.get("info", {}).get("fps") or "24000/1001"))
     except Exception:
         return 23.976
+
+
+DEINTERLACE = ("qtgmc", "tivtc")
+
+
+def deinterlace(cfg):
+    """video.filters.deinterlace as a dict with method and tff, or None.
+
+    qtgmc: real interlaced video; preset ("Slower"), fpsdivisor (2 = 25i -> 25p, 1 = 25i -> 50p).
+    tivtc: film whose fields were shifted. decimate true (default) = 29.97i telecine -> 23.976p; false = only match the
+    fields, for film in 25i."""
+    d = ((cfg.get("video") or {}).get("filters") or {}).get("deinterlace")
+    if not d:
+        return None
+    d = dict(d) if isinstance(d, dict) else {"method": d}
+    d["method"] = str(d.get("method") or "qtgmc").lower()
+    d["tff"] = bool(d.get("tff", True))
+    return d
+
+
+def fps_ratio(cfg) -> Fraction:
+    """Frame rate of the encode / frame rate of the source: only deinterlacing changes it."""
+    d = deinterlace(cfg)
+    if not d or (cfg["video"].get("bake") and cfg.get("codec", "x265") == "x265"):      # not applied to a bake
+        return Fraction(1)
+    if d["method"] == "tivtc":
+        return Fraction(4, 5) if d.get("decimate", True) else Fraction(1)
+    if d["method"] == "qtgmc":
+        return Fraction(2, int(d.get("fpsdivisor", 2)))
+    return Fraction(1)
+
+
+def output_fps_float(cfg) -> float:
+    """The frame rate of the encode."""
+    return fps_float(cfg) * float(fps_ratio(cfg))
 
 
 def video_build_key(cfg):
@@ -217,6 +253,12 @@ def mkv_fps(cfg, fpsd):
     """--default-duration for mkvmerge: the exact fraction (24000/1001p), not the rounded 23.976fps
     (that one becomes 2997/125 and VSView aligns by time, not by frame, next to a 24000/1001 source)."""
     f = str((cfg.get("info") or {}).get("fps") or "").strip()
+    ratio = fps_ratio(cfg)
+    if ratio != 1:
+        if not re.fullmatch(r"\d+(/\d+)?", f):
+            return "0:%.3ffps" % (fpsd * float(ratio))
+        out = Fraction(f) * ratio
+        return "0:%d/%dp" % (out.numerator, out.denominator)
     if re.fullmatch(r"\d+/\d+", f):
         return "0:%sp" % f
     if re.fullmatch(r"\d+", f):

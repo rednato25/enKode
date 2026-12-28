@@ -25,6 +25,7 @@ from .rename import cmd_rename
 from .toolcheck import cmd_tool_check
 from .settings import COPY_FIELDS, cmd_copy_settings, cmd_set, cmd_tune
 from .create import cmd_new, cmd_new_batch, cmd_suggest_names
+from .interlace import cmd_deinterlace
 from .workflow import cmd_check, cmd_encode
 from .selftest import cmd_deploy, cmd_selftest
 
@@ -297,6 +298,14 @@ def main():
     ac.add_argument("--json", action="store_true", help=argparse.SUPPRESS)
     ac.add_argument("--ffms2", action="store_true", help=argparse.SUPPRESS)
     ac.set_defaults(func=cmd_autocrop)
+
+    di = sub.add_parser("deinterlace", parents=[common],
+                        help='measure if the source is telecined or interlaced and set TIVTC or QTGMC in film.json (film new does it too)')
+    dm = di.add_mutually_exclusive_group()
+    dm.add_argument("--dry", action="store_true", help="show only, don't write")
+    dm.add_argument("--scan", action="store_true", help="measure and save the recommendation without changing the setting")
+    dm.add_argument("--apply-saved", action="store_true", help="apply the recommendation saved by --scan (no new measurement)")
+    di.set_defaults(func=cmd_deinterlace)
 
     ed = sub.add_parser("edges", parents=[common], help="dirty lines: measure the edges, add rektlvls/bbmod to film.json")
     ed.add_argument("--dry", action="store_true", help="report only, don't write to film.json")

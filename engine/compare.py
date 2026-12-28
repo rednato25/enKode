@@ -13,7 +13,7 @@ from pathlib import Path
 
 from . import paths
 from .core import _fmt_size, _py_str, _vsview_open, ask, die, run
-from .config import TIER_GROUP, edits_film, load_film, name_group, save_film
+from .config import TIER_GROUP, edits_film, fps_ratio, load_film, name_group, save_film
 from .vpy import bake_method, build_bake_vpy, build_vpy, clip_info, ensure_script, write_vpy
 from .hdr import extract_layers, layer_files
 
@@ -484,6 +484,8 @@ def cmd_compare(a):
     else:
         die("compare tool is missing: %s" % (ps_tool if paths.IS_WINDOWS else py_tool))
     print('compare: source%s + %s%s' % (' + baked source' if baked else "", final.name, "".join(" + " + Path(x.split("|")[0]).name for x in extra)))
+    if fps_ratio(cfg) != 1:
+        print("WARNING: deinterlacing changed the frame rate, so frame N of the source is not frame N of the encode")
     run(cmd, capture=False)
 
 

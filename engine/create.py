@@ -17,7 +17,7 @@ from . import indexing, paths
 from .core import ask, atomic_write_text, die, lower_priority, num, progress_line
 from .config import (
     COMPACT_KBPS, MASTER_DISPLAY, default_tune, film_rc, group_for, group_tier, name_group, rc_str, read_film,
-    save_film, tune_str,
+    save_film, tune_str, update_film,
 )
 from .probe import (
     dv_info, extract_chapters_xml, join_release_name, probe_source, release_parts, write_qpfile,
@@ -26,6 +26,7 @@ from .audio import build_audio_entries, load_audio_defaults
 from .subs import cmd_subs_source
 from .vpy import resize_report, target_size, write_vpy
 from .edges import autocrop_probe
+from .interlace import can_be_interlaced, detect_and_print, scan_record
 from .hdr import has_hdr10plus, static_hdr
 from .mux import _norm_imdb, _norm_tmdb, _norm_tvdb
 from .jobs_queue import queue_add, queue_test_line
@@ -101,6 +102,7 @@ def cmd_new(a):
         if dv and dv.get("frames") and dv.get("_full_rpu"):
             inf["frames"] = int(dv["frames"])
 
+    deint = detect_and_print(src, inf) if can_be_interlaced(inf) else None
     # crop: --crop "left,right,top,bottom", else from L5 (DV), else measured automatically on bright frames
     crop, crop_from = [0, 0, 0, 0], "manual"
     indexer = "ffms2" if indexing.suits(inf) else None
@@ -276,7 +278,7 @@ def cmd_new(a):
             "cll_mode": "full" if inf["hdr10"] else "off",
             "x265_extra": "",
             "filters": {"imports": [], "plugins": [], "pre": [], "post": [], "dirty_top": 0,
-                        "dirty_bottom": 0, "deinterlace": None},
+                        "dirty_bottom": 0, "deinterlace": deint["deinterlace"] if deint else None},
         },
         "info": {
             "width": inf["width"], "height": inf["height"], "fps": inf["fps"], "frames": inf["frames"],
@@ -287,6 +289,7 @@ def cmd_new(a):
             "l1_fall": dv.get("l1_fall") if dv else None,
             "l5": dv.get("l5") if dv else None,
         },
+        "interlace_scan": scan_record(deint) if deint else None,
         "audio": audio,
         "subs": [],
     }
@@ -307,6 +310,8 @@ def cmd_new(a):
     write_vpy(cfg, d)
     if getattr(a, "copy_from", None):   # before edges: they are measured on the final crop
         row = copy_settings_to(Path(a.copy_from), d, CREATE_COPY_FIELDS)
+        if deint and deint["sure"]:     # measured on this source, which says more than the other film
+            write_vpy(update_film(d, lambda c: c["video"]["filters"].update(deinterlace=deint["deinterlace"])), d)
         if row["error"]:
             print('warning: settings were not copied: %s' % row["error"])
         else:
@@ -342,6 +347,8 @@ def cmd_new(a):
         lines.append('HDR10+: YES in source -> %s' % ('kept: hdr10plus_tool inject at mux (HDR10+ graph source + encode)'
                                                     if codec == "x265" else 'x264 has no HDR10; it is lost'))
     lines.append("bake  : %s" % ('YES (P7 FEL: BL+EL with felbaker, RPU P8.1 injected afterwards)' if bake else 'NO'))
+    if deint:
+        lines.append("fields: %s%s" % ("" if deint["sure"] else "WARNING: ", deint["text"]))
     lines.append("tier  : %s (%s)" % (tier, rc_str(film_rc(cfg))))
     if codec == "x265":
         lines.append("x265  : %s --preset %s  max-cll %s" % (rc_str(film_rc(cfg)), cfg["video"]["preset"], max_cll))

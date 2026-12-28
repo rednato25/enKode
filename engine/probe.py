@@ -61,11 +61,17 @@ def probe_source(src: Path):
     if not v:
         die("can't find video track in " + str(src))
     fps = parse_fps(v.get("r_frame_rate") or v.get("avg_frame_rate") or "24000/1001")
+    interlaced = v.get("field_order") in ("tt", "bb", "tb", "bt")
+    if interlaced and fps > 31:     # 1080i whose rate counts fields; some files round it (19001/317)
+        fps = min((Fraction(25), Fraction(30000, 1001), Fraction(30)), key=lambda x: abs(x - fps / 2))
     frames = int(v.get("nb_frames") or 0)
     tags = {k.upper(): str(x) for k, x in (v.get("tags") or {}).items()}
     if frames <= 0:
         nf = next((tags[k] for k in tags if k.startswith("NUMBER_OF_FRAMES")), "")
         frames = int(nf) if nf.isdigit() else 0
+    seconds = float((j.get("format") or {}).get("duration") or 0)
+    if interlaced and seconds and frames > 1.5 * seconds * fps:     # the tag can count fields too
+        frames //= 2
     if frames <= 0:
         dur = 0.0
         sd = next((tags[k] for k in tags if k.startswith("DURATION")), "")

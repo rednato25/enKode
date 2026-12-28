@@ -1,0 +1,204 @@
+"""Does a source need deinterlacing, and which kind: film deinterlace, and film new for sources that can be interlaced.
+
+It looks at the motion between fields and not at combing: idet, also after field matching, calls quiet scenes of
+telecined film interlaced. With the fields in the order they are shown:
+  telecine      one field in five is shown twice                           -> TIVTC
+  shifted film  a field moves away from the other one of its frame, and is the same picture as the next -> TIVTC, no decimation
+  video         every field is another moment                              -> QTGMC
+  progressive   both fields of a frame are the same moment                 -> nothing"""
+from __future__ import annotations
+
+import subprocess
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+
+from . import paths
+from .core import die
+from .config import load_film, update_film
+from .probe import probe_source
+from .vpy import write_vpy
+
+SCENES, FRAMES = 40, 100
+WIDE, HIGH = 480, 132           # of a field: small enough that grain and compression do not hide the motion
+STILL = 0.5                     # less motion than this says nothing
+REPEATED = 0.62                 # telecine 0.02-0.60, everything else from 0.66 (10 films)
+SWAPPED = 1.2                   # wrong / right field order: film to 1.17, video from 1.2
+INTERLACED = ("tt", "bb", "tb", "bt")
+
+
+def _stream(inf):
+    return next((s for s in (inf.get("raw") or {}).get("streams", []) if s.get("codec_type") == "video"), {})
+
+
+def can_be_interlaced(inf):
+    """Film at 24 fps, UHD and 50/60p that is marked progressive is not worth the measurement."""
+    if _stream(inf).get("field_order") in INTERLACED:
+        return True
+    return 24.5 < float(inf.get("fps_f") or 0) < 31 and inf["height"] <= 1088 and not inf.get("hdr10")
+
+
+def read_fields(src, at):
+    """(top fields, bottom fields) of the frames from `at` seconds, as arrays; None when they cannot be read."""
+    import numpy as np
+    r = subprocess.run([str(paths.FFMPEG), "-v", "error", "-ss", "%.2f" % at, "-i", str(src), "-map", "0:v:0",
+                        "-frames:v", str(2 * FRAMES), "-vf",
+                        "format=gray,setfield=tff,separatefields,scale=%d:%d:flags=area" % (WIDE, HIGH),
+                        "-fps_mode", "passthrough", "-f", "rawvideo", "-"], capture_output=True, timeout=300)
+    size = 2 * WIDE * HIGH
+    data = np.frombuffer(r.stdout, np.uint8)
+    fields = data[:len(data) // size * size].reshape(-1, 2, HIGH, WIDE).astype(np.float32)
+    return (fields[:, 0], fields[:, 1]) if len(fields) >= 50 else None
+
+
+def classify(top, bottom, height, telecine=True):
+    """(kind, top field first or None) of one scene; kind: telecine, shifted, video, progressive, or None = no answer."""
+    import numpy as np
+
+    def moved(a, b):
+        return np.abs(a - b).mean(axis=(1, 2))
+
+    # a bottom field lies half a line lower: bring it to the lines of the top field
+    down = 0.5 * HIGH / (height / 2)
+    top, bottom = top[:, 1:], (1 - down) * bottom[:, 1:] + down * bottom[:, :-1]
+    same = np.empty(2 * len(top) - 2)
+    same[0::2], same[1::2] = moved(top[1:], top[:-1]), moved(bottom[1:], bottom[:-1])
+    if np.median(same) < STILL:
+        return None, None
+    within = np.median(moved(top, bottom))
+    tff, bff = np.median(moved(bottom[:-1], top[1:])), np.median(moved(top[:-1], bottom[1:]))
+    near, far = sorted((max(tff, 1e-6), max(bff, 1e-6)))
+    order = bool(tff < bff) if far >= SWAPPED * near else None
+    phases = np.sort([np.median(same[k::10]) for k in range(10)])
+    if telecine and phases[:2].mean() < REPEATED * np.median(phases[2:]):
+        return "telecine", order
+    if order is not None:
+        return ("shifted" if near < 0.5 * within else "video"), order
+    return ("progressive" if within < 0.9 * near else None), None
+
+
+def decide(scenes, tff=True):
+    """[(kind, tff)] of the scenes -> {"deinterlace": value for film.json or None, "sure", "text"}.
+
+    sure False: too little to go by, or the film mixes kinds."""
+    seen = [x for x in scenes if x[0]]
+    n = len(seen)
+    count = {k: sum(x[0] == k for x in seen) for k in ("telecine", "shifted", "video", "progressive")}
+    said = ", ".join("%d %s" % (v, k) for k, v in count.items() if v) or "no scene with enough motion"
+    if n < 4:
+        return {"deinterlace": None, "sure": False, "text": "could not tell (%s)" % said}
+    woven = n - count["progressive"]
+    if count["telecine"] >= 0.6 * n:
+        kind, value = "telecine", {"method": "tivtc"}
+    elif woven < 0.25 * n:
+        return {"deinterlace": None, "sure": woven < 2, "text": "progressive, nothing to do (%s)%s" % (
+            said, "" if woven < 2 else ". Some scenes are interlaced: look at them in film view")}
+    elif count["shifted"] >= 0.75 * woven:
+        kind, value = "shifted", {"method": "tivtc", "decimate": False}
+    else:
+        kind, value = "video", {"method": "qtgmc"}
+    votes = [x[1] for x in seen if x[0] == kind and x[1] is not None]
+    value["tff"] = sum(votes) * 2 > len(votes) if votes and sum(votes) * 2 != len(votes) else tff
+    sure = count[kind] >= 0.75 * n
+    name = {"telecine": "telecined film: TIVTC, to 4/5 of the frame rate", "shifted": "film with shifted fields: TIVTC without decimation",
+            "video": "interlaced video: QTGMC"}[kind]
+    return {"deinterlace": value, "sure": sure, "text": "%s, %s field first (%s)%s" % (
+        name, "top" if value["tff"] else "bottom", said, "" if sure else ". The film is mixed: check it in film view")}
+
+
+def detect(src, inf):
+    """Measure a source (as probe_source returns it); see decide."""
+    try:
+        import numpy  # noqa: F401
+    except ImportError:
+        return {"deinterlace": None, "sure": False, "text": "could not tell (numpy is missing)"}
+    telecine = abs(float(inf["fps_f"]) - 30) < 0.1
+
+    def one(i):
+        try:
+            fields = read_fields(src, inf["duration"] * (0.05 + 0.9 * (i + 0.5) / SCENES))
+        except (OSError, subprocess.TimeoutExpired):
+            fields = None
+        return classify(*fields, inf["height"], telecine) if fields else (None, None)
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        scenes = list(pool.map(one, range(SCENES)))
+    return decide(scenes, _stream(inf).get("field_order") not in ("bb", "bt"))
+
+
+def detect_and_print(src, inf):
+    print("deinterlace: measuring %d scenes..." % SCENES, flush=True)
+    found = detect(src, inf)
+    print("%sdeinterlace: %s" % ("" if found["sure"] else "WARNING: ", found["text"]))
+    return found
+
+
+def scan_record(found):
+    """The answer saved in film.json -> interlace_scan, so the app can show it without measuring again."""
+    recommended = found.get("deinterlace")
+    return {
+        "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
+        "text": str(found.get("text") or ""),
+        "sure": bool(found.get("sure")),
+        "recommended": dict(recommended) if isinstance(recommended, dict) else None,
+    }
+
+
+def _save_scan(d, inf, found, apply):
+    """Save the scan and the normalized source frame facts; optionally change video.filters.deinterlace."""
+    def change(cfg):
+        cfg["interlace_scan"] = scan_record(found)
+        if apply:
+            cfg["video"].setdefault("filters", {})["deinterlace"] = found.get("deinterlace")
+            info = cfg.setdefault("info", {})
+            for key in ("width", "height", "fps", "frames"):
+                value = inf.get(key)
+                if value:
+                    info[key] = value
+        return True
+    return update_film(d, change)
+
+
+def cmd_deinterlace(a):
+    cfg, d = load_film(a.dir)
+    inf = probe_source(cfg["source"])
+    saved = cfg.get("interlace_scan") if isinstance(cfg.get("interlace_scan"), dict) else None
+    if getattr(a, "apply_saved", False):
+        if not saved or "recommended" not in saved:
+            die("there is no saved field analysis; run film deinterlace --scan first")
+        found = {"deinterlace": saved.get("recommended"), "sure": bool(saved.get("sure")), "text": saved.get("text") or ""}
+        print("deinterlace: saved scan: %s%s" % ("" if found["sure"] else "WARNING: ", found["text"]))
+    else:
+        found = detect_and_print(cfg["source"], inf)
+    now = (cfg["video"].get("filters") or {}).get("deinterlace")
+    print("now in film.json: %s" % (now or "nothing"))
+    if not found["sure"] and not found["deinterlace"]:
+        if not getattr(a, "dry", False):
+            _save_scan(d, inf, found, apply=False)
+        if getattr(a, "scan", False):
+            print("saved: no recommendation yet; check the picture in film view")
+            return
+        die("film.json was not changed: set video.filters.deinterlace yourself if the picture is combed")
+    if getattr(a, "dry", False):
+        print("not changing anything (--dry)")
+        return
+    scan_only = bool(getattr(a, "scan", False))
+    same = (now or None) == found["deinterlace"]
+    old_info = dict(cfg.get("info") or {})
+    cfg = _save_scan(d, inf, found, apply=not scan_only)
+    if scan_only:
+        print("saved field analysis: recommended %s%s" % (found["deinterlace"] or "nothing",
+                                                           "" if found["sure"] else " (mixed; check in film view)"))
+        return
+    if same and not getattr(a, "apply_saved", False):
+        # Still save freshly normalized fps / frame count for an older film.
+        if any(old_info.get(key) != inf.get(key) for key in ("width", "height", "fps", "frames")):
+            write_vpy(cfg, d)
+        print("not changing the deinterlace setting (it's the same); saved field analysis")
+        return
+    if same:
+        if any(old_info.get(key) != inf.get(key) for key in ("width", "height", "fps", "frames")):
+            write_vpy(cfg, d)
+        print("not changing anything (it's the same); saved field analysis")
+        return
+    write_vpy(cfg, d)
+    print("written: video.filters.deinterlace %s; video.vpy regenerated (check: film view)" % (found["deinterlace"] or "nothing"))

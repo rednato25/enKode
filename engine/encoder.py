@@ -18,7 +18,7 @@ from . import paths
 from .core import (
     _fmt_size, _read_json, _read_log_window, _spawn_kwargs, atomic_write_text, die, num, progress_line,
 )
-from .config import MASTER_DISPLAY, X264_VBV, film_rc, film_tier, fps_float, tune_args, video_build_key
+from .config import MASTER_DISPLAY, X264_VBV, film_rc, film_tier, output_fps_float, tune_args, video_build_key
 from .vpy import script_edited, script_hash, wants_bake
 
 
@@ -409,7 +409,7 @@ def stream_in_final(cfg, d):
         return None
     path = d / name
     try:
-        return path if path.stat().st_size >= 0.95 * _expected_bytes(st, fps_float(cfg)) else None
+        return path if path.stat().st_size >= 0.95 * _expected_bytes(st, output_fps_float(cfg)) else None
     except (OSError, KeyError, TypeError, ValueError, ZeroDivisionError):
         return None
 
@@ -468,7 +468,7 @@ def encode_can_resume(cfg, d, crf=None, bitrate=None, preset=None, no_bake=False
         path = d / name
         if stage == "done" and not path.is_file():
             path = stream_in_final(cfg, d) or path       # film cleanup removed the stream
-        if path.stat().st_size < 0.95 * _expected_bytes(st, fps_float(cfg)):   # added metadata only makes it bigger
+        if path.stat().st_size < 0.95 * _expected_bytes(st, output_fps_float(cfg)):   # added metadata only makes it bigger
             return None
         script = d / ("bake.vpy" if bake else "video.vpy")
         if st.get("script_key") and script_edited(script) and script_hash(

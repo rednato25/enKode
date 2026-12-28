@@ -15,7 +15,8 @@ from .indexing import prepare, uses_ffms2
 from .langs import known_language_tag, language_name
 from .subsync import language_code_problems
 from .config import (
-    TIER_GROUP, cll_mode, film_rc, film_tier, film_tune, fps_float, group_fits, group_names, load_film, name_group, rc_str, tune_str, update_film,
+    DEINTERLACE, TIER_GROUP, cll_mode, deinterlace, film_rc, film_tier, film_tune, fps_float, fps_ratio, group_fits, group_names, load_film,
+    name_group, output_fps_float, rc_str, tune_str, update_film,
 )
 from .vpy import IndexProgress, bake_method, clip_info, ensure_vpy, is_uhd, script_hash, target_size, wants_bake
 from .encoder import (
@@ -191,8 +192,14 @@ def film_check(cfg, d, resume=None):
         if blocks > 8192:
             errs.append("%sx%s does not fit x264 level 4.1 (at most 1920x1088): lower video.width or use x265" % (
                 v["width"], v["height"]))
-        elif blocks * fps_float(cfg) > 245760:
-            warns.append("%sx%s at %.3g fps is above what x264 level 4.1 allows" % (v["width"], v["height"], fps_float(cfg)))
+        elif blocks * output_fps_float(cfg) > 245760:
+            warns.append("%sx%s at %.3g fps is above what x264 level 4.1 allows" % (v["width"], v["height"], output_fps_float(cfg)))
+    deint = deinterlace(cfg)
+    if deint and deint["method"] not in DEINTERLACE:
+        errs.append("unknown video.filters.deinterlace method '%s' (use %s)" % (deint["method"], " or ".join(DEINTERLACE)))
+    elif deint and deint["method"] == "tivtc" and deint.get("decimate", True) and abs(fps_float(cfg) - 30000 / 1001) > 0.05:
+        errs.append("deinterlace tivtc drops one frame in five, which is for telecine at 29.97 fps, and the source has %.3f: "
+                    "set \"decimate\": false to only match the fields" % fps_float(cfg))
     l5 = inf.get("l5") or {}
     if v.get("dv") and l5 and v.get("crop"):
         want = [int(l5.get(k) or 0) for k in ("left", "right", "top", "bottom")]
@@ -253,7 +260,7 @@ def film_check(cfg, d, resume=None):
     extra = v.get("x265_extra") or ""
     zm = re.search(r"--zones[ =]+(\S+)", extra)
     if zm:
-        nfr = int(inf.get("frames") or 0)
+        nfr = int(int(inf.get("frames") or 0) * fps_ratio(cfg))
         prev_end = -1
         for z in zm.group(1).strip("\"'").split("/"):
             p = z.split(",")
@@ -311,6 +318,8 @@ def _clip_or_die(cfg, d, script):
 
 def _use_measured_frames(cfg, d, frames):
     """info.frames may come from the container's tags; from here on the measured count is the reference."""
+    if fps_ratio(cfg) != 1:     # info.frames counts the frames of the source, the clip has another number
+        return
     old = int((cfg.get("info") or {}).get("frames") or 0)
     if old == frames:
         return
