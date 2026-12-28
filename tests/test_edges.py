@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from engine import charts, edgescan, settings, vpy  # noqa: E402
+from engine import charts, edges, edgescan, settings, vpy  # noqa: E402
 
 HAS_NUMPY = importlib.util.find_spec("numpy") is not None
 HAS_VS = importlib.util.find_spec("vapoursynth") is not None
@@ -25,6 +25,10 @@ RANGE = {"from": 1000, "to": 2500, "lines": ["clip = fix(clip)"]}
 
 
 class Script(unittest.TestCase):
+    def test_a_short_part_without_a_measured_frame_is_not_repaired(self) -> None:
+        # South of the Border at crop 0,4,0,0: an edge part shorter than the sampling step had no bright frame.
+        self.assertEqual(edges._repair(None, None, None, None, None, [], {"top": {0: 50.0}}), [])
+
     def test_a_range_replaces_the_repair_of_the_whole_film(self) -> None:
         text = "\n".join(vpy.edge_script({"edges": ["clip = all(clip)"], "edge_ranges": [RANGE]}))
         self.assertLess(text.index("_dirty = clip"), text.index("clip = all(clip)"))

@@ -103,6 +103,8 @@ def _repair(np, ctypes, core, rektlvls, clip, frames, bad):
 
     Lines with something left are scaled up (rektlvls), nearly black ones are copied from their neighbour, and bbmod
     evens out what remains, with the colours."""
+    if not frames:
+        return []
     rows, cols, copied, count = {}, {}, {}, {}
     for side, lines in bad.items():
         old = {"top": "sus", "bottom": "jos", "left": "stanga", "right": "dreapta"}[side]
@@ -385,7 +387,11 @@ def cmd_edges(a):
             if -1 in lines:
                 warned.append("%s: more than %d lines are nearly black in %s; crop them, or leave this part as it is" % (
                     side, edgescan.LINES, ", ".join("%s-%s" % (clock(s), clock(e)) for s, e, _ in v)))
-        fixes[k] = _repair(np, ctypes, core, rektlvls, before, lit([(s, e) for s, e, _ in v]), bad) if bad else []
+        samples = lit([(s, e) for s, e, _ in v])
+        if bad and not samples:     # a part shorter than the sampling step can have no measured frame
+            warned.append("no bright measured frame in %s; left that part without an automatic repair" %
+                          ", ".join("%s-%s" % (clock(s), clock(e)) for s, e, _ in v))
+        fixes[k] = _repair(np, ctypes, core, rektlvls, before, samples, bad) if bad and samples else []
     kept = [r for r in f.get("edge_ranges") or [] if not r.get("auto")]      # written by hand: never replaced
     ranges = [{"from": s, "to": e, "lines": fixes[k] or ["pass"], "auto": True}
               for k, v in kinds.items() if k != base and fixes[k] != fixes[base] for s, e, _ in v]
