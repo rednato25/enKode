@@ -186,12 +186,29 @@ class NewFilm(CreateCase):
             script = interlace.open_deinterlace_preview(cfg, folder)
         self.assertEqual(script, folder / "deinterlace" / "compare.vpy")
         wrapper = script.read_text(encoding="utf-8")
-        self.assertIn('"Source (no QTGMC)"', wrapper)
-        self.assertIn('"Source (QTGMC)"', wrapper)
-        self.assertNotIn("Encode (", wrapper)
+        self.assertIn("_label(_raw, 'No QTGMC'", wrapper)
+        self.assertIn("_label(_deinterlaced, 'SOURCE QTGMC'", wrapper)
+        self.assertIn("_set_output(_raw, 0, 'No QTGMC')", wrapper)
+        self.assertIn("_set_output(_deinterlaced, 1, 'SOURCE QTGMC')", wrapper)
+        self.assertNotIn("_encode =", wrapper)
         self.assertIn("QTGMC", (folder / "deinterlace" / "deinterlaced.vpy").read_text(encoding="utf-8"))
         self.assertNotIn("QTGMC", (folder / "deinterlace" / "raw.vpy").read_text(encoding="utf-8"))
         opened.assert_called_once_with(script)
+
+    def test_preview_labels_the_encode_with_the_release_names_when_final_exists(self):
+        cfg, _ = self.new({"deinterlace": None, "sure": True, "text": "progressive"})
+        folder = self.work / cfg["name"]
+        config.update_film(folder, lambda c: c["video"]["filters"].update(
+            deinterlace={"method": "qtgmc", "tff": True}))
+        cfg = config.read_film(folder)
+        (folder / (cfg["name"] + ".mkv")).write_bytes(b"")
+        with mock.patch.object(interlace, "_vsview_open"):
+            script = interlace.open_deinterlace_preview(cfg, folder)
+        wrapper = script.read_text(encoding="utf-8")
+        owner = interlace._preview_encoder_label(cfg)
+        self.assertEqual(owner, "ZZiro/kHAZZ")
+        self.assertIn("_label(_encode, %r, _hdr(_encode))" % (owner + " QTGMC"), wrapper)
+        self.assertIn("_set_output(_encode, 2, %r)" % (owner + " QTGMC"), wrapper)
 
 
 if __name__ == "__main__":
