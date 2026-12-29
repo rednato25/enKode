@@ -408,14 +408,22 @@ def _disc_references(cfg, d):
               for m in source_mkv_meta(source)[1] if m["pgs"] or "SubRip" in m["codec"]]
     if not wanted:
         return []
-    if not all(p.is_file() for _i, p in wanted):
+    # A stopped or crashed extraction can leave partial files behind. Only the
+    # marker written after mkvmerge succeeded makes the cache usable; otherwise
+    # the files are thrown away and extracted again.
+    complete = folder / ".complete"
+    if not (complete.is_file() and all(p.is_file() for _i, p in wanted)):
         folder.mkdir(parents=True, exist_ok=True)
+        complete.unlink(missing_ok=True)
+        for _i, p in wanted:
+            p.unlink(missing_ok=True)
         r = subprocess.run([str(paths.MKVEXTRACT), str(source), "tracks"] + ["%d:%s" % (i, p) for i, p in wanted],
                            capture_output=True, text=True, encoding="utf-8", errors="replace")
         if r.returncode > 1:
             for _i, p in wanted:
                 p.unlink(missing_ok=True)
             die("the subtitles of the source could not be read: %s" % (r.stdout or r.stderr or "").strip()[-200:])
+        complete.write_text("mkvmerge extracted every track\n", encoding="utf-8")
     found = []
     for i, p in wanted:
         sub = Subtitle(p)

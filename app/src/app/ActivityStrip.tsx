@@ -7,6 +7,7 @@ import type { EngineJob } from "../lib/bridge";
 import { cx } from "../lib/cx";
 import { canCancelJob } from "../lib/jobCancel";
 import { filmLabel } from "../lib/series";
+import { stopSubtitleSync, useActiveSubtitleSync } from "../lib/subtitleSyncSession";
 import { activityJobs, type ActivityJob } from "./activityJobs";
 import type { QueueView } from "./queueView";
 import type { RunningAction } from "./types";
@@ -39,6 +40,8 @@ interface ActivityStripProps {
   control: JobControlController;
   logs: JobLogsController;
   onOpenFilm: (filmId: string) => void;
+  /** Open the Subtitles tab of the film whose check runs. */
+  onOpenSync: (filmId: string) => void;
 }
 
 /** The film a script belongs to, or the name of the file. */
@@ -62,8 +65,10 @@ export const ActivityStrip = memo(function ActivityStrip({
   control,
   logs,
   onOpenFilm,
+  onOpenSync,
 }: ActivityStripProps) {
   const { processOf } = control;
+  const syncTasks = useActiveSubtitleSync();
   const running = useMemo(
     () => activityJobs({ own: [activeJob, filmCompareTask, creating], films, jobs, processOf }),
     [activeJob, creating, filmCompareTask, films, jobs, processOf],
@@ -129,6 +134,28 @@ export const ActivityStrip = memo(function ActivityStrip({
         compact={segments.length > 0}
         menu={[]}
       />,
+    );
+  }
+  for (const task of syncTasks) {
+    const stop = () => void stopSubtitleSync(task.filmId);
+    segments.push(
+      <ActivitySegment
+        key={`sync-${task.filmId}`}
+        region="Subtitle sync status"
+        action="Checking subtitles"
+        title={task.filmTitle}
+        onOpenTitle={() => onOpenSync(task.filmId)}
+        startedAt={task.startedAt}
+        phase={task.canceling ? "Stopping…" : "Listening to the film"}
+        compact={segments.length > 0}
+        menu={task.canceling ? [] : [{ label: "Stop subtitle check", danger: true, onSelect: stop }]}
+      >
+        {task.canceling ? null : (
+          <Button size="sm" variant="danger" onClick={stop}>
+            Stop
+          </Button>
+        )}
+      </ActivitySegment>,
     );
   }
   // Without a running job the queue is worth a line only when jobs wait in it.

@@ -1,5 +1,6 @@
 import { cleanup } from "@testing-library/react";
 import { afterEach, beforeEach, vi } from "vitest";
+import { resetSubtitleSync } from "../lib/subtitleSyncSession";
 import { resetFakeBridge } from "./fakeBridge";
 import { resetFakeTauri } from "./fakeTauri";
 
@@ -26,6 +27,7 @@ beforeEach(() => {
   window.localStorage.clear();
   resetFakeBridge();
   resetFakeTauri();
+  resetSubtitleSync();
 });
 
 afterEach(() => {

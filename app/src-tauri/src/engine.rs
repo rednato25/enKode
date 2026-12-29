@@ -2,9 +2,11 @@
 //! outlive the app.
 
 use serde::Serialize;
+use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::{LazyLock, Mutex};
 use tauri::Manager;
 
 use crate::fsutil::{read_action_tail, read_optional, read_tail, write_atomic};
@@ -194,6 +196,24 @@ const QUERY_QUEUE_ACTIONS: [&str; 3] = ["list", "retry", "dismiss"];
 /// Replaced by `@<temp file>` holding the payload (JSON too long for argv).
 const PAYLOAD_ARG: &str = "@payload";
 
+/// Processes started by `film_query_cancellable`, by the task id the UI chose.
+/// The id stays until the worker has collected the output, so a late Stop can
+/// still find the process, while a reused PID is rejected by its start time.
+#[derive(Clone, Copy)]
+struct RunningQuery {
+    pid: u32,
+    started_at: u64,
+}
+
+static RUNNING_QUERIES: LazyLock<Mutex<HashMap<String, RunningQuery>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn queries() -> std::sync::MutexGuard<'static, HashMap<String, RunningQuery>> {
+    RUNNING_QUERIES
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 fn check_query(args: &[String]) -> Result<(), String> {
     let command = args.first().map(String::as_str).unwrap_or_default();
     if !QUERY_COMMANDS.contains(&command) {
@@ -245,6 +265,85 @@ pub async fn film_query(
             let _ = fs::remove_file(path);
         }
         result
+    })
+    .await
+}
+
+/// Run a whitelisted query and collect its output, with its process registered
+/// so `cancel_film_query` can stop it while the UI keeps working elsewhere.
+fn run_cancellable(program: &str, args: &[String], task_id: &str) -> Result<CommandResult, String> {
+    if task_id.trim().is_empty() {
+        return Err("A cancellable query needs a task id.".to_string());
+    }
+    if queries().contains_key(task_id) {
+        return Err(format!(
+            "A query with task id {task_id} is already running."
+        ));
+    }
+    let mut command = Command::new(program);
+    command
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    platform::configure_hidden(&mut command);
+    let child = command
+        .spawn()
+        .map_err(|error| format!("Could not start {program}: {error}"))?;
+    let pid = child.id();
+    let started_at = process::start_time_of(pid);
+    queries().insert(task_id.to_string(), RunningQuery { pid, started_at });
+    let output = child.wait_with_output();
+    queries().remove(task_id);
+    let output = output.map_err(|error| format!("Could not wait for {program}: {error}"))?;
+    Ok(CommandResult {
+        code: output.status.code(),
+        stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+    })
+}
+
+/// `film_query` for commands that can take minutes, such as `subs-check`.
+#[tauri::command]
+pub async fn film_query_cancellable(
+    python: String,
+    film_py: String,
+    args: Vec<String>,
+    task_id: String,
+) -> Result<CommandResult, String> {
+    blocking(move || {
+        check_query(&args)?;
+        let mut command = vec![film_py];
+        command.extend(args);
+        run_cancellable(&python, &command, &task_id)
+    })
+    .await
+}
+
+/// Stop a query started by `film_query_cancellable` with its children.
+/// False means it had already ended or the task id is unknown.
+#[tauri::command]
+pub async fn cancel_film_query(task_id: String) -> Result<bool, String> {
+    blocking(move || {
+        let target = queries().get(&task_id).copied();
+        let Some(target) = target else {
+            return Ok(false);
+        };
+        let started_at = (target.started_at > 0).then_some(target.started_at as f64);
+        match process::stop_tree(target.pid, started_at) {
+            Ok(_) => {
+                queries().remove(&task_id);
+                Ok(true)
+            }
+            Err(error)
+                if error.contains("no longer running")
+                    || error.contains("Could not stop process") =>
+            {
+                queries().remove(&task_id);
+                Ok(false)
+            }
+            Err(error) => Err(format!("Could not stop the running query: {error}")),
+        }
     })
     .await
 }
@@ -428,5 +527,47 @@ mod tests {
         ] {
             assert!(check_query(&args(line)).is_err(), "{line}");
         }
+    }
+
+    #[test]
+    fn cancelling_unknown_query_is_false() {
+        let result = tauri::async_runtime::block_on(cancel_film_query("missing-query".to_string()))
+            .expect("cancel unknown query");
+        assert!(!result);
+    }
+
+    #[test]
+    fn cancelling_a_query_stops_its_process_and_clears_the_task() {
+        #[cfg(windows)]
+        let (program, args) = (
+            "cmd.exe".to_string(),
+            vec!["/c".to_string(), "ping -n 60 127.0.0.1 & rem".to_string()],
+        );
+        #[cfg(not(windows))]
+        let (program, args) = (
+            "sh".to_string(),
+            vec!["-c".to_string(), "sleep 60 & wait".to_string()],
+        );
+        let task_id = "cancel-query-test".to_string();
+        let worker_task = task_id.clone();
+        let worker = std::thread::spawn(move || run_cancellable(&program, &args, &worker_task));
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !queries().contains_key(&task_id) {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the query did not register"
+            );
+            assert!(
+                !worker.is_finished(),
+                "the query ended before it could be cancelled"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let stopped = tauri::async_runtime::block_on(cancel_film_query(task_id.clone()))
+            .expect("cancel running query");
+        assert!(stopped);
+        let result = worker.join().expect("query worker").expect("query result");
+        assert_ne!(result.code, Some(0));
+        assert!(!queries().contains_key(&task_id));
     }
 }

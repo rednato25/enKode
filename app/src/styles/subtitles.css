@@ -463,6 +463,13 @@
   font-size: 12.5px;
 }
 
+.syncstatus {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
 .synclist {
   max-height: 260px;
   margin: 0;

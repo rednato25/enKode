@@ -483,6 +483,39 @@ export async function runFilmJson<T>(
     throw new Error(`film.py ${args[0]} returned invalid JSON.`);
   }
 }
+
+/**
+ * Run a long query (`subs-check`, `subs-fix`, `subs-brief`) in its own process.
+ * `taskId` is chosen by the caller so `cancelFilmQuery` can stop it later.
+ */
+export async function runFilmJsonCancellable<T>(
+  python: string,
+  filmPy: string,
+  args: string[],
+  taskId: string,
+): Promise<T> {
+  const result = await invoke<CommandResult>("film_query_cancellable", {
+    python,
+    filmPy,
+    args,
+    taskId,
+  });
+  if (result.code !== 0) {
+    const detail = (result.stderr || result.stdout || "").trim().slice(-600);
+    throw new Error(detail || `film.py ${args[0]} failed (code ${result.code ?? "?"}).`);
+  }
+  try {
+    return JSON.parse(result.stdout) as T;
+  } catch {
+    throw new Error(`film.py ${args[0]} returned invalid JSON.`);
+  }
+}
+
+/** Stop a query started by `runFilmJsonCancellable`; false if it already ended. */
+export async function cancelFilmQuery(taskId: string): Promise<boolean> {
+  return invoke<boolean>("cancel_film_query", { taskId });
+}
+
 export interface ToolProbeRequest {
   id: string;
   path: string;

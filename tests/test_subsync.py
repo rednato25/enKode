@@ -178,6 +178,34 @@ class Films(unittest.TestCase):
         self.cfg["subs"] += [{"file": "subs/gone.srt", "lang": "fre", "name": "French"}, {"src_id": 4, "lang": "chi", "name": "Chinese"}]
         self.assertEqual([r["state"] for r in self.rows()], ["ok", "few", "few", "unreadable"])
 
+    def test_disc_cache_is_only_used_after_a_complete_extraction(self):
+        source = self.d / "source.mkv"
+        source.write_bytes(b"source")
+        self.cfg["source"] = str(source)
+        folder = self.d / "subs" / S.DISC
+        folder.mkdir()
+        target = folder / "00.srt"
+        target.write_text("partial extraction", encoding="utf-8")
+        calls = []
+
+        def extract(command, **_kwargs):
+            calls.append(command)
+            target.write_bytes(srt(self.lines).encode("utf-8"))
+            return mock.Mock(returncode=0, stdout="", stderr="")
+
+        meta = [{"id": 0, "pgs": False, "codec": "SubRip/SRT"}]
+        with mock.patch("engine.subs.source_mkv_meta", return_value=(None, meta)), \
+                mock.patch.object(S.paths, "MKVEXTRACT", "mkvextract"), \
+                mock.patch.object(S.subprocess, "run", side_effect=extract):
+            found = S._disc_references(self.cfg, self.d)
+            self.assertEqual(len(found), 1)
+            self.assertEqual(len(calls), 1)
+            self.assertTrue((folder / ".complete").is_file())
+            self.assertIn("line 1", target.read_text(encoding="utf-8"))
+            # The complete cache is reused: no second extraction.
+            self.assertEqual(len(S._disc_references(self.cfg, self.d)), 1)
+            self.assertEqual(len(calls), 1)
+
 
 class Small(unittest.TestCase):
     def test_clocks_keep_their_style(self):

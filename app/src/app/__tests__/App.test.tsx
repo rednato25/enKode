@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { REQUIRED_FEATURES } from "../../lib/engine";
 import type { JobHistoryEntry } from "../../lib/jobHistory";
 import { actionFor, fake } from "../../test/fakeBridge";
 import { fakeTauri } from "../../test/fakeTauri";
@@ -619,5 +620,43 @@ describe("comparisons", () => {
     await finish(actionFor("deinterlace"), "0");
     expect(screen.getAllByRole("region", { name: "Active job" })).toHaveLength(1);
     expect(jobBar()?.textContent).toContain("Run audio");
+  });
+});
+
+describe("subtitle sync", () => {
+  it("keeps a check running across tabs and stops it from the activity strip", async () => {
+    fake.engineFeatures = [...REQUIRED_FEATURES, "subs_check"];
+    fake.answer = (args) => (args[0] === "subs-check" ? new Promise(() => {}) : undefined);
+    const user = await renderApp();
+    await user.click(tab("Subtitles"));
+    await user.click(screen.getByRole("button", { name: "Check sync" }));
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Checking…" }).disabled).toBe(true);
+
+    const strip = await screen.findByRole("region", { name: "Subtitle sync status" });
+    expect(strip.textContent).toContain("Checking subtitles");
+    expect(strip.textContent).toContain("Alpha Film");
+    await user.click(tab("Mux"));
+    expect(activeTab()).toBe("Mux");
+    expect(screen.getByRole("region", { name: "Subtitle sync status" })).toBeTruthy();
+
+    await user.click(within(strip).getByRole("button", { name: /Alpha Film/ }));
+    await waitFor(() => expect(activeTab()).toBe("Subtitles"));
+    const panel = await screen.findByRole("region", { name: "Subtitle sync" });
+    expect(within(panel).getByRole("status").textContent).toContain("Listening to the film");
+    expect(within(panel).getByRole("button", { name: "Stop" })).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Checking…" }).disabled).toBe(true);
+
+    await user.click(tab("Video"));
+    const again = await screen.findByRole("region", { name: "Subtitle sync status" });
+    await user.click(within(again).getByRole("button", { name: "Stop" }));
+    await waitFor(() => expect(fake.queryCancels).toHaveLength(1));
+    expect(fake.queryCancels[0]).toMatch(/^subs-check-/);
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Subtitle sync status" })).toBeNull());
+
+    await user.click(tab("Subtitles"));
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Check sync" }).disabled).toBe(false);
+    expect(
+      within(screen.getByRole("region", { name: "Subtitle sync" })).getByRole("status").textContent,
+    ).toBe("Check stopped. Nothing was changed.");
   });
 });

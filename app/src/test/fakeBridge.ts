@@ -47,6 +47,8 @@ interface FakeWorkspace {
   stamps: Record<string, string>;
   /** Short JSON commands (film_query), newest last. */
   queries: string[][];
+  /** Task ids the UI asked to stop while a cancellable query was running. */
+  queryCancels: string[];
   sizes: Record<string, Partial<Bridge.FolderSizes>>;
   /** Answers a film_query; undefined falls back to {}. */
   answer: (args: string[]) => unknown;
@@ -115,6 +117,7 @@ function freshWorkspace(): FakeWorkspace {
     stateGate: null,
     stamps: {},
     queries: [],
+    queryCancels: [],
     sizes: {},
     answer: () => undefined,
     pauseError: null,
@@ -233,6 +236,14 @@ export const fakeBridgeModule: Partial<typeof Bridge> = {
     fake.queries.push(args);
     if (options?.payload !== undefined) fake.payloads.push(options.payload);
     return (fake.answer(args) ?? {}) as T;
+  },
+  runFilmJsonCancellable: async <T,>(_python: string, _filmPy: string, args: string[], _taskId: string) => {
+    fake.queries.push(args);
+    return (await (fake.answer(args) ?? {})) as T;
+  },
+  cancelFilmQuery: async (taskId: string) => {
+    fake.queryCancels.push(taskId);
+    return true;
   },
   runFilmCommand: async (_python, _filmPy, args) => {
     fake.queries.push(args);

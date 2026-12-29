@@ -1,95 +1,38 @@
-import { useState } from "react";
 import type { Film } from "../../data/types";
-import { runFilmJson } from "../../lib/bridge";
-import { errorText } from "../../lib/errors";
 import {
   measuredBy,
   needsLook,
-  syncBriefArgs,
-  syncCheckArgs,
-  syncFixArgs,
-  type SyncFix,
   type SyncReport,
 } from "../../lib/subtitleSync";
+import {
+  briefSubtitleSync,
+  checkSubtitleSync,
+  fixSubtitleSync,
+  setSubtitleSyncDisc,
+  stopSubtitleSync,
+  toggleSubtitleSyncChoice,
+  useSubtitleSyncState,
+  type SyncTools,
+} from "../../lib/subtitleSyncSession";
 import { Button } from "../Button";
 import { Pill } from "../Pill";
 
-export interface SyncTools {
-  python: string;
-  filmPy: string;
-}
-
-interface Kept {
-  report: SyncReport;
-  chosen: ReadonlySet<number>;
-}
-
-/** The last check of each film, so another tab does not lose it. */
-const kept = new Map<string, Kept>();
-
-export const resetSyncReports = () => kept.clear();
+export type { SyncTools } from "../../lib/subtitleSyncSession";
 
 export type SubtitleSync = ReturnType<typeof useSubtitleSync>;
 
 /** Runs the check, the repair and the task for the AI. */
 export function useSubtitleSync(film: Film, tools: SyncTools | undefined) {
-  const [state, setState] = useState<Kept | null>(() => kept.get(film.id) ?? null);
-  const [working, setWorking] = useState<"check" | "fix" | "brief" | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [notes, setNotes] = useState<string[]>([]);
-  const [disc, setDisc] = useState(false);
-
-  const show = (next: Kept) => {
-    kept.set(film.id, next);
-    setState(next);
-  };
-  const load = async (path: string, { python, filmPy }: SyncTools) => {
-    const report = await runFilmJson<SyncReport>(python, filmPy, syncCheckArgs(path, disc));
-    show({ report, chosen: new Set(report.tracks.filter(needsLook).map((track) => track.index)) });
-  };
-  const run = async (kind: "check" | "fix" | "brief", work: (path: string, use: SyncTools) => Promise<void>) => {
-    if (!film.path || !tools || working) return;
-    setWorking(kind);
-    setError(null);
-    setNotes([]);
-    try {
-      await work(film.path, tools);
-    } catch (caught) {
-      setError(errorText(caught));
-    } finally {
-      setWorking(null);
-    }
-  };
-
+  const state = useSubtitleSyncState(film.id);
   return {
+    ...state,
     supported: Boolean(tools),
-    report: state?.report ?? null,
-    chosen: state?.chosen ?? new Set<number>(),
-    working,
-    error,
-    notes,
-    disc,
-    setDisc,
-    toggle: (index: number) => {
-      if (!state) return;
-      const chosen = new Set(state.chosen);
-      if (!chosen.delete(index)) chosen.add(index);
-      show({ ...state, chosen });
-    },
-    check: () => run("check", load),
-    fix: (indexes: number[]) =>
-      run("fix", async (path, use) => {
-        const done = await runFilmJson<SyncFix[]>(use.python, use.filmPy, syncFixArgs(path, indexes));
-        const names = new Map(state?.report.tracks.map((track) => [track.index, track.name]));
-        await load(path, use);
-        setNotes(done.map((item) => `${names.get(item.index) ?? item.index}: ${item.text}`));
-      }),
-    brief: (indexes: number[]) =>
-      run("brief", async (path, use) => {
-        const { text } = await runFilmJson<{ text: string }>(use.python, use.filmPy, syncBriefArgs(path, indexes));
-        await navigator.clipboard.writeText(text);
-        setNotes(["Copied. Give it to your AI, then check again: enKode measures the result and tells whether words changed."]);
-      }),
+    setDisc: (disc: boolean) => setSubtitleSyncDisc(film.id, disc),
+    toggle: (index: number) => toggleSubtitleSyncChoice(film.id, index),
+    check: () => checkSubtitleSync(film, tools),
+    fix: (indexes: number[]) => fixSubtitleSync(film, tools, indexes),
+    brief: (indexes: number[]) => briefSubtitleSync(film, tools, indexes),
+    stop: () => stopSubtitleSync(film.id),
   };
 }
 
@@ -106,28 +49,42 @@ interface SyncPanelProps {
 
 /** One result per file. Files in time are only counted. */
 export function SyncPanel({ sync, locked, codes, onUseCodes }: SyncPanelProps) {
-  const { report, chosen, working, error, notes, disc } = sync;
-  if (!report && !working && !error) return null;
+  const { report, chosen, working, canceling, error, notice, notes, disc } = sync;
+  if (!report && !working && !error && !notice) return null;
   const look = report?.tracks.filter(needsLook) ?? [];
   const inTime = (report?.tracks.length ?? 0) - look.length;
   const picked = look.filter((track) => chosen.has(track.index));
   const fixable = picked.filter((track) => track.fixable);
   const forAi = picked.filter((track) => !["few", "unreadable"].includes(track.state));
   const disabled = Boolean(locked) || working !== null;
+  const status = working === "check"
+    ? canceling
+      ? "Stopping the check…"
+      : disc
+        ? "Reading the disc's subtitles and the sound. The first time this takes minutes…"
+        : "Listening to the film and comparing the files…"
+    : working === "fix"
+      ? "Repairing and measuring again…"
+      : working === "brief"
+        ? "Preparing the copy for your AI…"
+        : notice ?? (report ? `${inTime ? `${files(inTime)} in time. ` : ""}${measuredBy(report)}` : "");
   return (
     <section className="card syncpanel" aria-label="Subtitle sync">
       <div className="synchead">
-        <p role="status">
-          {working === "check"
-            ? disc
-              ? "Reading the disc's subtitles and the sound. The first time this takes minutes…"
-              : "Listening to the film and comparing the files…"
-            : working === "fix"
-              ? "Repairing and measuring again…"
-              : report
-                ? `${inTime ? `${files(inTime)} in time. ` : ""}${measuredBy(report)}`
-                : ""}
-        </p>
+        <div className="syncstatus">
+          <p role="status">{status}</p>
+          {working === "check" ? (
+            <Button
+              size="sm"
+              variant="danger"
+              disabled={canceling}
+              title={canceling ? "Stopping the running check." : "Stop the check. The subtitle files are not changed."}
+              onClick={() => void sync.stop()}
+            >
+              {canceling ? "Stopping…" : "Stop"}
+            </Button>
+          ) : null}
+        </div>
         <label className="check" title="The best reference, but the whole source file has to be read once.">
           <input type="checkbox" checked={disc} disabled={working !== null} onChange={(event) => sync.setDisc(event.target.checked)} />
           Use the disc&apos;s subtitles as reference (slower)

@@ -1,8 +1,8 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { resetSyncReports } from "../../components/subtitles/SyncPanel";
 import type { SyncReport, SyncTrack } from "../../lib/subtitleSync";
+import { resetSubtitleSync } from "../../lib/subtitleSyncSession";
 import { fake } from "../../test/fakeBridge";
 import { testFilm } from "../../test/testFilm";
 import { AudioScreen } from "../AudioScreen";
@@ -23,7 +23,7 @@ const FILM = testFilm({
 let report: SyncReport;
 
 beforeEach(() => {
-  resetSyncReports();
+  resetSubtitleSync();
   report = {
     sound: "01.flac",
     reference: { name: "English", file: "subs/English.srt", disc: false },
@@ -101,6 +101,67 @@ describe("Check sync", () => {
   it("is not offered by an older engine", () => {
     render(<SubsScreen film={FILM} busy={false} onSave={async () => true} onDiscover={none} onImportSource={none} onRemux={none} onRemoveSelected={none} />);
     expect(screen.queryByRole("button", { name: "Check sync" })).toBeNull();
+  });
+
+  it("keeps a running check after the tab unmounts and stops it on request", async () => {
+    const user = userEvent.setup();
+    let finish!: (value: SyncReport) => void;
+    fake.answer = (args) =>
+      args[0] === "subs-check" ? new Promise<SyncReport>((resolve) => { finish = resolve; }) : undefined;
+    const first = render(
+      <SubsScreen film={FILM} busy={false} syncTools={{ python: "py", filmPy: "film.py" }} onSave={async () => true} onDiscover={none} onImportSource={none} onRemux={none} onRemoveSelected={none} />,
+    );
+    await user.click(button("Check sync"));
+    expect(button("Checking…").disabled).toBe(true);
+    expect(within(screen.getByRole("region", { name: "Subtitle sync" })).getByRole("status").textContent).toContain(
+      "Listening to the film and comparing the files…",
+    );
+    expect(button("Stop").disabled).toBe(false);
+
+    first.unmount();
+    render(
+      <SubsScreen film={FILM} busy={false} syncTools={{ python: "py", filmPy: "film.py" }} onSave={async () => true} onDiscover={none} onImportSource={none} onRemux={none} onRemoveSelected={none} />,
+    );
+    expect(button("Checking…").disabled).toBe(true);
+    expect(within(screen.getByRole("region", { name: "Subtitle sync" })).getByRole("status").textContent).toContain(
+      "Listening to the film and comparing the files…",
+    );
+
+    await user.click(button("Stop"));
+    await waitFor(() => expect(fake.queryCancels).toHaveLength(1));
+    expect(fake.queryCancels[0]).toMatch(/^subs-check-/);
+    expect(button("Check sync").disabled).toBe(false);
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+    const stopped = screen.getByRole("region", { name: "Subtitle sync" });
+    expect(within(stopped).getByRole("status").textContent).toBe("Check stopped. Nothing was changed.");
+
+    await act(async () => {
+      finish(report);
+      await Promise.resolve();
+    });
+    expect(screen.queryByText("Made for 25 fps")).toBeNull();
+    expect(
+      within(screen.getByRole("region", { name: "Subtitle sync" })).getByRole("status").textContent,
+    ).toBe("Check stopped. Nothing was changed.");
+  });
+
+  it("keeps the previous report when a new check is stopped", async () => {
+    const user = userEvent.setup();
+    render(
+      <SubsScreen film={FILM} busy={false} syncTools={{ python: "py", filmPy: "film.py" }} onSave={async () => true} onDiscover={none} onImportSource={none} onRemux={none} onRemoveSelected={none} />,
+    );
+    await user.click(button("Check sync"));
+    await screen.findByText("Made for 25 fps");
+    fake.answer = (args) => (args[0] === "subs-check" ? new Promise<SyncReport>(() => {}) : undefined);
+    await user.click(button("Check sync"));
+    expect(button("Stop").disabled).toBe(false);
+    await user.click(button("Stop"));
+    await waitFor(() => expect(fake.queryCancels).toHaveLength(1));
+    expect(within(screen.getByRole("region", { name: "Subtitle sync" })).getByRole("status").textContent).toBe(
+      "Check stopped. The previous result is still shown.",
+    );
+    expect(screen.getByText("Made for 25 fps")).toBeTruthy();
+    expect(button("Check sync").disabled).toBe(false);
   });
 });
 

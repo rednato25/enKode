@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.24 (2026-12-29)
+
+- Subtitles → **Check sync** now keeps running when you switch tabs or films. Returning to Subtitles shows the same progress, and when the check ends its report is kept for that film. While it runs, the activity strip shows **Checking subtitles**, the film, and elapsed time; click the film name to return to its Subtitles tab.
+- A running check now has **Stop** in the sync panel and in the activity strip. It ends the engine process and its helpers without changing subtitle files; if an earlier report exists, it stays shown and is marked as the previous result. A check that finished before Stop arrived still shows its report. Repairs and AI briefs also survive tab switches.
+- Engine: `subs-check --disc` only reuses the extracted reference tracks after a complete extraction. If a check is stopped while mkvmerge is reading the disc, the partial files in `subs/_disc` are ignored and extracted again on the next check.
+
 ## 0.9.23 (2026-12-29)
 
 - Audio: **Add audio…** is now available when the source file has no audio tracks. Before, a film without source audio showed only the empty message, so demuxed tracks could not be added from the app. The empty Audio tab keeps the toolbar and makes **Add audio…** the primary action; choose one or more video or audio files (for example `_3-spa.dts`, FLAC or an MKV remux) and all their audio tracks are listed for conversion. **Run audio** stays disabled until there are tracks.

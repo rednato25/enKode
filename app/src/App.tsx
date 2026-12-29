@@ -496,6 +496,7 @@ function App() {
         control={control}
         logs={logs}
         onOpenFilm={navigation.selectFilm}
+        onOpenSync={(filmId) => navigation.openFilmTab(filmId, "subtitles")}
       />
     ),
     failureBanner: (

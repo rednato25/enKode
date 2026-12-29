@@ -92,6 +92,8 @@ pub fn run() {
             engine::film_mux_preflight,
             engine::film_audio_defaults,
             engine::film_query,
+            engine::film_query_cancellable,
+            engine::cancel_film_query,
             net::http_get_json,
             net::read_itsubdl_tmdb_key,
             net::read_local_tvdb_key,

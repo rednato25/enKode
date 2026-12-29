@@ -83,6 +83,8 @@ After a new format or bitrate, press **Run audio** again.
 | Several at once | **Edit all…**. Filter first to change only some |
 | Timing | **Check sync**, then **Repair**. The original file is kept |
 
+**Check sync** keeps running when you switch to another tab or film. Its progress and the finished report are kept for each film. While it runs, **Checking subtitles** appears in the activity strip with the film name and elapsed time; click the film name to return to Subtitles. **Stop** in the sync panel or in the activity strip ends the check without changing the subtitle files. If an earlier report exists, it remains shown as the previous result. **Repair** and **Copy for AI** are short actions; their results also remain when you return to the tab.
+
 ### Title, IDs, chapters and name
 
 | To change | Go to |
