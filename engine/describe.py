@@ -442,12 +442,6 @@ def stale_changes(release):
             if old and new and old != new:
                 change("log", film, old, new)
         for note in parsed["notes"]:
-            m = SIZE_NOTE.match(note["text"])
-            size = film.facts["size"]
-            if m and size and film.facts.get("video_percent") is None \
-                    and m.group(1) == (str(number) if several else None) \
-                    and m.group(2).lower() == size["kind"] and int(m.group(3)) != size["percent"]:
-                change("size", film, m.group(3) + "%", "%d%%" % size["percent"])
             m = VIDEO_SHARE_NOTE.match(note["text"])
             share = film.facts.get("video_percent")
             if m and share is not None and m.group(1) == (str(number) if several else None) \
@@ -533,10 +527,6 @@ def description_warnings(release, model):
                 warn("note_source_number", "A note mentions Source %s, but there are %d sources" % (number, visible), "notes", row["key"])
         for code, message in note_style_warnings(row["text"], visible_sources):
             warn(code, message, "notes", row["key"])
-    for film in release.films:
-        if film.facts["final"] and not film.facts["size"]:
-            warn("size_missing", "No size note%s: the source is offline (%s)" % (
-                " for episode %d" % film.episode if release.series else "", film.cfg.get("source") or "no source"), "notes")
     return out
 
 

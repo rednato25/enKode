@@ -526,22 +526,14 @@ def generated_notes(films):
              "dv", "hdr10", "hdr10plus", "dirty", "hdr")
     out.sort(key=lambda note: names.index(note[0].split("-ep-")[0]))
     for _cfg, _d, facts, episode in films:
-        size = facts["size"]
         share = facts.get("video_percent")
         if share is not None:
-            # Prefer the encoder's video bitrate over the whole file: audio, subtitles and the container are extra.
+            # Only the encoder's video bitrate: audio, subtitles and the container would be another number.
             if series:
                 out.append(("video-share-e%02d" % episode,
                             "EPISODE %d encoded video bitrate is %d%% of the source video bitrate." % (episode, share)))
             else:
                 out.append(("video-share", "Encoded video bitrate is %d%% of the source video bitrate." % share))
-        elif size:
-            # Fallback when the source video cannot be measured: the final-file share is better than no number.
-            if series:
-                out.append(("size-e%02d" % episode, "EPISODE %d %s is %d%% that of source." % (
-                    episode, size["kind"], size["percent"])))
-            else:
-                out.append(("size", "%s is %d%% that of source." % (size["kind"].capitalize(), size["percent"])))
     groups = [[(key, (who, verb)) for key, who, verb in audio_note_groups(cfg)] for cfg, _d, _facts, _ep in films]
     for key, (who, verb), eps in collapse(groups):
         if series:

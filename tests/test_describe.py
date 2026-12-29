@@ -72,7 +72,6 @@ FULL_TEXT = """[center][b][color=#6aaccf]Quiet River (1971) — 1080p BluRay FLA
 [list]
 [*]Chapters included from source.
 [*]Set IDR frames on chapters with QP file.
-[*]Encode size is 60% that of source.
 [*]AUDIO 1 was dithered to 16-bit from 24-bit FLAC 1.0.
 
 [/list]
@@ -255,20 +254,22 @@ class Build(DescribeCase):
         self.assertEqual([(r["id"], r["title"], r["url"][-4:]) for r in rows],
                          [("comp-2", "Source vs Encode", "bbbb"), ("comp-1", "Source vs Encode vs OTHER", "aaaa")])
 
-    def test_size_survives_an_offline_source(self) -> None:
+    def test_no_size_note_is_generated_without_a_measurable_source_video(self) -> None:
         d = self.film()
         self.run_cli("descriere", "--dir", d)
         Path(read_film(d)["source"]).unlink()
-        self.assertIn("Encode size is 60% that of source.", self.show(d)["text"])
+        shown = self.show(d)
+        self.assertNotIn("Encode size", shown["text"])
+        self.assertNotIn("size", [row["key"] for row in shown["model"]["notes"]])
         self.encode(d, 9000, 30)
-        self.assertIn("Encode size is 30% that of source.", self.show(d)["text"])
+        self.assertNotIn("Encode size", self.show(d)["text"])
 
-    def test_size_of_an_old_description_is_used_only_for_the_same_encode(self) -> None:
+    def test_an_offline_source_no_longer_reports_a_missing_size_note(self) -> None:
         d = self.film(source="Offline-GRP.mkv")
         (self.media / "Offline-GRP.mkv").unlink()
-        self.assertIn("size_missing", self.codes(self.show(d)))
-        (d / "descriere.txt").write_text(FULL_TEXT.replace("60%", "61%"), encoding="utf-8")
-        self.assertIn("Encode size is 61% that of source.", self.show(d)["text"])
+        shown = self.show(d)
+        self.assertNotIn("size_missing", self.codes(shown))
+        self.assertNotIn("that of source", shown["text"])
         self.encode(d, 9000, 30)
         self.assertNotIn("that of source", self.show(d)["text"])
 
@@ -432,7 +433,7 @@ class Save(DescribeCase):
         # added at the end, so "Source 3" in the note is still right
         self.assertLess(text.index("Source 3:[/b] [color=#B4C0CC]iTunes, MUBI"), text.index("Source 4:[/b] [color=#B4C0CC]Quiet.River.1971.720p"))
         self.assertIn("vs OTHER vs NEW[/url]", text)
-        self.assertIn("Encode size is 48% that of source.", text)
+        self.assertNotIn("Encode size", text)
         self.assertIn("BITRATE:[/color][/b] 12000 kbps", text)
         self.assertNotIn("IDR", text)
 
@@ -584,7 +585,7 @@ class AfterMux(DescribeCase):
         shown = self.show(d)
         self.assertTrue(shown["stale"] and shown["edited_by_hand"])
         self.assertEqual([(c["what"], c["old"], c["new"]) for c in shown["changes"] if c["what"] != "log"],
-                         [("bitrate", "15001 kbps", "12000 kbps"), ("size", "60%", "48%")])
+                         [("bitrate", "15001 kbps", "12000 kbps")])
         self.assertEqual([c["what"] for c in shown["changes"]].count("log"), 1)
 
     def test_film_from_before_the_hash(self) -> None:
@@ -631,7 +632,7 @@ class Import(DescribeCase):
             ("Quiet.River.1971.1080p.BluRay.REMUX.AVC.FLAC.1.0-REMUXER", "Offline.1971.1080p.BluRay.REMUX-REMUXER"),
             ("[/size][/quote]\n", "[*][b]Source 3:[/b] [color=#B4C0CC]Clip 1970 VoStFr AAC-mHDgz.mkv[/color] (Subtitles (French)) - thanks mHDgz!\n"
                                   "[*][b]Source 4:[/b] [color=#B4C0CC]iTunes, MUBI[/color] (Subtitles) - thanks helper!\n\n[/size][/quote]\n"),
-            ("[*]Encode size is 60%", "[*]Dirty lines at top fixed with bbmod, see image 2 and 8 for reference.\n[*]Encode size is 60%"),
+            ("[*]AUDIO 1", "[*]Dirty lines at top fixed with bbmod, see image 2 and 8 for reference.\n[*]AUDIO 1"),
             ("[*]AUDIO 1", "[*]English subtitles OCR-ed from Source 1.\n[*]AUDIO 1"),
         ):
             self.assertIn(old, text)
@@ -680,13 +681,13 @@ class Import(DescribeCase):
         saved = read_film(d)["description"]
         self.assertEqual(saved["notes"], {"hidden": ["qpfile"]})
 
-    def test_numbers_of_an_older_encode_are_refreshed(self) -> None:
+    def test_numbers_of_an_older_encode_are_refreshed_without_a_size_note(self) -> None:
         d = self.film()
         (d / "descriere.txt").write_text(FULL_TEXT, encoding="utf-8")
         self.encode(d, 12000, 48)
         shown = self.show(d, "--import")
-        self.assertIn("Encode size is 48%", shown["text"])
-        self.assertEqual(shown["import"]["refreshed"][0]["what"], "size")
+        self.assertIn("BITRATE:[/color][/b] 12000 kbps", shown["text"])
+        self.assertNotIn("Encode size", shown["text"])
 
 
 class Series(DescribeCase):
@@ -705,7 +706,8 @@ class Series(DescribeCase):
         self.assertIn("] Fight.for.City.S01.1080p.BluRay.FLAC2.0.x264-Clear //", text)
         self.assertIn("] 14001-14003 kbps", text)
         self.assertIn("[url=https://slow.pics/c/ep2]Source vs Encode Episode 2[/url]", text)
-        self.assertIn("[*]EPISODE 1 encode size is 51% that of source.\n[*]EPISODE 2 encode size is 52% that of source.\n", text)
+        self.assertNotIn("encode size is", text)
+        self.assertNotIn("that of source", text)
         self.assertIn("[*]AUDIO 1 for all episodes was dithered to 16-bit from 24-bit FLAC 1.0.", text)
         self.assertEqual(text.count("Chapters included"), 1)
         self.assertEqual(text.count("[code]"), 3)
@@ -720,14 +722,14 @@ class Series(DescribeCase):
         self.encode(two, 9000, 30)
         with contextlib.redirect_stdout(io.StringIO()):
             describe.refresh_description(two)
-        self.assertIn("EPISODE 2 encode size is 30%", self.text(one))
+        self.assertIn("9000.00 kb/s", self.text(one))
         (one / "descriere.txt").write_text(self.text(one) + "PS\n", encoding="utf-8")
         self.encode(two, 9500, 33)
         before = self.text(two)
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertFalse(describe.refresh_description(two))
         self.assertEqual(self.text(two), before)
-        self.assertEqual([(c["what"], c["episode"]) for c in self.show(one)["changes"]], [("log", 2), ("size", 2)])
+        self.assertEqual([(c["what"], c["episode"]) for c in self.show(one)["changes"]], [("log", 2)])
 
     def test_notes_that_differ_name_their_episodes(self) -> None:
         one, two, three = self.episodes()
