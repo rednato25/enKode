@@ -444,7 +444,8 @@ def stale_changes(release):
         for note in parsed["notes"]:
             m = SIZE_NOTE.match(note["text"])
             size = film.facts["size"]
-            if m and size and m.group(1) == (str(number) if several else None) \
+            if m and size and film.facts.get("video_percent") is None \
+                    and m.group(1) == (str(number) if several else None) \
                     and m.group(2).lower() == size["kind"] and int(m.group(3)) != size["percent"]:
                 change("size", film, m.group(3) + "%", "%d%%" % size["percent"])
             m = VIDEO_SHARE_NOTE.match(note["text"])
@@ -934,7 +935,7 @@ def import_payload(release, text):
         elif key in autos and key not in seen:
             seen.add(key)
             given = {"key": key, "text": row["text"]}
-            if SIZE_NOTE.match(row["text"]):   # a measured number follows the film
+            if SIZE_NOTE.match(row["text"]) and autos[key]["auto"] is not None:   # a measured number follows the film
                 if row["text"].rstrip(".") != autos[key]["auto"].rstrip("."):
                     report["refreshed"].append({"what": "size", "old": row["text"], "new": autos[key]["auto"]})
                 given["text"] = autos[key]["auto"]
@@ -943,6 +944,8 @@ def import_payload(release, text):
                     report["refreshed"].append({"what": "video bitrate", "old": row["text"], "new": autos[key]["auto"]})
                 given["text"] = autos[key]["auto"]
             notes.append(given)
+        elif key and key.startswith("size") and SIZE_NOTE.match(row["text"]):
+            continue                           # old whole-file note, replaced by the source-video bitrate note
         else:
             notes.append({"text": row["text"]})
     notes += [{"key": k, "hidden": True} for k in autos if k not in seen]

@@ -279,10 +279,21 @@ class Build(DescribeCase):
         self.assertIn("BITRATE:[/color][/b] 15154 kbps", shown["text"])
         note = "Encoded video bitrate is 76% of the source video bitrate."
         self.assertIn(note, shown["text"])
-        # The final file includes audio, subtitles and container overhead; its size share is a different number.
-        self.assertIn("Encode size is 60% that of source.", shown["text"])
+        # Only the encoder's video bitrate is wanted; the whole-file size share is not a second note.
+        self.assertNotIn("Encode size", shown["text"])
+        self.assertNotIn("that of source", shown["text"])
+        self.assertNotIn("size", [row["key"] for row in shown["model"]["notes"]])
         self.assertEqual(next(row for row in shown["model"]["notes"] if row["key"] == "video-share")["auto"], note)
         self.assertEqual(shown["warnings"], [])
+
+    def test_an_old_size_note_is_replaced_by_the_video_bitrate_note(self) -> None:
+        d = self.film(kbps=15153.93)
+        (d / "descriere.txt").write_text(FULL_TEXT, encoding="utf-8")
+        with mock.patch.object(description, "source_video_kbps", return_value=19878):
+            shown = self.show(d)
+        self.assertIn("Encoded video bitrate is 76% of the source video bitrate.", shown["text"])
+        self.assertNotIn("Encode size", shown["text"])
+        self.assertNotIn("size", [row["key"] for row in shown["model"]["notes"]])
 
 
 class CapturedLinks(DescribeCase):
