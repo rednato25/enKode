@@ -36,6 +36,12 @@ class Script(unittest.TestCase):
             ["clip = awf.bbmod(clip, top=0, bottom=0, left=0, right=3, thresh=100, blur=200)"],
         )
 
+    def test_a_wide_band_asks_bbmod_to_even_all_of_its_lines(self) -> None:
+        self.assertEqual(
+            edges._repair(None, None, None, None, None, [1], {"left": {0: 96.0, 1: 103.0, 4: 104.0, 5: 97.0}}),
+            ["clip = awf.bbmod(clip, top=0, bottom=0, left=6, right=0, thresh=100, blur=200)"],
+        )
+
     def test_a_range_replaces_the_repair_of_the_whole_film(self) -> None:
         text = "\n".join(vpy.edge_script({"edges": ["clip = all(clip)"], "edge_ranges": [RANGE]}))
         self.assertLess(text.index("_dirty = clip"), text.index("clip = all(clip)"))
@@ -71,12 +77,12 @@ class Finding(unittest.TestCase):
 
     def levels(self, count, *parts):
         """Measured frames with some noise; parts = (from, to, side, levels of the lines, share along the line)."""
-        out = self.np.full((count, 4, edgescan.DEPTH + edgescan.LINES), 100.0)
-        out[:, :, edgescan.DEPTH:] = 0
-        out[:, :, :edgescan.DEPTH] += self.random.normal(0, 1.5, (count, 4, edgescan.DEPTH))
+        out = self.np.full((count, 4, edgescan.ROW_WIDTH), 100.0)
+        out[:, :, edgescan.SHARE:] = 0
+        out[:, :, :edgescan.SHARE] += self.random.normal(0, 1.5, (count, 4, edgescan.SHARE))
         for a, b, side, lines, share in parts:
             out[a:b, side, :len(lines)] += self.np.array(lines) - 100
-            out[a:b, side, edgescan.DEPTH:] = share
+            out[a:b, side, edgescan.SHARE:] = share
         return out
 
     def found(self, levels):
@@ -106,6 +112,19 @@ class Finding(unittest.TestCase):
         levels[:, 3, 0] = 100 + self.np.array([4, 8, 12, 16, 18, 2, 10])
         self.assertEqual(self.found(levels)[3], [])
 
+    def test_a_wide_ringing_band_is_not_cut_at_three_pixels(self) -> None:
+        levels = self.levels(120, (0, 120, 2, [83, 112, 96], 1.0))
+        levels[:, 2, edgescan.DEEP:edgescan.DEEP + edgescan.MAX_LINES] = [
+            83.4, 112.5, 95.7, 98.8, 104.1, 97.5, 100.9, 100.4,
+            99.9, 100.2, 100.1, 100.1, 100.2, 100.1, 99.9, 99.9]
+        self.assertEqual(self.found(levels)[2], [(0, 119, [0, 1, 2, 4, 5])])
+
+    def test_a_changing_brightness_of_the_picture_near_the_edge_is_not_a_wide_band(self) -> None:
+        # The Brute: once the bright outer line is repaired, the deeper lines vary with the scene.
+        levels = self.levels(120, (0, 120, 2, [83, 112, 96], 1.0))
+        levels[:, 2, edgescan.DEEP + 4] = 100 + self.np.tile([-12, -10, -8, 14, 18], 24)
+        self.assertEqual(self.found(levels)[2], [(0, 119, [0, 1, 2])])
+
     def test_a_black_bar_for_a_few_scenes_is_reported_and_not_repaired(self) -> None:
         got = self.found(self.levels(600, (100, 130, 3, [0, 0, 0, 20, 90], 1.0)))
         self.assertEqual(got[3], [(100, 129, [-1])])
@@ -116,7 +135,7 @@ class Finding(unittest.TestCase):
         plane[40:50, 0] = 230           # a lamp at the edge
         got = edgescan.line_levels(self.np, plane, 16)
         self.assertEqual([round(float(x)) for x in got[2][:3]], [50, 100, 100])
-        self.assertGreater(got[2][edgescan.DEPTH], 0.8)
+        self.assertGreater(got[2][edgescan.SHARE], 0.8)
         self.assertEqual(round(float(got[3][0])), 100)
         self.assertTrue(self.np.isnan(edgescan.line_levels(self.np, self.np.full((200, 300), 18, self.np.uint8), 16)).all())
 

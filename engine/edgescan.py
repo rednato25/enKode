@@ -6,8 +6,9 @@ Python and imports numpy and vapoursynth only when used."""
 from __future__ import annotations
 
 SIDES = ("top", "bottom", "left", "right")
-LINES = 3              # lines from the edge that are repaired
+LINES = 3              # the outer lines the original measurement needs; a dirty band may continue beyond them
 DEPTH = 6              # lines measured: the ones further in tell a dirty line from a dark edge of the picture
+MAX_LINES = 16         # a thick dirty band can reach this far into the picture
 OK = 3.0               # accepted deviation, in percent
 BLACK = 40.0           # below this there is too little left in a line to scale up: it is copied from its neighbour
 BLOCKS = 12            # pieces of a line that are compared with each other
@@ -16,6 +17,14 @@ CLEAR = 12.0           # a smaller deviation has to last a minute and a half
 BRIGHT_EDGE = 6.0      # a brighter outermost line counts even when its strength varies between scenes
 PERSISTENT = 0.7       # share of frames in which that bright line is visibly above the inside
 BRIGHT_FRAMES = 8      # measured frames needed for that case; dark scenes provide no measurement
+WIDE_OK = 2.0          # an inner line this far from the clean picture belongs to an already dirty edge
+WIDE_SPREAD = 2.7      # but its deviation has to be steady across the film, not follow the lighting of each scene
+WIDE_FRAMES = 8        # a few samples cannot tell a wide band from a few dark corners of one scene
+FAR_START = 24         # clean interior used to measure the width of a dirty band
+FAR_COUNT = 16
+DEEP = DEPTH           # a measured row: old levels, the deep levels of every line, then the along shares
+SHARE = DEEP + MAX_LINES
+ROW_WIDTH = SHARE + LINES
 SECONDS = 6.0          # between two measured frames
 MOST = 1500            # measured frames
 SHORTEST = 4           # measured frames in a part
@@ -23,12 +32,15 @@ PENALTY = 220.0        # what one more part has to gain
 
 
 def line_levels(np, plane, black):
-    """{side: brightness of the lines from the edge, in percent of the lines next to them}, NaN where it is too dark.
+    """4 x ROW_WIDTH measured levels, NaN where it is too dark.
 
-    The median over the pixels of a line, so a face or a lamp at the edge does not count as a defect."""
-    out = np.full((4, DEPTH + LINES), np.nan, np.float32)
+    Levels are percentages, the median over the pixels of a line, so a face or a lamp at the edge does not count
+    as a defect. The first DEPTH compare with the lines just inside; DEEP: stores the levels of as many as
+    MAX_LINES against the farther interior, so a wide ringing band is not hidden by its own baseline; SHARE:
+    holds the along-line shares of the outer LINES."""
+    out = np.full((4, ROW_WIDTH), np.nan, np.float32)
     for i, lines in enumerate((plane, plane[::-1], plane.T, plane.T[::-1])):
-        near = lines[:16].astype(np.float32) - black
+        near = lines[:FAR_START + FAR_COUNT].astype(np.float32) - black
         inside = near[DEPTH:16].mean(0)
         lit = inside > black * 0.75
         if lit.sum() < lit.size * 0.25:
@@ -44,7 +56,14 @@ def line_levels(np, plane, black):
         off = level[:LINES] - 100
         with np.errstate(divide="ignore", invalid="ignore"):
             part = np.array(pieces) / off
-        out[i, DEPTH:] = ((part > 0.5) & (part < 1.6)).mean(0)
+        out[i, SHARE:SHARE + LINES] = ((part > 0.5) & (part < 1.6)).mean(0)
+        far = near[FAR_START:FAR_START + FAR_COUNT].mean(0)
+        deep_lit = far > black * 0.75
+        if deep_lit.sum() >= deep_lit.size * 0.25:
+            ratios = np.median(near[:FAR_START + FAR_COUNT, deep_lit] / far[deep_lit], axis=1) * 100
+            anchor = np.median(ratios[FAR_START:FAR_START + FAR_COUNT])
+            if anchor > 40:
+                out[i, DEEP:DEEP + MAX_LINES] = ratios[:MAX_LINES] / anchor * 100
     return out
 
 
@@ -78,8 +97,8 @@ def partition(np, y, penalty=PENALTY, shortest=SHORTEST):
 
 
 def dirty_lines(np, rows):
-    """{line: level} of the lines that need a repair in a part (rows: frames x (DEPTH + LINES)); {-1: level} when more
-    lines than can be repaired are off, as with a black bar that is there for a few scenes only."""
+    """{line: level} of the lines that need a repair in a part (rows: frames x ROW_WIDTH); {-1: level} when more
+    lines than the outer LINES are off, as with a black bar that is there for a few scenes only."""
     if len(rows) < SHORTEST:
         return {}
     level = np.median(rows, 0)
@@ -97,12 +116,30 @@ def dirty_lines(np, rows):
         and float((rows[:, 0] >= 100 + OK).mean()) >= PERSISTENT
     )
     # Dirt is the same in every frame and along the whole line. The picture is not, whatever its corners look like.
-    if (off[worst] <= OK or level[DEPTH + worst] < ALONG or spread[worst] > max(2.5, 0.12 * off[worst])
+    if (off[worst] <= OK or level[SHARE + worst] < ALONG or spread[worst] > max(2.5, 0.12 * off[worst])
             or (off[worst] < CLEAR and len(rows) < 15)) and not persistent_bright:
         return {}
     if off[LINES] > 0.5 * off[worst]:
-        return {-1: float(level[0])} if off[0] > 60 and level[DEPTH] > 0.9 else {}
-    return {k: float(level[k]) for k in range(LINES) if off[k] > OK}
+        return {-1: float(level[0])} if off[0] > 60 and level[SHARE] > 0.9 else {}
+    bad = {k: float(level[k]) for k in range(LINES) if off[k] > OK}
+    # Once the outer lines are dirty, ringing can continue for several pixels. Measure it against the clean far
+    # interior instead of the lines next to the edge, which are dirty too. Only a steady deviation belongs to the
+    # dirt: natural lighting near the border changes from scene to scene, so its spread is large. A normal soft
+    # picture edge alone never starts this.
+    if len(rows) >= WIDE_FRAMES:
+        deep_rows = rows[:, DEEP:DEEP + MAX_LINES]
+        deep = np.nanmedian(deep_rows, axis=0)
+        deep_spread = np.nanmedian(np.abs(deep_rows - deep), axis=0)
+        last = LINES - 1
+        for k in range(LINES, MAX_LINES):
+            off = abs(float(deep[k]) - 100) if np.isfinite(deep[k]) else 0.0
+            if off > WIDE_OK and deep_spread[k] <= max(WIDE_SPREAD, 0.12 * off):
+                last = k
+        for k in range(LINES, last + 1):
+            off = abs(float(deep[k]) - 100) if np.isfinite(deep[k]) else 0.0
+            if off > WIDE_OK and deep_spread[k] <= max(WIDE_SPREAD, 0.12 * off):
+                bad[k] = float(deep[k])
+    return bad
 
 
 def scan(np, clip, report=None, most=MOST):
@@ -134,7 +171,9 @@ def side_parts(np, frames, levels):
             a, b = cuts[n]
             level, bad = np.median(rows[a:b], 0), dirty_lines(np, rows[a:b])
             for kind in kinds:
-                if bool(kind[1]) == bool(bad) and (not bad or np.abs(kind[0][:LINES] - level[:LINES]).max() < 6):
+                if (bool(kind[1]) == bool(bad) and
+                        (not bad or (kind[1].keys() == bad.keys()
+                                     and np.abs(kind[0][:LINES] - level[:LINES]).max() < 6))):
                     break
             else:
                 kind = [level, bad]

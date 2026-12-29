@@ -20,8 +20,9 @@ CROP_SIDE_LABELS = {"st": "left", "dr": "right", "sus": "top", "jos": "bottom"}
 
 
 def margins_line_numbers(side, w, h):
-    return {"sus": [0, 1, 2], "jos": [h - 1, h - 2, h - 3],
-            "stanga": [0, 1, 2], "dreapta": [w - 1, w - 2, w - 3]}[side]
+    count = edgescan.MAX_LINES
+    return {"sus": list(range(count)), "jos": [h - 1 - k for k in range(count)],
+            "stanga": list(range(count)), "dreapta": [w - 1 - k for k in range(count)]}[side]
 
 
 def margins_planes(np, ctypes, f):
@@ -112,12 +113,13 @@ def _repair(np, ctypes, core, rektlvls, clip, frames, bad):
         if lines.get(0, 100) > 100 + MARGIN_GENTLE:
             # Additive white dirt is stronger over dark parts of the picture than over bright ones.
             # A fixed rektlvls subtraction would over-darken the weaker scenes; bbmod works per frame.
-            count[side] = edgescan.LINES
+            count[side] = min(edgescan.MAX_LINES, max(edgescan.LINES, max(lines) + 1))
             continue
         black = [k for k, level in lines.items() if level < edgescan.BLACK]
         if black:
             copied[side] = max(black) + 1
-        scaled = [k for k in lines if k >= copied.get(side, 0) and abs(lines[k] - 100) > MARGIN_GENTLE]
+        scaled = [k for k in lines if k < edgescan.LINES and k >= copied.get(side, 0)
+                  and abs(lines[k] - 100) > MARGIN_GENTLE]
         if scaled:
             strip = margins_edge_strip(np, ctypes, core, clip, frames, old)
             numbers = margins_line_numbers(old, clip.width, clip.height)
@@ -125,7 +127,7 @@ def _repair(np, ctypes, core, rektlvls, clip, frames, bad):
             for k, value in zip(scaled, margins_solve_rekt(np, rektlvls, strip, old, scaled)):
                 if value:
                     target[numbers[k]] = value
-        count[side] = min(edgescan.LINES, max(2, max(lines) + 1))
+        count[side] = min(edgescan.MAX_LINES, max(2, max(lines) + 1))
     out = []
     if rows or cols:
         r, c = sorted(rows.items()), sorted(cols.items())
@@ -417,11 +419,15 @@ def cmd_edges(a):
         some = lit([(first, last)], 9)
         black = 16 << (before.format.bits_per_sample - 8)
         old, new = (_middle(np, [edgescan.line_levels(np, np.asarray(c.get_frame(x)[0]), black) for x in some])
-                    if some else np.full((4, edgescan.DEPTH), np.nan) for c in (before, after))
+                    if some else np.full((4, edgescan.ROW_WIDTH), np.nan) for c in (before, after))
         out += ["", "%s - %s, frames %d-%d%s" % (clock(first), clock(last), first, last, "" if bad else ": clean")]
         for side, lines in bad.items():
             i = edgescan.SIDES.index(side)
-            out.append("  %-7s %s" % (side, "  ".join("%.0f -> %.0f" % (old[i][k], new[i][k]) for k in range(edgescan.LINES))))
+            count = max(edgescan.LINES, max(lines) + 1)
+            def shown(row, k):
+                return row[k] if k < edgescan.DEPTH else row[edgescan.DEEP + k]
+            out.append("  %-7s %s" % (side, "  ".join("%.0f -> %.0f" % (shown(old[i], k), shown(new[i], k))
+                                                        for k in range(count))))
     if fixes[base]:
         out += ["", "whole film:"] + ["  " + x for x in fixes[base]]
     for r in found["edge_ranges"]:
