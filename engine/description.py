@@ -300,6 +300,15 @@ def film_facts(cfg, d, saved=None, text=""):
             size = {"kind": "video bitrate", "percent": round(100.0 * kbps / source_kbps)}
     if source_bytes:
         keep["source_bytes"] = source_bytes
+    video_percent = None
+    if kbps:
+        if not source_kbps and online:
+            try:
+                source_kbps = source_video_kbps(cfg.get("source"))
+            except Exception:
+                source_kbps = None
+        if source_kbps:
+            video_percent = round(100.0 * kbps / source_kbps)
     if source_kbps:
         keep["source_video_kbps"] = source_kbps
     dovi = None
@@ -308,7 +317,7 @@ def film_facts(cfg, d, saved=None, text=""):
             dovi = dovi_summary(cfg, d)
         except Exception:
             dovi = None
-    return {"kbps": kbps, "log": lines, "log_live": live, "codec": codec, "size": size,
+    return {"kbps": kbps, "log": lines, "log_live": live, "codec": codec, "size": size, "video_percent": video_percent,
             "source_online": online, "final": bool(final_bytes), "dovi": dovi,
             "keep": keep if len(keep) > 1 else {}}
 
@@ -524,6 +533,14 @@ def generated_notes(films):
                     episode, size["kind"], size["percent"])))
             else:
                 out.append(("size", "%s is %d%% that of source." % (size["kind"].capitalize(), size["percent"])))
+        share = facts.get("video_percent")
+        if share is not None and (not size or size["kind"] != "video bitrate"):
+            # A final file also contains audio, subtitles and container overhead; its size share is another number.
+            if series:
+                out.append(("video-share-e%02d" % episode,
+                            "EPISODE %d encoded video bitrate is %d%% of the source video bitrate." % (episode, share)))
+            else:
+                out.append(("video-share", "Encoded video bitrate is %d%% of the source video bitrate." % share))
     groups = [[(key, (who, verb)) for key, who, verb in audio_note_groups(cfg)] for cfg, _d, _facts, _ep in films]
     for key, (who, verb), eps in collapse(groups):
         if series:
@@ -547,12 +564,18 @@ NOTE_KEYS = (
     ("hdr", re.compile(r"(?i)^HDR10 (?:metadata|MaxCLL)")),
 )
 
+VIDEO_SHARE_NOTE = re.compile(
+    r"(?i)^(?:EPISODE (\d+) )?encoded video bitrate is (\d+)% of the source video bitrate\.?$")
+
 
 def note_key(text):
     """Key of the generated note that a line of text corresponds to, or None for the user's own notes."""
     m = SIZE_NOTE.match(text)
     if m:
         return "size-e%02d" % int(m.group(1)) if m.group(1) else "size"
+    m = VIDEO_SHARE_NOTE.match(text)
+    if m:
+        return "video-share-e%02d" % int(m.group(1)) if m.group(1) else "video-share"
     m = re.match(r"^AUDIO (\d+(?:\s*,\s*\d+)*)\b(?: \(COMMENTARY\))?(?: for (all episodes|episodes? [\d, ]+?))?"
                  r" (?:is|are|was|were|stayed) ", text)
     if m:
@@ -730,7 +753,7 @@ def film_head(cfg, d, facts):
     return {
         "title": re.sub(r"\s*\(\d{4}\)\s*$", "", title).strip(), "year": year, "tail": tail,
         "basename_no_ext": re.sub(r"[^A-Za-z0-9_.-]+", ".", name),
-        "video_bitrate": str(int(facts["kbps"])) if facts["kbps"] else "",
+        "video_bitrate": str(int(float(facts["kbps"]) + 0.5)) if facts["kbps"] else "",
         "source": cfg.get("source_label") or ("UHD BluRay" if "uhd" in name.lower() else "BluRay"),
         "resolution": "%dp" % int(1080 if (v.get("height") or 1080) >= 900 else v.get("height") or 1080),
         "codec": cfg.get("codec", "x265"),

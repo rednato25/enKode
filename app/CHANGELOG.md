@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.25 (2026-12-29)
+
+- Overview and Final → Encode quality now name the **Source video** and **Encoded video** bitrates explicitly. Their share is of the source video track only, without source audio, subtitles or container overhead. The final file has its own, smaller size share because it also contains the new audio, subtitles and container.
+- The BITRATE in the generated release description is rounded to the nearest kb/s, like everywhere else in the app (15 153,93 → **15 154**, not truncated to 15 153). It is the encoded video bitrate from the encoder, not the whole MKV.
+- Generated description notes now state the video comparison explicitly: **Encoded video bitrate is 76% of the source video bitrate.** The existing encode-size note is the final MKV size against the whole source file and can differ (73% for the same film).
+
 ## 0.9.24 (2026-12-29)
 
 - Subtitles → **Check sync** now keeps running when you switch tabs or films. Returning to Subtitles shows the same progress, and when the check ends its report is kept for that film. While it runs, the activity strip shows **Checking subtitles**, the film, and elapsed time; click the film name to return to its Subtitles tab.

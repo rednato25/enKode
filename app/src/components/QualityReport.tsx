@@ -17,7 +17,7 @@ export function QualityReport({ film }: { film: Film }) {
   const rows: { label: string; actual: string; predicted: string }[] = [
     {
       label: "Bitrate",
-      actual: formatKbps(report.actualKbps) + (sourcePercent !== null ? `, ${sourcePercent}% of the source` : ""),
+      actual: formatKbps(report.actualKbps) + (sourcePercent !== null ? `, ${sourcePercent}% of the source video` : ""),
       predicted: report.predictedKbps !== null ? `~${formatKbps(report.predictedKbps)}` : "—",
     },
     {
@@ -126,4 +126,3 @@ export function QualityReport({ film }: { film: Film }) {
     </div>
   );
 }
-

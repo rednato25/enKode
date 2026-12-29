@@ -34,7 +34,7 @@ export function RatePanel({ film, films, value, onChange, onSubmit, disabled, ch
     facts.push({
       label: "Bitrate",
       value: `~${formatKbps(prediction.kbps)}`,
-      note: prediction.pctOfSource !== null ? `${Math.round(prediction.pctOfSource)}% of the source` : undefined,
+      note: prediction.pctOfSource !== null ? `${Math.round(prediction.pctOfSource)}% of the source video` : undefined,
     });
     if (prediction.sizeMb !== null) facts.push({ label: "Video size", value: `~${formatSize(prediction.sizeMb)}` });
     if (prediction.ratio !== null) {

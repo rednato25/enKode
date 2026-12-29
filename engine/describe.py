@@ -33,7 +33,7 @@ from .compare import (
     release_credit, release_group, release_name,
 )
 from .description import (
-    SIZE_NOTE, _summary_line, episode_number, film_facts, film_head, format_note, generated_notes, is_placeholder,
+    SIZE_NOTE, VIDEO_SHARE_NOTE, _summary_line, episode_number, film_facts, film_head, format_note, generated_notes, is_placeholder,
     load_template, note_key, note_style_warnings, parse_description, render_description, resolution_tail,
     template_credits,
 )
@@ -431,7 +431,7 @@ def stale_changes(release):
 
     if not several and not release.series:
         film = release.main
-        rate = str(int(film.facts["kbps"])) if film.facts["kbps"] else ""
+        rate = str(int(float(film.facts["kbps"]) + 0.5)) if film.facts["kbps"] else ""
         if parsed["bitrate"] and rate and film.facts["log_live"] and parsed["bitrate"] != rate:
             change("bitrate", film, parsed["bitrate"] + " kbps", rate + " kbps")
     for film in release.films if several and release.series else [release.main]:
@@ -447,6 +447,11 @@ def stale_changes(release):
             if m and size and m.group(1) == (str(number) if several else None) \
                     and m.group(2).lower() == size["kind"] and int(m.group(3)) != size["percent"]:
                 change("size", film, m.group(3) + "%", "%d%%" % size["percent"])
+            m = VIDEO_SHARE_NOTE.match(note["text"])
+            share = film.facts.get("video_percent")
+            if m and share is not None and m.group(1) == (str(number) if several else None) \
+                    and int(m.group(2)) != share:
+                change("video bitrate", film, m.group(2) + "%", "%d%%" % share)
     return out
 
 
@@ -932,6 +937,10 @@ def import_payload(release, text):
             if SIZE_NOTE.match(row["text"]):   # a measured number follows the film
                 if row["text"].rstrip(".") != autos[key]["auto"].rstrip("."):
                     report["refreshed"].append({"what": "size", "old": row["text"], "new": autos[key]["auto"]})
+                given["text"] = autos[key]["auto"]
+            elif VIDEO_SHARE_NOTE.match(row["text"]):   # a measured number follows the film
+                if row["text"].rstrip(".") != autos[key]["auto"].rstrip("."):
+                    report["refreshed"].append({"what": "video bitrate", "old": row["text"], "new": autos[key]["auto"]})
                 given["text"] = autos[key]["auto"]
             notes.append(given)
         else:

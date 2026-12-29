@@ -58,7 +58,7 @@ FOOTER = "[center][color=#e74c3c]▼[/color] Thank you all for the sources. Enjo
 
 FULL_TEXT = """[center][b][color=#6aaccf]Quiet River (1971) — 1080p BluRay FLAC1.0 x264-Clear[/color][/b][/center]
 
-[quote][b][color=#6aaccf]FILE NAME:[/color][/b] Quiet.River.1971.1080p.BluRay.FLAC1.0.x264-Clear // [b][color=#6aaccf]BITRATE:[/color][/b] 15000 kbps[/quote]
+[quote][b][color=#6aaccf]FILE NAME:[/color][/b] Quiet.River.1971.1080p.BluRay.FLAC1.0.x264-Clear // [b][color=#6aaccf]BITRATE:[/color][/b] 15001 kbps[/quote]
 
 [quote][size=12][*][b]Source 1:[/b] [color=#B4C0CC]Quiet.River.1971.1080p.BluRay.REMUX.AVC.FLAC.1.0-REMUXER[/color] (Video, audio, subtitles and chapters) - thanks REMUXER!
 [*][b]Source 2:[/b] [color=#B4C0CC]Quiet.River.1971.1080p.BluRay.x264-OTHER[/color] (Comparisons) - thanks OTHER!
@@ -271,6 +271,18 @@ class Build(DescribeCase):
         self.assertIn("Encode size is 61% that of source.", self.show(d)["text"])
         self.encode(d, 9000, 30)
         self.assertNotIn("that of source", self.show(d)["text"])
+
+    def test_video_bitrate_is_rounded_and_compared_with_the_source_video(self) -> None:
+        d = self.film(kbps=15153.93)
+        with mock.patch.object(description, "source_video_kbps", return_value=19878):
+            shown = self.show(d)
+        self.assertIn("BITRATE:[/color][/b] 15154 kbps", shown["text"])
+        note = "Encoded video bitrate is 76% of the source video bitrate."
+        self.assertIn(note, shown["text"])
+        # The final file includes audio, subtitles and container overhead; its size share is a different number.
+        self.assertIn("Encode size is 60% that of source.", shown["text"])
+        self.assertEqual(next(row for row in shown["model"]["notes"] if row["key"] == "video-share")["auto"], note)
+        self.assertEqual(shown["warnings"], [])
 
 
 class CapturedLinks(DescribeCase):
@@ -561,7 +573,7 @@ class AfterMux(DescribeCase):
         shown = self.show(d)
         self.assertTrue(shown["stale"] and shown["edited_by_hand"])
         self.assertEqual([(c["what"], c["old"], c["new"]) for c in shown["changes"] if c["what"] != "log"],
-                         [("bitrate", "15000 kbps", "12000 kbps"), ("size", "60%", "48%")])
+                         [("bitrate", "15001 kbps", "12000 kbps"), ("size", "60%", "48%")])
         self.assertEqual([c["what"] for c in shown["changes"]].count("log"), 1)
 
     def test_film_from_before_the_hash(self) -> None:
@@ -761,7 +773,7 @@ class Memory(DescribeCase):
         row = "[*][b]Source 3:[/b] [color=#B4C0CC]%s[/color] (Subtitles) - thanks %s!\n[/size]"
         for n, (name, credit) in enumerate((("iTunes", "helper"), ("MUBI", "helper, friend"), ("iTunes", "helper"), ("XXXXX", "XXX"))):
             d = self.film("Old.%d.1080p.BluRay.x264-Clear" % n)
-            text = FULL_TEXT.replace("[/size]", row % (name, credit)).replace("15000 kbps", "1500%d kbps" % n)
+            text = FULL_TEXT.replace("[/size]", row % (name, credit)).replace("15001 kbps", "1500%d kbps" % n)
             (d / "descriere.txt").write_text(text, encoding="utf-8")
         saved = self.film("Saved.1080p.BluRay.x264-Clear")
         self.save(saved, {"notes": [{"text": "Retimed to the encode."}]})

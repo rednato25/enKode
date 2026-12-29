@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { testFilm } from "../../test/testFilm";
 import { filmSettings } from "../filmSettings";
-import { nextSentence, overviewSteps, subtitleNames } from "../overview";
+import { bitrateSummary, nextSentence, overviewSteps, subtitleNames } from "../overview";
+import type { Film } from "../../data/types";
 
 const PLAN = [
   "===============",
@@ -82,5 +83,19 @@ describe("overview", () => {
     const subs = Array.from({ length: 20 }, (_, index) => ({ file: `subs/${index}.srt`, lang: "en", name: `Name ${index}` }));
     expect(subtitleNames(testFilm({ subs }), 2)).toBe("Name 0, Name 1 and 18 more");
     expect(subtitleNames(testFilm({ subs: [] }))).toBe("None.");
+  });
+
+  it("shows the source and encoded video bitrates, not the whole file sizes", () => {
+    const base = testFilm();
+    const film: Film = {
+      ...base,
+      crfModel: { ...base.crfModel!, srcKbps: 19878 },
+      encodeResult: { ...base.encodeResult!, kbps: 15153.93 },
+      encodeKbps: undefined,
+    };
+    expect(bitrateSummary(film)).toEqual([
+      { label: "Source video", value: "19 878 kb/s" },
+      { label: "Encoded video", value: "15 154 kb/s, 76% of the source video" },
+    ]);
   });
 });

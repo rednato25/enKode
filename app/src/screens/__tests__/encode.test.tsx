@@ -289,7 +289,7 @@ describe("EncodeScreen", () => {
   it("compares the finished encode with the tests", () => {
     render(encode(finished(true)));
     const row = screen.getByRole("row", { name: /^Bitrate/ });
-    expect(row.textContent).toContain("18 247 kb/s, 60% of the source");
+    expect(row.textContent).toContain("18 247 kb/s, 60% of the source video");
     expect(row.textContent).toMatch(/~18 \d{3} kb\/s$/);
     expect(screen.getByRole("row", { name: /^Ratio/ }).textContent).toContain("1.00");
     noButton("Resume audio + mux");
