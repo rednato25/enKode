@@ -101,13 +101,19 @@ def margins_solve_rekt(np, rektlvls, strip, side, idx):
 def _repair(np, ctypes, core, rektlvls, clip, frames, bad):
     """Script lines that repair the sides in `bad` ({side: {line: level}}), solved on frames of that part.
 
-    Lines with something left are scaled up (rektlvls), nearly black ones are copied from their neighbour, and bbmod
-    evens out what remains, with the colours."""
+    A bright white edge is levelled by bbmod alone: its local filter follows a line whose strength changes with the
+    scene. Lines with something left are scaled up (rektlvls), nearly black ones are copied from their neighbour, and
+    bbmod evens out what remains, with the colours."""
     if not frames:
         return []
     rows, cols, copied, count = {}, {}, {}, {}
     for side, lines in bad.items():
         old = {"top": "sus", "bottom": "jos", "left": "stanga", "right": "dreapta"}[side]
+        if lines.get(0, 100) > 100 + MARGIN_GENTLE:
+            # Additive white dirt is stronger over dark parts of the picture than over bright ones.
+            # A fixed rektlvls subtraction would over-darken the weaker scenes; bbmod works per frame.
+            count[side] = edgescan.LINES
+            continue
         black = [k for k, level in lines.items() if level < edgescan.BLACK]
         if black:
             copied[side] = max(black) + 1

@@ -29,6 +29,13 @@ class Script(unittest.TestCase):
         # South of the Border at crop 0,4,0,0: an edge part shorter than the sampling step had no bright frame.
         self.assertEqual(edges._repair(None, None, None, None, None, [], {"top": {0: 50.0}}), [])
 
+    def test_a_bright_outer_line_is_left_to_bbmod_not_a_fixed_subtraction(self) -> None:
+        # Its brightness follows the picture, so rektlvls would over-darken the weaker scenes.
+        self.assertEqual(
+            edges._repair(None, None, None, None, None, [1], {"right": {0: 110.0}}),
+            ["clip = awf.bbmod(clip, top=0, bottom=0, left=0, right=3, thresh=100, blur=200)"],
+        )
+
     def test_a_range_replaces_the_repair_of_the_whole_film(self) -> None:
         text = "\n".join(vpy.edge_script({"edges": ["clip = all(clip)"], "edge_ranges": [RANGE]}))
         self.assertLess(text.index("_dirty = clip"), text.index("clip = all(clip)"))
@@ -85,6 +92,19 @@ class Finding(unittest.TestCase):
         self.assertEqual(self.found(self.levels(600, (100, 130, 3, [80, 86, 93], 0.2))), [[], [], [], []])
         self.assertEqual(self.found(self.levels(600, (100, 106, 3, [92, 95], 0.9))), [[], [], [], []])     # weak and short
         self.assertEqual(self.found(self.levels(600)), [[], [], [], []])
+
+    def test_a_persistent_bright_outer_line_with_varying_strength_is_dirt(self) -> None:
+        # The Brute: the rightmost column is brighter in most scenes, but by different amounts
+        # and in different parts of the line, so neither its spread nor its share along one frame is stable.
+        levels = self.levels(120)
+        levels[:, 3, 0] = 100 + self.np.tile([1, 4, 8, 12, 16, 18], 20)
+        levels[:, 3, edgescan.DEPTH] = self.np.tile([0.25, 0.42, 0.58, 0.33], 30)
+        self.assertEqual(self.found(levels)[3], [(0, 119, [0])])
+
+    def test_a_brief_bright_glow_is_not_enough_for_that_case(self) -> None:
+        levels = self.levels(7)
+        levels[:, 3, 0] = 100 + self.np.array([4, 8, 12, 16, 18, 2, 10])
+        self.assertEqual(self.found(levels)[3], [])
 
     def test_a_black_bar_for_a_few_scenes_is_reported_and_not_repaired(self) -> None:
         got = self.found(self.levels(600, (100, 130, 3, [0, 0, 0, 20, 90], 1.0)))

@@ -13,6 +13,9 @@ BLACK = 40.0           # below this there is too little left in a line to scale 
 BLOCKS = 12            # pieces of a line that are compared with each other
 ALONG = 0.6            # share of these pieces that are off by the same amount
 CLEAR = 12.0           # a smaller deviation has to last a minute and a half
+BRIGHT_EDGE = 6.0      # a brighter outermost line counts even when its strength varies between scenes
+PERSISTENT = 0.7       # share of frames in which that bright line is visibly above the inside
+BRIGHT_FRAMES = 8      # measured frames needed for that case; dark scenes provide no measurement
 SECONDS = 6.0          # between two measured frames
 MOST = 1500            # measured frames
 SHORTEST = 4           # measured frames in a part
@@ -83,9 +86,19 @@ def dirty_lines(np, rows):
     spread = np.median(np.abs(rows - level), 0)
     off = np.abs(level[:DEPTH] - 100)
     worst = int(np.argmax(off[:LINES]))
+    # A white edge line can be present in most scenes while its strength follows the picture:
+    # additive dirt is a larger percentage over dark areas than over bright ones. The line's
+    # relative spread is then high and it matches only parts of the line, although it is
+    # still brighter in almost every frame. Accept that persistent sign on the outermost line.
+    persistent_bright = (
+        worst == 0
+        and len(rows) >= BRIGHT_FRAMES
+        and level[0] >= 100 + BRIGHT_EDGE
+        and float((rows[:, 0] >= 100 + OK).mean()) >= PERSISTENT
+    )
     # Dirt is the same in every frame and along the whole line. The picture is not, whatever its corners look like.
     if (off[worst] <= OK or level[DEPTH + worst] < ALONG or spread[worst] > max(2.5, 0.12 * off[worst])
-            or (off[worst] < CLEAR and len(rows) < 15)):
+            or (off[worst] < CLEAR and len(rows) < 15)) and not persistent_bright:
         return {}
     if off[LINES] > 0.5 * off[worst]:
         return {-1: float(level[0])} if off[0] > 60 and level[DEPTH] > 0.9 else {}

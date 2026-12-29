@@ -5,6 +5,7 @@
 - Subtitles → **Check sync** now keeps running when you switch tabs or films. Returning to Subtitles shows the same progress, and when the check ends its report is kept for that film. While it runs, the activity strip shows **Checking subtitles**, the film, and elapsed time; click the film name to return to its Subtitles tab.
 - A running check now has **Stop** in the sync panel and in the activity strip. It ends the engine process and its helpers without changing subtitle files; if an earlier report exists, it stays shown and is marked as the previous result. A check that finished before Stop arrived still shows its report. Repairs and AI briefs also survive tab switches.
 - Engine: `subs-check --disc` only reuses the extracted reference tracks after a complete extraction. If a check is stopped while mkvmerge is reading the disc, the partial files in `subs/_disc` are ignored and extracted again on the next check.
+- Dirty lines: Detect now finds a bright white edge line even when its strength follows the picture and differs between scenes. Before, it could be missed when the line was bright in most frames but did not match the same percentage along the line; in *The Brute* the right edge was missed in several parts, with smaller stretches at the top, bottom and left. A bright outer line is levelled with `bbmod` alone, frame by frame, instead of a fixed `rektlvls` subtraction that over-darkened the weaker scenes. Dark and black-line repairs are unchanged.
 
 ## 0.9.23 (2026-12-29)
 
