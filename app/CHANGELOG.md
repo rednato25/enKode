@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.23 (2026-12-29)
+
+- Audio: **Add audio…** is now available when the source file has no audio tracks. Before, a film without source audio showed only the empty message, so demuxed tracks could not be added from the app. The empty Audio tab keeps the toolbar and makes **Add audio…** the primary action; choose one or more video or audio files (for example `_3-spa.dts`, FLAC or an MKV remux) and all their audio tracks are listed for conversion. **Run audio** stays disabled until there are tracks.
+
 ## 0.9.22 (2026-12-27)
 
 - Audio: an added track can now be removed from the list, not only left out. Tracks that show **Added from** have a **Remove** button on their row; it deletes the entry from `film.json` and its generated file under `audio/` when no other track uses it. Tracks that come from the film source cannot be removed, only set to **Leave out**. Save or discard pending edits first. The next mux no longer includes removed tracks. The CLI equivalent is `film set audio.INDEX.remove=true` (0-based index), for example `film set audio.1.remove=true`.

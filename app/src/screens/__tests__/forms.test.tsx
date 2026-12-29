@@ -77,6 +77,34 @@ describe("AudioScreen", () => {
     expect(button("Add audio…").disabled).toBe(false);
   });
 
+  it("offers Add audio when the source has no audio tracks", async () => {
+    const onAddAudio = addAudio();
+    const user = userEvent.setup();
+    fakeTauri.pickedFiles = ["E:\\demux\\audio\\_3-spa.dts"];
+    const view = render(audio(testFilm({ audio: [] }), save(), onAddAudio));
+    expect(screen.getByText("No audio tracks")).toBeTruthy();
+    expect(screen.getByText("No audio tracks yet.")).toBeTruthy();
+    expect(button("Run audio").disabled).toBe(true);
+    expect(button("Add audio…").className).toContain("primary");
+    await user.click(button("Add audio…"));
+    await waitFor(() => expect(onAddAudio).toHaveBeenCalledWith(fakeTauri.pickedFiles));
+
+    view.rerender(
+      audio(
+        audioFilm({
+          done: false,
+          file: "",
+          added_from: { file: fakeTauri.pickedFiles[0], track: 0, name: "_3-spa", delay_ms: 0 },
+        }),
+        save(),
+        onAddAudio,
+      ),
+    );
+    expect(screen.getByText("Added from _3-spa")).toBeTruthy();
+    expect(screen.queryByText("No audio tracks")).toBeNull();
+    expect(button("Add audio…").className).not.toContain("primary");
+  });
+
   it("shows when a track was added from another version", () => {
     render(
       audio(

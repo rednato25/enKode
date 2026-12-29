@@ -116,23 +116,26 @@ function AudioForm({ film, busy, blockedReason, jobLog, onSave, onAddAudio, onRu
   const needed = film.audioNeeded ?? 0;
   const done = film.audioDone ?? 0;
   const allDone = needed > 0 && done >= needed;
+  const hasTracks = tracks.length > 0;
   return (
     <div className="audiobody">
       <div className="audiohead">
         <div>
           <div className="audiotitle">Audio</div>
           <div className="audiosub">
-            {needed === 0
-              ? "No track needs converting."
-              : allDone
-                ? `All ${needed} converted.`
-                : `${done} of ${needed} converted.`}
+            {!hasTracks
+              ? "No audio tracks yet."
+              : needed === 0
+                ? "No track needs converting."
+                : allDone
+                  ? `All ${needed} converted.`
+                  : `${done} of ${needed} converted.`}
           </div>
           <JobLogBar jobLog={jobLog} />
         </div>
         <div className="audioactions">
           <Button
-            variant="ghost"
+            variant={hasTracks ? "ghost" : "primary"}
             disabled={locked || dirty}
             title={
               dirty
@@ -145,7 +148,7 @@ function AudioForm({ film, busy, blockedReason, jobLog, onSave, onAddAudio, onRu
           </Button>
           <Button
             variant="ghost"
-            disabled={locked}
+            disabled={locked || !hasTracks}
             title="Fill in the track names from the source titles. Nothing is saved yet."
             onClick={() =>
               setForm((current) => ({
@@ -172,9 +175,15 @@ function AudioForm({ film, busy, blockedReason, jobLog, onSave, onAddAudio, onRu
             {saving ? "Saving…" : "Save"}
           </Button>
           <Button
-            variant={dirty || allDone ? "default" : "primary"}
-            disabled={locked || Boolean(blockedReason) || dirty}
-            title={dirty ? "Save the changes first." : (blockedReason ?? "film audio")}
+            variant={dirty || allDone || !hasTracks ? "default" : "primary"}
+            disabled={locked || !hasTracks || Boolean(blockedReason) || dirty}
+            title={
+              dirty
+                ? "Save the changes first."
+                : !hasTracks
+                  ? "Add audio first."
+                  : (blockedReason ?? "film audio")
+            }
             onClick={onRunAudio}
           >
             Run audio
@@ -209,60 +218,65 @@ function AudioForm({ film, busy, blockedReason, jobLog, onSave, onAddAudio, onRu
         </div>
       ) : null}
 
-      <fieldset className="audioform" disabled={locked}>
-        <table className={`audiotable${drag.dragged ? " audiodragging" : ""}`} aria-label="Audio tracks">
-          <thead>
-            <tr>
-              <th scope="col" title="Drag a row or use its arrows to change the order in the final file.">
-                <span className="sr-only">Order</span>
-              </th>
-              <th scope="col">Source</th>
-              <th scope="col">Output</th>
-              <th scope="col">kb/s</th>
-              <th scope="col">Track name</th>
-              <th scope="col">Status</th>
-              <th scope="col">
-                <span className="sr-only">Details</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody ref={bodyRef}>
-            {order.map((index, place) => {
-              const track = tracks[index];
-              return (
-              <AudioRow
-                key={track.index}
-                track={track}
-                tier={film.tier}
-                draft={drafts[index]}
-                errors={checks[index].errors.join(" ")}
-                notes={checks[index].notes.join(" ")}
-                open={open.has(track.index)}
-                place={place + 1}
-                total={tracks.length}
-                dragging={drag.dragged?.has(index) ?? false}
-                drop={drag.target?.index === index ? drag.target.position : null}
-                draggable={tracks.length > 1 && !locked}
-                onMove={(delta) => moveTrack(index, delta)}
-                drag={drag}
-                onToggle={toggle}
-                onChange={change}
-                onRemove={track.addedFrom ? (index) => void removeTrack(index) : undefined}
-                removeDisabled={locked || dirty}
-                onOpenShimLog={onOpenShimLog}
-              />
-              );
-            })}
-          </tbody>
-        </table>
-      </fieldset>
+      {hasTracks ? (
+        <fieldset className="audioform" disabled={locked}>
+          <table className={`audiotable${drag.dragged ? " audiodragging" : ""}`} aria-label="Audio tracks">
+            <thead>
+              <tr>
+                <th scope="col" title="Drag a row or use its arrows to change the order in the final file.">
+                  <span className="sr-only">Order</span>
+                </th>
+                <th scope="col">Source</th>
+                <th scope="col">Output</th>
+                <th scope="col">kb/s</th>
+                <th scope="col">Track name</th>
+                <th scope="col">Status</th>
+                <th scope="col">
+                  <span className="sr-only">Details</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody ref={bodyRef}>
+              {order.map((index, place) => {
+                const track = tracks[index];
+                return (
+                <AudioRow
+                  key={track.index}
+                  track={track}
+                  tier={film.tier}
+                  draft={drafts[index]}
+                  errors={checks[index].errors.join(" ")}
+                  notes={checks[index].notes.join(" ")}
+                  open={open.has(track.index)}
+                  place={place + 1}
+                  total={tracks.length}
+                  dragging={drag.dragged?.has(index) ?? false}
+                  drop={drag.target?.index === index ? drag.target.position : null}
+                  draggable={tracks.length > 1 && !locked}
+                  onMove={(delta) => moveTrack(index, delta)}
+                  drag={drag}
+                  onToggle={toggle}
+                  onChange={change}
+                  onRemove={track.addedFrom ? (index) => void removeTrack(index) : undefined}
+                  removeDisabled={locked || dirty}
+                  onOpenShimLog={onOpenShimLog}
+                />
+                );
+              })}
+            </tbody>
+          </table>
+        </fieldset>
+      ) : (
+        <EmptyState
+          icon="info"
+          title="No audio tracks"
+          description="The source file of this film has no audio. Add a video or audio file — an MKV remux, FLAC, DTS, AC-3 and others — to use its tracks."
+        />
+      )}
     </div>
   );
 }
 
 export function AudioScreen(props: AudioScreenProps) {
-  if (!props.film.audio?.length) {
-    return <EmptyState icon="info" title="No audio tracks" description="The source file of this film has no audio." />;
-  }
   return <AudioForm {...props} />;
 }
