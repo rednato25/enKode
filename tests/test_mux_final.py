@@ -264,6 +264,16 @@ class VerifyCommand(unittest.TestCase):
                     mux.run_final_verify({}, Path(td), Path(td) / "x.mkv")
                 self.assertEqual(seen[-1][seen[-1].index(flag) + 1], str(Path(td)))
 
+    def test_the_verifier_text_is_saved_as_log_for_show_log(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            text = "[audio]\n  ERROR name does not state audio (flac from stream)"
+            with mock.patch.object(mux, "run", return_value=types.SimpleNamespace(returncode=1, stdout=text, stderr="")), \
+                    mock.patch.object(paths, "WORKROOT", Path(td)), mock.patch.object(paths, "IS_WINDOWS", False), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                code, output, data = mux.run_final_verify({}, Path(td), Path(td) / "x.mkv")
+            self.assertEqual((code, data["errors"], output), (1, 1, text))
+            self.assertEqual((Path(td) / "final_verify.log").read_text(encoding="utf-8"), text + "\n")
+
 
 if __name__ == "__main__":
     unittest.main()

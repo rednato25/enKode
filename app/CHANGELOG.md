@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.26 (2026-12-30)
+
+- A queue entry that fails only the final verification now says **what** failed instead of the generic “the final check found errors”. For example: **“final check failed: name does not state audio (flac from stream); expected something like FLAC2.0”**. The same text is written to the queue log.
+- Final → Checks now shows the first verifier error directly under Verify, not only the error count with a closed output section. The full verifier text is saved as `final_verify.log`, so **Show log** opens the file that contains the error instead of the x264 log, which can end successfully after the final MKV was already written.
+- The encoding and mux themselves are not rerun or altered by this reporting fix.
+
 ## 0.9.25 (2026-12-29)
 
 - Overview and Final → Encode quality now name the **Source video** and **Encoded video** bitrates explicitly. Their share is of the source video track only, without source audio, subtitles or container overhead. The final file has its own, smaller size share because it also contains the new audio, subtitles and container.

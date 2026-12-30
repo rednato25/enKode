@@ -257,6 +257,18 @@ class Runner(QueueCase):
         self.queue(run=lambda *a, **k: done(3), code=1)
         self.assertIn("final check", json.loads(self.side.read_text(encoding="utf-8"))[0]["reason"])
 
+    def test_the_failed_queue_entry_names_the_actual_verification_error(self) -> None:
+        self.write(self.a)
+        (self.a / "final_verify.json").write_text(json.dumps({
+            "ok": False, "errors": 1, "warnings": 1,
+            "output": "[audio]\n  ERROR name does not state audio (flac from stream); expected something like FLAC2.0\n",
+        }), encoding="utf-8")
+        out = self.queue(run=lambda *a, **k: done(3), code=1)
+        reason = json.loads(self.side.read_text(encoding="utf-8"))[0]["reason"]
+        self.assertEqual(reason, "final check failed: name does not state audio (flac from stream); expected something like FLAC2.0")
+        self.assertIn(reason, out)
+        self.assertNotIn("the final .mkv is written, but", reason)
+
     def test_queued_auto_test_is_passed_through(self) -> None:
         self.queue("addtest", self.a, test_mode="crf", test_value="Auto")
         self.queue()

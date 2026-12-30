@@ -190,6 +190,7 @@ def run_final_verify(cfg, d, out):
         "output": text,
     }
     atomic_write_text(d / "final_verify.json", json.dumps(data, indent=2, ensure_ascii=False))
+    atomic_write_text(d / "final_verify.log", clean + "\n")
     print(text)
     print('verification: %s (%d errors, %d warnings)' % ("OK" if data["ok"] else 'PROBLEMS', errors, warnings))
     return rv.returncode, text, data

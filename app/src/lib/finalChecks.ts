@@ -35,7 +35,16 @@ function verifyLine(film: Film): CheckLine & { short: string } {
   const warnings = verify.warnings ? plural(verify.warnings, "warning") : "";
   if (!verify.ok) {
     const problems = [plural(verify.errors, "error"), warnings].filter(Boolean).join(", ");
-    return { tone: "run", label: problems, short: `Verify found ${problems}`, note: "Open the output to see what failed." };
+    const firstError = (verify.output ?? "")
+      .split(/\r?\n/)
+      .map((line) => /^\s*(?:ERROR|EROARE)\b[\s:;-]*(.*)$/i.exec(line)?.[1]?.trim())
+      .find((line): line is string => Boolean(line));
+    return {
+      tone: "run",
+      label: problems,
+      short: `Verify found ${problems}`,
+      note: firstError ? `First error: ${firstError.replace(/\.$/, "")}.` : "Open the output to see what failed.",
+    };
   }
   return {
     tone: verify.warnings ? "run" : "ok",
