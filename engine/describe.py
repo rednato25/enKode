@@ -450,9 +450,9 @@ def stale_changes(release):
         for note in parsed["notes"]:
             m = VIDEO_SHARE_NOTE.match(note["text"])
             share = film.facts.get("video_percent")
-            if m and m.group(1) == (str(number) if several else None) and film.facts["kbps"] \
-                    and (share is None or int(m.group(2)) != share):
-                change("video bitrate", film, m.group(2) + "%", "unknown" if share is None else "%d%%" % share)
+            if m and m.group(1) == (str(number) if several else None) and share is not None \
+                    and int(m.group(2)) != share:
+                change("video bitrate", film, m.group(2) + "%", "%d%%" % share)
     return out
 
 
@@ -516,9 +516,9 @@ def description_warnings(release, model):
         if row["url"] and row["origin"] == "auto" and "title" not in row["edited"] and titles.count(row["title"]) > 1:
             warn("comp_title_repeated", "Two links have the title %s; rename or hide one" % row["title"], "comps", row["id"])
 
-    if any(change["what"] == "video bitrate" and change["new"] == "unknown" for change in stale_changes(release)):
-        warn("source_bitrate_unknown", "The bitrate of the source video was never measured on the whole file, so its note is "
-             "left out; Build charts (film plot) measures it", "notes")
+    if any(f.facts["source_unmeasured"] for f in release.films):
+        warn("source_bitrate_unknown", "The bitrate of the source video was not measured on the whole file, so its note is "
+             "left out. Build charts (film plot) measures it", "notes")
     edited_auto = (release.desc.get("notes") or {}).get("edited_auto") if isinstance(release.desc.get("notes"), dict) else None
     visible_sources = shown(model)[0]
     visible = len(visible_sources)

@@ -310,7 +310,9 @@ class Build(DescribeCase):
         d = self.film(kbps=19606.31)
         self.write_points(d, 25452, "sample")
         with mock.patch.object(description, "source_video_kbps", return_value=None):
-            self.assertNotIn("of the source video bitrate", self.show(d)["text"])
+            shown = self.show(d)
+            self.assertNotIn("of the source video bitrate", shown["text"])
+            self.assertIn("source_bitrate_unknown", self.codes(shown))     # says how to get the note
             self.packets_measured(d, 25800)
             self.assertIn("Encoded video bitrate is 76% of the source video bitrate.", self.show(d)["text"])
 
@@ -347,6 +349,8 @@ class Build(DescribeCase):
                     shown = self.show(d)
                     self.assertNotIn("77%", shown["text"])
                     self.assertIn("source_bitrate_unknown", self.codes(shown))
+                    self.assertEqual(shown["changes"][0]["what"], "bitrate")      # nothing to put in place of the 77%
+                    self.assertNotIn("video bitrate", [c["what"] for c in shown["changes"]])
             source.write_bytes(b"s" * 1000)
             self.packets_measured(d, 25800)
             shown = self.show(d)
