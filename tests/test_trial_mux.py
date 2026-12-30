@@ -7,12 +7,13 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from engine import mux, paths  # noqa: E402
+from engine import mux, paths, subs  # noqa: E402
 from engine.core import run  # noqa: E402
 
 SRT = "1\n00:00:00,500 --> 00:00:01,500\nHello\n"
@@ -61,6 +62,27 @@ class Trial(unittest.TestCase):
         problem, warnings = mux.trial_mux(self.cfg, self.d)
         self.assertIsNone(problem)
         self.assertIn("subtitle file is missing", warnings[0])
+
+    def test_source_subtitles_are_not_read_from_the_whole_source(self) -> None:
+        source = Path(self.d).parent / "source-with-subs.mkv"
+        subtitle = Path(self.d).parent / "source.en.srt"
+        subtitle.write_text(SRT, encoding="utf-8")
+        run([paths.FFMPEG, "-v", "error", "-f", "lavfi", "-i", "color=s=320x180:r=24:d=1", "-i", str(subtitle),
+             "-map", "0:v:0", "-map", "1:0", "-c:v", "libx264", "-c:s", "srt", str(source)])
+        meta = subs.source_mkv_meta(source)[1]
+        self.assertEqual(len(meta), 1)
+        self.cfg["source"] = str(source)
+        self.cfg["subs"] = [{"src_id": meta[0]["id"], "lang": "eng", "name": "From source", "default": True,
+                             "forced": False}]
+        seen = []
+        with mock.patch.object(mux, "run_mux_progress",
+                               side_effect=lambda args: seen.extend(map(str, args)) or (2, "")):
+            mux.trial_mux(self.cfg, self.d)
+        self.assertNotIn(str(source), seen)
+        self.assertNotIn("--subtitle-tracks", seen)
+        self.assertIn("0:From source", seen)
+        self.assertIn("0:eng", seen)
+        self.assertEqual(mux.trial_mux(self.cfg, self.d), (None, []))
 
 
 if __name__ == "__main__":

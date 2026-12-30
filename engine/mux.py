@@ -604,6 +604,19 @@ def trial_mux(cfg, d):
         out = t / "trial.mkv"
         with contextlib.redirect_stdout(said):
             normalize_subtitle_languages(cfg, d, meta)
+            # Source subtitles are tested with tiny stand-ins, like audio that is not converted yet.
+            # Giving mkvmerge the real source plus only its subtitle tracks makes it scan a feature-length
+            # file before it writes the first packet, even with --stop-after-video-ends.
+            source_subs = {m["id"] for m in meta}
+            for index, entry in enumerate(cfg.get("subs") or []):
+                if not entry.get("enabled", True) or entry.get("src_id") is None:
+                    continue
+                if entry["src_id"] not in source_subs:
+                    return "source has no subtitle track %s for the mux" % entry["src_id"], warns
+                stub = t / ("source-sub-%d.srt" % index)
+                stub.write_text("1\n00:00:00,500 --> 00:00:01,500\nTrial\n", encoding="utf-8")
+                entry["file"] = str(stub)
+                del entry["src_id"]
             args, na, ns, _changed = _mux_args(cfg, d, a, picture, None, ready, meta, out)
             rc, merged = run_mux_progress(["--stop-after-video-ends"] + args)
         warns += [x[9:] for x in said.getvalue().splitlines() if x.startswith("WARNING: ")]
