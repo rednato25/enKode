@@ -1,5 +1,55 @@
 # Changelog
 
+## 0.10.0 (2026-12-30)
+
+A review of the whole way from remux to release. Finished films stay finished: nothing has to be encoded or muxed again because of this version.
+
+**Encode**
+- **Resume audio + mux** never encodes the video again. When a video setting changed after the encode, Encode says so and offers the two real choices: encode again, or put the setting back.
+- `film encode --limit` writes a separate test file. It used to replace the finished video, and the final after it.
+- A wrong or missing audio tag in the release name is found **before** the encode, not after it (*Fresa y chocolate*: 111 minutes, *The Brute*: 74).
+- Chapters get their keyframe also when deinterlacing changes the frame rate, or when the source counts fields. In *South of the Border* 8 of 10 chapters had none.
+- Dirty lines repaired only in a part of the film are now in the right place in films that go through TIVTC.
+- If FFMS2 misses frames of a source, the film is read with BestSource instead.
+- HDR10: a mastering display or MaxCLL that the source does not have is no longer made up. Dolby Vision still gets the standard display it needs.
+- SD sources with BT.601 colours are refused; they were tagged BT.709 without a conversion.
+
+**Tests**
+- When the limit of 75% of the source decides the CRF, Tests says that the source does not compress well and shows both choices with their numbers: under the limit, or with enough bits. Our own recommendation is no longer called "too few bits".
+- "Used for the encode" means the CRF that was really encoded.
+- Empty encoder fields show what preset veryslow really uses, and **Add variant** suggests it. For x264 it suggested `subme 7` and `me hex`, a worse encode than the film itself.
+
+**Comparisons**
+- Every release is shown in its own pixels. When another release had a different crop, all pictures, yours too, were resized to the smallest one. Now they are only cut to the common area.
+- An encode with a small crop is not cropped a second time, and 1080i sources that count fields show the same frames.
+- HDR: all tabs get the same tonemapping. HLG and BT.601 are converted correctly.
+- Names such as `1080p` or `4K Remux` stay as you type them. Uploads go to the film that is open in VSView.
+
+**Audio, subtitles and mux**
+- **Check sync** counts the delay of the main audio; before, it could call good subtitles late and shift them.
+- A copied track with a delay no longer gets it twice, and a late track of the film's own source keeps its place.
+- Another bitrate or downmix now makes the final out of date. Finals from before 0.9.19 are no longer called "Needs a new mux" for no reason.
+- Subtitles that you removed stay removed. `Film.en.hi.srt` is English for the hearing impaired, not Hindi.
+- The final check warns when an audio track is more than 30 seconds shorter or longer than the film, uses the tier of your release group, and accepts every audio tag that enKode writes.
+- 5.1 FLAC works for films over two hours. The video track gets the language of the film instead of always English.
+
+**Queue, description and setup**
+- The old final leaves the folder only after the checks passed, and comes back when nothing was encoded.
+- A crash says its reason in the queue. The phone says FAILED when a film failed.
+- The bitrate share in a description uses the whole source, never the 30 test scenes. Charts are uploaded only with **Upload plots**, and only those of the present encode.
+- Setup checks every download against a fixed checksum and stops when it does not match.
+
+**Pages**
+- Tabs follow the work: Video, Tests, Audio, Subtitles, Mux, Encode, Final.
+- Video shows crop, size, rate, preset and dirty lines. Everything else is in one closed section, **Encoder details**, which says what differs from the defaults. The Advanced window is gone.
+- Deinterlace is one line when there is nothing to do.
+- IDs are edited on Mux only, the full quality report is on Encode, and Subtitles has one column of checkboxes.
+- View source, Before/after crop and View dirty lines work while another film is encoding.
+- Encode again, Remove and Clear ask first when something would be lost.
+
+**Inside**
+- One comparison tool and one final verifier for Windows and Linux; the two PowerShell copies are gone.
+
 ## 0.9.26 (2026-12-30)
 
 - A queue entry that fails only the final verification now says **what** failed instead of the generic “the final check found errors”. For example: **“final check failed: name does not state audio (flac from stream); expected something like FLAC2.0”**. The same text is written to the queue log.

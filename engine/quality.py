@@ -531,7 +531,7 @@ def rate_choice(points, codec, src_kbps, cal):
     recommendation is a higher CRF with fewer bits: the source does not compress well."""
     rec, _cap = recommend_crf(points, codec, src_kbps, cal)
     ratio = crf_for_ratio(points, codec, kcorr=cal.kcorr, qoff=cal.qoff) if rec is not None else None
-    return {"recommended": rec, "ratio_crf": ratio, "limited": bool(rec is not None and rec - ratio > 0.05)}
+    return {"recommended": rec, "ratio_crf": ratio, "limited": bool(rec is not None and rec - ratio > 0.15)}
 
 
 def limit_note(choice, kbps_at, src_kbps):
