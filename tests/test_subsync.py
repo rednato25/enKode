@@ -15,7 +15,9 @@ if str(ROOT) not in sys.path:
 
 import numpy as np  # noqa: E402
 
+from engine import paths  # noqa: E402
 from engine import subsync as S  # noqa: E402
+from engine.core import run  # noqa: E402
 
 LENGTH = 6000
 
@@ -65,7 +67,7 @@ class Films(unittest.TestCase):
         self.lines = film()
         self.cfg = {"name": "F", "info": {"fps": "24000/1001", "frames": 143856}, "subs": []}
         level = sound(self.lines)
-        for name, new in (("sound_file", lambda cfg, d: (Path("a.flac"), 0)), ("sound_level", lambda p, t: level)):
+        for name, new in (("sound_file", lambda cfg, d: (Path("a.flac"), 0, 0)), ("sound_level", lambda p, t, late: level)):
             p = mock.patch.object(S, name, new)
             p.start()
             self.addCleanup(p.stop)
@@ -205,6 +207,68 @@ class Films(unittest.TestCase):
             # The complete cache is reused: no second extraction.
             self.assertEqual(len(S._disc_references(self.cfg, self.d)), 1)
             self.assertEqual(len(calls), 1)
+
+
+@unittest.skipUnless(paths.FFMPEG.is_file() and paths.MKVMERGE.is_file(), "needs ffmpeg and mkvmerge")
+class Sound(unittest.TestCase):
+    """The level is on the clock of the film, whatever file it is read from."""
+
+    @classmethod
+    def setUpClass(cls):
+        tmp = tempfile.TemporaryDirectory(prefix="enkode-sound-test-")
+        cls.addClassCleanup(tmp.cleanup)
+        cls.t = t = Path(tmp.name)
+        # silence with one tone at 30 s; the quiet file has none
+        for name, tone in (("tone", "between(t,30,34)"), ("quiet", "0")):
+            r = run([paths.FFMPEG, "-v", "error", "-y", "-f", "lavfi", "-i", "aevalsrc='0.5*sin(2*PI*1000*t)*%s':s=48000:d=90" % tone,
+                     "-c:a", "flac", t / (name + ".flac")])
+            assert r.returncode == 0, r.stderr
+        run([paths.FFMPEG, "-v", "error", "-y", "-f", "lavfi", "-i", "color=s=64x64:r=24:d=100", "-c:v", "libx264", t / "v.264"])
+        for name, tracks in (("late", ("--sync", "0:7300", "tone")), ("two", ("quiet", "--sync", "0:7300", "tone")), ("plain", ("quiet",))):
+            args = [x if x.startswith("-") or ":" in x else t / (x + ".flac") for x in tracks]
+            r = run([paths.MKVMERGE, "-q", "-o", t / (name + ".mkv"), "--default-duration", "0:24p", t / "v.264"] + args)
+            assert r.returncode == 0, r.stdout
+
+    def setUp(self):
+        store = tempfile.TemporaryDirectory(prefix="enkode-sound-store-")
+        self.addCleanup(store.cleanup)
+        p = mock.patch.object(S.tempfile, "gettempdir", lambda: store.name)
+        p.start()
+        self.addCleanup(p.stop)
+        film_dir = tempfile.TemporaryDirectory(prefix="enkode-sound-film-")
+        self.addCleanup(film_dir.cleanup)
+        self.d = Path(film_dir.name)
+        (self.d / "audio").mkdir()
+
+    def tone_at(self, source, *audio, final=None):
+        cfg = {"name": "F", "source": str(self.t / source), "audio": [dict({"engine": "copy", "track": i}, **e) for i, e in enumerate(audio)]}
+        (self.d / "F.mkv").unlink(missing_ok=True)
+        if final:
+            (self.d / "F.mkv").write_bytes((self.t / final).read_bytes())
+        level = S.sound_level(*S.sound_file(cfg, self.d))
+        step = np.diff(level)
+        return float(np.flatnonzero(step > 1).min()) / S.RATE
+
+    def converted(self, **kw):
+        (self.d / "audio" / "01.flac").write_bytes((self.t / "tone.flac").read_bytes())
+        return dict({"file": "audio/01.flac", "done": True, "engine": "flac", "default": True}, **kw)
+
+    def test_a_converted_track_counts_from_its_mux_delay(self):
+        self.assertAlmostEqual(self.tone_at("plain.mkv", self.converted()), 30, delta=0.1)
+        self.assertAlmostEqual(self.tone_at("plain.mkv", self.converted(delay_ms=7300)), 37.3, delta=0.1)
+        self.assertAlmostEqual(self.tone_at("plain.mkv", self.converted(delay_ms=-5000)), 25, delta=0.1)     # not from the cache
+
+    def test_a_late_track_of_the_source_or_the_final_stays_late(self):
+        self.assertAlmostEqual(self.tone_at("late.mkv", {"default": True}), 37.3, delta=0.1)
+        self.assertAlmostEqual(self.tone_at("plain.mkv", self.converted(file="audio/gone.flac"), final="late.mkv"), 37.3, delta=0.1)
+
+    def test_an_added_track_that_is_not_converted_is_read_from_its_own_file(self):
+        added = {"default": True, "track": 4, "added_from": {"file": str(self.t / "two.mkv"), "track": 1, "delay_ms": 7300}}
+        self.assertAlmostEqual(self.tone_at("plain.mkv", added), 37.3, delta=0.1)
+        self.assertAlmostEqual(self.tone_at("plain.mkv", dict(added, delay_ms=1000)), 31, delta=0.1)
+
+    def test_a_source_track_uses_its_number_in_the_source_not_its_place_in_the_list(self):
+        self.assertAlmostEqual(self.tone_at("two.mkv", {"default": True, "track": 1}), 37.3, delta=0.1)
 
 
 class Small(unittest.TestCase):
