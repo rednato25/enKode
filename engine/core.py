@@ -1,4 +1,4 @@
-"""Shared helpers: die, running processes, progress lines, number formatting, atomic writes and file locks."""
+"""Shared helpers: die and crash, running processes, progress lines, number formatting, atomic writes and file locks."""
 from __future__ import annotations
 
 import contextlib
@@ -10,6 +10,8 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
+from datetime import datetime
 from pathlib import Path
 
 from . import paths
@@ -20,16 +22,35 @@ except Exception:
     pass
 
 
+CRASH_LOG = "film_error.log"        # traceback of the last command that crashed; in the film folder or the work folder
+LAST_ERROR = "last_error.json"      # why the last encode, audio, mux or test of a film failed
+
+
 def die(msg: str, code: int = 1):
     print('ERROR: ' + msg)
     # The queue runner sets FILM_ERROR_FILE for its jobs, so a failed entry can say why it failed.
     report = os.environ.get("FILM_ERROR_FILE")
     if report:
         try:
-            Path(report).write_text(str(msg), encoding="utf-8")
+            Path(report).write_text(" ".join(str(msg).split()), encoding="utf-8")
         except OSError:
             pass
-    sys.exit(code)
+    stop = SystemExit(code)
+    stop.reason = str(msg)
+    raise stop
+
+
+def crash(exc, folder, command=""):
+    """die() for an error nobody expected: the traceback goes to film_error.log in the folder, the reason is one line."""
+    said = " ".join(("%s: %s" % (type(exc).__name__, exc)).split())
+    log = Path(folder) / CRASH_LOG
+    try:
+        log.write_text("%s  film %s\n\n%s" % (
+            datetime.now().strftime("%Y-%m-%d %H:%M:%S"), command, "".join(traceback.format_exception(exc))), encoding="utf-8")
+        said += " (details in %s)" % log
+    except OSError:
+        traceback.print_exception(exc)
+    die(said)
 
 
 # ---------------------------------------------------------------- atomic writes

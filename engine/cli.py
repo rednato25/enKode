@@ -2,10 +2,15 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
+import json
 import sys
+from datetime import datetime
 from pathlib import Path
 
-from .core import LockTimeout, die
+from . import paths
+from .core import LAST_ERROR, LockTimeout, atomic_write_text, crash, die
+from .config import film_dir
 from .audio import cmd_audio, cmd_audio_add, cmd_audio_defaults, cmd_audio_set
 from .subs import cmd_subs_discover, cmd_subs_normalize, cmd_subs_remove, cmd_subs_set, cmd_subs_source
 from .subsync import cmd_subs_brief, cmd_subs_check, cmd_subs_fix
@@ -36,6 +41,42 @@ def _creation_options(parser):
                         help='add the tests of each new film to the queue (never an encode; runner not started)')
     parser.add_argument("--copy-from", default=None, metavar="FILM",
                         help='then copy its settings from this film: tune, filters, crop, audio, subs_policy (not the CRF)')
+
+
+JOBS = ("encode", "audio", "mux", "test")       # their failure is kept in last_error.json of the film
+
+
+def _film_folder(a):
+    """The film folder a command works in, or None."""
+    where = getattr(a, "dir", None)
+    if a.cmd == "queue" or not (where is None or isinstance(where, str)):
+        return None
+    d = film_dir(where)
+    return d if (d / "film.json").is_file() else None
+
+
+def run_command(a):
+    """Run a parsed command. Every failure ends in die(), so the queue runner learns the reason."""
+    d = _film_folder(a)
+    kept = d / LAST_ERROR if d and a.cmd in JOBS else None
+    if kept:
+        with contextlib.suppress(OSError):
+            kept.unlink(missing_ok=True)
+    try:
+        try:
+            a.func(a)
+        except (LockTimeout, JobScanError) as exc:
+            die(str(exc))
+        except Exception as exc:
+            crash(exc, d or paths.WORKROOT, a.cmd)
+    except SystemExit as stop:
+        reason = getattr(stop, "reason", None)      # missing when a step that already told its own reason failed
+        if kept and reason and stop.code:
+            with contextlib.suppress(OSError):
+                atomic_write_text(kept, json.dumps({
+                    "at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "command": a.cmd, "code": stop.code,
+                    "reason": reason}, indent=1, ensure_ascii=False) + "\n")
+        raise
 
 
 def main():
@@ -143,6 +184,8 @@ def main():
     e.add_argument("--force", action="store_true",
                    help='encode again even if a finished encode with the same settings is there')
     e.add_argument("--no-mux", action="store_true", help="after encode don't run audio+mux automatically")
+    e.add_argument("--reuse-only", action="store_true",
+                   help="go on with audio and mux only; fail instead of encoding the video again")
     e.set_defaults(func=cmd_encode)
 
     au = sub.add_parser("audio", parents=[common], help='convert audio according to the plan in film.json')
@@ -415,8 +458,4 @@ def main():
     # drag & drop on film.cmd: film.cmd "remux.mkv" = film.py new "remux.mkv"
     if argv and argv[0] not in sub.choices and not argv[0].startswith("-") and Path(argv[0]).is_file():
         argv = ["new"] + argv
-    a = p.parse_args(argv)
-    try:
-        a.func(a)
-    except (LockTimeout, JobScanError) as exc:
-        die(str(exc))
+    run_command(p.parse_args(argv))
