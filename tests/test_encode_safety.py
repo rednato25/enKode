@@ -41,6 +41,18 @@ class LimitedRun(Flow):
         self.assertEqual(len(self.encodes), 2)      # the finished video is still the one that is reused
 
 
+class NameCheck(Flow):
+    def test_a_wrong_audio_tag_is_found_before_the_encode(self):
+        # The Brute: named DD1.0, planned FLAC 2.0; it failed after 74 minutes. Fresa y chocolate had no tag: 111 minutes
+        cfg = self.film()
+        cfg["audio"] = [{"track": 0, "engine": "skip", "src": "DTS", "label": "5.1"},
+                        {"track": 1, "engine": "flac", "fmt": "flac", "src": "DTS-HD MA", "label": "2.0", "channels": 2}]
+        for name, wrong in (("Film.2020.1080p.BluRay.DD1.0.x265-Clear", True), ("Film.2020.1080p.BluRay.x265-Clear", True),
+                            ("Film.2020.1080p.BluRay.FLAC2.0.x265-Clear", False)):
+            with self.subTest(name):
+                self.assertEqual("name does not state audio" in "".join(self.check(dict(cfg, name=name))[0]), wrong)
+
+
 class ReuseOnly(Flow):
     def test_a_changed_setting_stops_instead_of_encoding(self):
         cfg = self.film()

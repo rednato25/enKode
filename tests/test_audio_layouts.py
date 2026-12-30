@@ -74,32 +74,18 @@ class Commentary(unittest.TestCase):
     def entries(self, *streams):
         return audio.build_audio_entries(list(streams), "transparent", audio.AUDIO_DEFAULTS_BUILTIN)[0]
 
-    def test_a_lossy_commentary_is_copied_and_a_lossless_one_converted(self):
+    def test_every_commentary_is_converted(self):
+        # the house rule: a commentary is small, also when its source is lossy already
         main = stream("dts", 6, profile="DTS-HD MA", default=1)
-        for codec, profile, want in (("ac3", "", "copy"), ("eac3", "", "copy"), ("aac", "LC", "copy"), ("opus", "", "copy"),
-                                     ("dts", "DTS", "copy"), ("flac", "", "deew"), ("dts", "DTS-HD MA", "deew"), ("pcm_s24le", "", "deew")):
-            for channels in (1, 2, 6):
+        for codec, profile in (("ac3", ""), ("aac", "LC"), ("dts", "DTS"), ("flac", ""), ("dts", "DTS-HD MA")):
+            for channels, fmt in ((1, "ddp"), (2, "aac"), (6, "ddp")):
                 with self.subTest(codec=codec, profile=profile, channels=channels):
                     e = self.entries(main, stream(codec, channels, "Commentary by the director / x", profile))[1]
-                    self.assertEqual((e["engine"], e["commentary"], e["mkv_name"]), (want, True, "Commentary by the director"))
+                    self.assertEqual((e["engine"], e["fmt"], e["commentary"]), ("deew", fmt, True))
 
     def test_the_flag_of_the_source_marks_a_commentary(self):
         e = self.entries(stream(default=1), stream(title="With John Doe", comment=1))[1]
         self.assertEqual((e["commentary"], e["mkv_name"], e["fmt"]), (True, "With John Doe", "aac"))
-
-    def test_an_isolated_score_is_no_commentary(self):
-        for title in ("Isolated Score", "Isolated Music & Effects / FLAC Audio"):
-            with self.subTest(title):
-                e = self.entries(stream(default=1), stream(title=title))[1]
-                self.assertEqual((e["commentary"], e["engine"], e["mkv_name"]), (False, "flac", title.split(" / ")[0]))
-        self.assertTrue(self.entries(stream(default=1), stream(title="Isolated Score with commentary by the composer"))[1]["commentary"])
-        self.assertTrue(self.entries(stream(default=1), stream(title="Isolated Score", comment=1))[1]["commentary"])
-
-    def test_an_isolated_score_is_never_the_main_track_or_a_dub_or_a_compatibility_track(self):
-        rows = self.entries(stream("ac3", 2, "Isolated Score"), stream("truehd", 6, lang="eng"), stream("ac3", 6, lang="eng"))
-        self.assertEqual([(e["engine"], e["default"]) for e in rows], [("copy", False), ("deew", True), ("skip", False)])
-        rows = self.entries(stream(lang="jpn", default=1), stream(lang="eng"), stream(title="Isolated Score", lang="eng"))
-        self.assertEqual(audio.extra_dubs(rows), [])
 
 
 class Atmos(unittest.TestCase):

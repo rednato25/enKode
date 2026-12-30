@@ -76,15 +76,10 @@ def is_lossless(a):
     return False
 
 
-def is_isolated(a):
-    """An isolated score or music track: neither the film's sound nor a commentary."""
-    return "isolated" in str(a_tags(a).get("title") or "").lower()
-
-
 def is_commentary(a):
     if int((a.get("disposition") or {}).get("comment") or 0) == 1:
         return True
-    return bool(re.search(r"commentary|interview|descriptive|audio description", str(a_tags(a).get("title") or ""), re.I))
+    return bool(re.search(r"commentary|interview|isolated|descriptive|audio description", str(a_tags(a).get("title") or ""), re.I))
 
 
 def commentary_name(a):
@@ -103,7 +98,7 @@ def mix_title_name(a):
 
 def audio_display_name(a, all_aud):
     """Default name of an audio track: the source title, else Original Mix / <layout> Mix."""
-    if is_commentary(a) or is_isolated(a):
+    if is_commentary(a):
         return commentary_name(a)
     t = mix_title_name(a)
     if t:
@@ -272,8 +267,7 @@ def mux_sync_ms(e, path):
 
 def primary_index(aud):
     spoken = [i for i, a in enumerate(aud) if not is_commentary(a)]
-    main = [i for i in spoken if not is_isolated(aud[i])]
-    return next((i for i in main if int((aud[i].get("disposition") or {}).get("default") or 0) == 1), (main or spoken or [0])[0])
+    return next((i for i in spoken if int((aud[i].get("disposition") or {}).get("default") or 0) == 1), (spoken or [0])[0])
 
 
 AUDIO_DEFAULTS_BUILTIN = {
@@ -519,9 +513,6 @@ def audio_plan(a, all_aud, tier="transparent", defaults=None):
     lossy = codec in LOSSY or (codec == "dts" and src == "DTS")
     tag = {"ac3": "DD", "eac3": "DDP", "dts": "DTS", "aac": "AAC", "opus": "OPUS"}.get(codec, codec.upper())
     if is_commentary(a):
-        if lossy:               # a second lossy conversion only loses more
-            return plan("Lossy commentary: copy", "copy", suffix="%s%s" % (tag, label), mkv_name=commentary_name(a),
-                        desc="%s / %s %s / commentary" % (lang, src, label))
         if ch == 2:
             return plan('Commentary stereo: AAC 2.0 %d' % commentary_br, "deew", "aac", commentary_br,
                         mkv_name=commentary_name(a), desc="%s / AAC 2.0 / commentary" % lang)
@@ -535,7 +526,7 @@ def audio_plan(a, all_aud, tier="transparent", defaults=None):
                     mkv_name=commentary_name(a), desc="%s / DD+ %s / commentary" % (lang, ch_label(a)))
 
     # compatibility AC3 in the same language as a TrueHD -> not muxed
-    if codec == "ac3" and not is_isolated(a):
+    if codec == "ac3":
         tlang = a_tags(a).get("language")
         if any(x.get("codec_name") == "truehd" and (a_tags(x).get("language") == tlang) for x in all_aud):
             return plan('Compatibility track for TrueHD (%s): remove it' % lang, "skip")
@@ -684,8 +675,7 @@ def extra_dubs(entries):
     """Tracks beyond the usual set: the original language (any number of mixes), one English dub, commentaries.
 
     The original is the language of the default track. Unknown and no-language tracks are not judged."""
-    kept = [e for e in entries or [] if e.get("engine") != "skip" and not e.get("commentary")
-            and "isolated" not in str(e.get("title") or "").lower()]
+    kept = [e for e in entries or [] if e.get("engine") != "skip" and not e.get("commentary")]
     if not kept:
         return []
     main = next((e for e in kept if e.get("default")), kept[0])

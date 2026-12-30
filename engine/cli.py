@@ -212,7 +212,7 @@ def main():
     m.add_argument("--no-ask", action="store_true", help="don't ask anything (PGS: no; missing languages: eng)")
     m.add_argument("--pgs", action=argparse.BooleanOptionalAction, default=None,
                    help='include PGS tracks from source (--pgs / --no-pgs); saved in film.json subs_policy')
-    m.add_argument("--no-verify", action="store_true", help="don't run 08-verify after mux")
+    m.add_argument("--no-verify", action="store_true", help="don't run the final check after mux")
     m.add_argument("--allow-missing-audio", action="store_true",
                    help="mux even if a planned audio track was not converted (it is left out)")
     m.add_argument("--force-name", action="store_true", help="mux even if group/tier/bitrate don't match")
@@ -411,7 +411,7 @@ def main():
     pp.add_argument("url")
     pp.set_defaults(func=cmd_proof_add)
 
-    vf = sub.add_parser("verify", parents=[common], help='run 08-verify on the final and write final_verify.json')
+    vf = sub.add_parser("verify", parents=[common], help='run the final check on the final and write final_verify.json')
     vf.set_defaults(func=cmd_verify)
 
     vm = sub.add_parser("vmaf", parents=[common], help='VMAF on the full final movie (takes time)')

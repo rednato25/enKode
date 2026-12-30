@@ -708,16 +708,16 @@ def cmd_mux(a):
         print('verification (final checks)...')
         verified = run_final_verify(cfg, d, out)[0] == 0
     try:
-        refresh_description(d)   # a description edited by hand stays as it is
-    except Exception as e:
-        print("warning: the description wasn't generated: %s" % e)
-    try:
         for x in bitrate_plots(cfg, d):
             print("plot: %s" % x)
     except Exception as e:
         print("warning: bitrate plots not generated: %s" % e)
     for x in hdr_plots(cfg, d):
         print("plot: %s" % x)
+    try:
+        refresh_description(d)   # after the plots, which it links; a description edited by hand stays as it is
+    except Exception as e:
+        print("warning: the description wasn't generated: %s" % e)
     if a.clean and verified:
         _clean_intermediates(cfg, d, ([] if from_final else [vf]) + [d / e["file"] for e in ready])
     elif a.clean:

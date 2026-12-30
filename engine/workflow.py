@@ -10,7 +10,7 @@ from pathlib import Path
 
 from . import paths
 from .core import _fmt_size, _read_json, _spawn_kwargs, die
-from .audio import dee_problems, extra_dubs, layout_problems, tool_problems
+from .audio import dee_problems, extra_dubs, layout_problems, name_audio_problem, tool_problems
 from .indexing import prepare, sees_whole_film, uses_ffms2
 from .probe import chapter_times, refresh_qpfile
 from .langs import known_language_tag, language_name
@@ -184,6 +184,10 @@ def film_check(cfg, d, resume=None):
         errs.append('name says %s (%s) but the tier is %s' % (grp, TIER_GROUP[grp], tier))
     if ver:
         warns.append("name with version (-%s%s): only okay if it's the second variant of the release" % (grp, ver))
+    # the final verifier refuses a wrong audio tag: say it before hours of encoding
+    said = name_audio_problem(name, next((e for e in cfg.get("audio") or [] if e.get("engine") != "skip"), None))
+    if said:
+        errs.append(said + " (rename the release, or change its first audio track)")
     # crop / resolution
     try:
         crop = list(v.get("crop") or [0, 0, 0, 0])
@@ -245,8 +249,10 @@ def film_check(cfg, d, resume=None):
         warns.append("extra dub: %s. Usual set: original language, one English dub, commentaries. Leave it out on the Audio page" % ", ".join(
             "%s (track %d)" % (language_name(e.get("lang")), int(e.get("track") or 0) + 1) for e in dubs))
     # subtitles / tags
-    has_subs = bool(cfg.get("subs")) or ((d / "subs").is_dir() and any((d / "subs").iterdir()))
-    if not has_subs:
+    has_subs = bool(cfg.get("subs")) or (not cfg.get("subs_removed") and (d / "subs").is_dir() and any((d / "subs").iterdir()))
+    if not has_subs and cfg.get("subs_removed"):
+        warns.append("no subtitles: you removed them all; Import from source or Read folder brings them back")
+    elif not has_subs:
         warns.append('no subtitles: put .srt in subs\\ (with language in name: film.eng.srt) or mux takes text tracks from the source')
     for i, have, better in language_code_problems(cfg.get("subs")):
         if cfg["subs"][i].get("enabled", True):

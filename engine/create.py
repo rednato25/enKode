@@ -22,7 +22,7 @@ from .config import (
 from .probe import (
     dv_info, extract_chapters_xml, join_release_name, probe_source, release_parts, write_qpfile,
 )
-from .audio import build_audio_entries, load_audio_defaults
+from .audio import build_audio_entries, fill_delays, load_audio_defaults
 from .subs import cmd_subs_source
 from .vpy import resize_report, target_size, write_vpy
 from .edges import autocrop_probe
@@ -305,6 +305,7 @@ def cmd_new(a):
         else:
             print("warning: incomplete tags (--imdb/--tmdb don't look good); set them later with film tags")
     save_film(cfg, d)
+    fill_delays(cfg, d)
 
     # qpfile + chapters
     chx = extract_chapters_xml(src, d)

@@ -848,7 +848,7 @@ def _queue_entry(a, steps, raw, log):
     if "encode" in steps:
         if encode_can_resume(cfg, dd, crf=a.crf, preset=a.preset):
             log('  the video is already encoded with these settings: continuing with audio and mux')
-        elif (dd / (name + ".mkv")).is_file():
+        elif (dd / (name + ".mkv")).is_file() and not getattr(a, "limit", None):      # a test touches nothing
             # film encode makes the same checks, but by then the old final would be gone from the folder.
             reason = None if os.environ.get("FILM_SKIP_CHECK") == "1" else _queue_check(dd, log)
             if reason:

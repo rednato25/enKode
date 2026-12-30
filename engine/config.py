@@ -313,7 +313,7 @@ FILM_COMMENTS = [
                                  if k["hdr"] and k["codec"] == "x265" else None),
     (r'^( +)"cll_mode": ', lambda k: 'full: complete pass over the encode chain (hours); source: source/RPU metadata (fast); off: none'
                                  if k["hdr"] else None),
-    (r'^( +)"subs": \[', 'subs tracks {file, lang, name, default, forced}; empty = mux takes them from subs\\ by name'),
+    (r'^( +)"subs": \[', 'subs tracks {file, lang, name, default, forced}; empty = mux takes them from subs\\ by name, unless subs_removed'),
 ]
 
 

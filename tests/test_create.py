@@ -53,6 +53,7 @@ class CreateCase(unittest.TestCase):
             (create, "probe_source", self.probe),
             (create, "extract_chapters_xml", lambda *a: None),
             (create, "cmd_subs_source", lambda ns: None),
+            (create, "fill_delays", lambda cfg, d: False),
             (create, "lower_priority", lambda: self.children.append("lowered")),
             (create.subprocess, "run", lambda cmd, **k: self.children.append(cmd) or SimpleNamespace(returncode=0)),
         ):

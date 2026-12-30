@@ -92,7 +92,7 @@ def _engine_info():
             "features": ["shim", "state_json", "jobs_json", "audio_defaults", "audio_routing_defaults",
                          "subs_order", "state_no_jobs", "final_manifest", "verify_final", "cll_mode",
                          "tests_vmaf", "final_vmaf", "worst_frames", "lang_variants", "english_output",
-                         "subs_remove_all", "subs_remove_many", "vpy_direct", "platform_paths",
+                         "subs_remove_all", "subs_remove_many", "vpy_direct", "encode_reuse_only", "platform_paths",
                          "work_dir_override", "python_verify", "python_compare", "python_vpy_fallback",
                          "state_broken", "rate_set", "queue_retry", "queue_expect", "queue_json",
                          "suggest_names", "newbatch_plan", "newbatch_tags", "queue_tests_on_create", "copy_settings", "describe", "describe_meta",
