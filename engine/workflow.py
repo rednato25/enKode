@@ -10,7 +10,7 @@ from pathlib import Path
 
 from . import paths
 from .core import _fmt_size, _read_json, _spawn_kwargs, die
-from .audio import dee_problems, extra_dubs, layout_problems, name_audio_problem, tool_problems
+from .audio import dee_problems, extra_dubs, layout_problems, main_track, name_audio_problem, tool_problems
 from .indexing import prepare, sees_whole_film, uses_ffms2
 from .probe import chapter_times, refresh_qpfile
 from .langs import known_language_tag, language_name
@@ -185,9 +185,9 @@ def film_check(cfg, d, resume=None):
     if ver:
         warns.append("name with version (-%s%s): only okay if it's the second variant of the release" % (grp, ver))
     # the final verifier refuses a wrong audio tag: say it before hours of encoding
-    said = name_audio_problem(name, next((e for e in cfg.get("audio") or [] if e.get("engine") != "skip"), None))
+    said = name_audio_problem(name, main_track(cfg.get("audio")))
     if said:
-        errs.append(said + " (rename the release, or change its first audio track)")
+        (warns if resume else errs).append(said + " (rename the release, or change its main audio track)")
     # crop / resolution
     try:
         crop = list(v.get("crop") or [0, 0, 0, 0])
@@ -203,7 +203,7 @@ def film_check(cfg, d, resume=None):
     except Exception as e:
         warns.append("couldn't verify the crop: %s" % e)
     # FEL, HDR, levels
-    _check_colours(cfg, errs, warns)
+    _check_colours(cfg, warns if resume else errs, warns)      # a finished video is not refused for what it already is
     if cfg.get("codec") == "x264" and v.get("width") and v.get("height"):
         blocks = -(-int(v["width"]) // 16) * -(-int(v["height"]) // 16)
         if blocks > 8192:

@@ -906,7 +906,7 @@ class Verifier:
 
         if defaults != 1:
             self.reporter.warn(f"default tracks: {defaults} (normally exactly 1)")
-        self.first_audio = self.audio[0] if self.audio else None
+        self.first_audio = audio_rules.main_track(self.audio)
 
     def _tier(self) -> str:
         """compact or transparent: what the release group stands for, else the tier of the film."""
@@ -942,7 +942,7 @@ class Verifier:
         if first is None:
             return
         problem = audio_rules.name_audio_problem(self.base, first)
-        planned = (self._planned_audio() or [None])[0]
+        planned = audio_rules.main_track(self._planned_audio())
         # ffprobe may report the 5.1 core of a 7.1 track, and a 5.0 source may come back as 5.1
         if (
             problem

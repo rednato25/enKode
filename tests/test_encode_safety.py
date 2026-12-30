@@ -53,6 +53,21 @@ class NameCheck(Flow):
                 self.assertEqual("name does not state audio" in "".join(self.check(dict(cfg, name=name))[0]), wrong)
 
 
+    def test_the_name_speaks_of_the_default_track_and_a_finished_video_is_not_refused(self):
+        cfg = self.film()
+        cfg["audio"] = [{"track": 0, "engine": "copy", "src": "DD", "label": "2.0", "channels": 2, "default": False},
+                        {"track": 1, "engine": "flac", "fmt": "flac", "src": "FLAC", "label": "2.0", "channels": 2, "default": True}]
+        cfg["name"] = "Film.2020.1080p.BluRay.FLAC2.0.x265-Clear"      # what film new makes of it
+        self.assertNotIn("does not state audio", "".join(self.check(cfg)[0]))
+        cfg["name"] = "Film.2020.1080p.BluRay.DTS5.1.x265-Clear"
+        self.assertIn("does not state audio", "".join(self.check(cfg)[0]))
+        out = self.d / "video.hevc"
+        out.write_bytes(b"v" * 1000)
+        errs, warns = workflow.film_check(cfg, self.d, resume={"file": out, "stage": "done", "frames": 1000, "finished": "x"})
+        self.assertNotIn("does not state audio", "".join(errs))
+        self.assertIn("does not state audio", "".join(warns))
+
+
 class ReuseOnly(Flow):
     def test_a_changed_setting_stops_instead_of_encoding(self):
         cfg = self.film()
