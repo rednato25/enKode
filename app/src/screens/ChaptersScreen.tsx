@@ -6,6 +6,7 @@ import { Icon } from "../components/Icon";
 import { errorText } from "../lib/errors";
 import { useToast } from "../components/Toast";
 import { IS_DESKTOP, extractChaptersXml, readChapterFiles, writeChapterFiles } from "../lib/bridge";
+import { outputVideo } from "../lib/deinterlace";
 import {
   cloneChapterDraft,
   compareQpText,
@@ -14,7 +15,6 @@ import {
   makeChapterUid,
   parseChapterTime,
   parseChapterXml,
-  parseFps,
   serializeChapterXml,
   validateChapterDraft,
   type ChapterDraft,
@@ -26,7 +26,6 @@ interface ChaptersScreenProps {
   busy: boolean;
   toolsDir: string;
   onSaved: () => void | Promise<void>;
-  embedded?: boolean;
   onStateChange?: (state: { dirty: boolean; canSave: boolean }) => void;
 }
 
@@ -85,7 +84,7 @@ function newChapterRow(draft: ChapterDraft, fps: number | null, totalFrames?: nu
 
 export const ChaptersScreen = forwardRef<ChaptersEditorHandle, ChaptersScreenProps>(
 function ChaptersScreen(
-  { film, busy, toolsDir, onSaved, embedded = false, onStateChange },
+  { film, busy, toolsDir, onSaved, onStateChange },
   ref,
 ) {
   const { pushToast } = useToast();
@@ -100,9 +99,8 @@ function ChaptersScreen(
   const [importing, setImporting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
-  const fps = useMemo(() => parseFps(film.sourceInfo?.fps), [film.sourceInfo?.fps]);
-  const totalFrames =
-    film.sourceInfo?.frames && film.sourceInfo.frames > 0 ? film.sourceInfo.frames : undefined;
+  // The QP file counts the frames of the encode, which deinterlacing can change.
+  const { fps, frames: totalFrames } = outputVideo(film);
 
   useEffect(() => {
     let cancelled = false;
@@ -158,45 +156,24 @@ function ChaptersScreen(
   );
   const qpMatches = Boolean(qpComparison?.matches);
   const needsWrite = Boolean(validation?.xml && (dirty || !qpMatches));
-  const validationFailed = Boolean(validation && validation.errors.length > 0);
   const canSave =
     !busy && !loading && !saving && !importing && Boolean(validation?.xml) && needsWrite;
   const hasEncodedVideo = Boolean(film.hasFinal || film.videoReady);
 
-  const saveTitle = busy
-    ? "Wait for this film's running job to finish."
-    : loading
-      ? "Reading chapter files…"
-      : validationFailed
-        ? validation?.errors[0]
-        : !needsWrite
-          ? "Chapters and qpfile.txt already match."
-          : "Write chapters.xml and regenerate qpfile.txt from these starts.";
-
-  let qpState: "ok" | "warn" | "bad" = "warn";
-  let qpTitle = "QP preview unavailable";
-  let qpDetail = fps
-    ? "Fix the chapter rows to calculate keyframes."
-    : "The film's frame rate is missing.";
-  if (!loading && validation?.qpFrames && qpComparison) {
-    if (qpMatches) {
-      qpState = "ok";
-      qpTitle = dirty ? "QP already matches these starts" : "QP file is in sync";
-      qpDetail = `${validation.qpFrames.length} entries · ${dirty ? "Saving rewrites the same entries." : "every chapter start maps to an I-frame."}`;
+  /** Said only while qpfile.txt does not fit the chapters. */
+  let qp: { tone: "warn" | "bad"; title: string; detail: string } | null = null;
+  if (draft?.rows.length && !qpMatches) {
+    if (!validation?.qpFrames || !qpComparison) {
+      qp = { tone: "bad", title: "No keyframes yet", detail: fps ? "Fix the marked chapters first." : "The frame rate of the film is missing." };
     } else if (dirty) {
-      qpTitle = "QP file will update on Save";
-      qpDetail = `${validation.qpFrames.length} entries will replace the ${qpComparison.existingFrames.length} currently on disk.`;
-    } else if (!savedQpfile) {
-      qpTitle = "QP file is missing";
-      qpDetail = `Save creates ${validation.qpFrames.length} entries from the chapter starts.`;
+      qp = { tone: "warn", title: "Keyframes change on Save", detail: "qpfile.txt is rewritten with the chapters." };
     } else {
-      qpState = "bad";
-      qpTitle = "QP file is out of sync";
-      qpDetail = `Disk has ${qpComparison.existingFrames.length} entries; the chapters need ${validation.qpFrames.length}. Save rebuilds it.`;
+      qp = {
+        tone: savedQpfile ? "bad" : "warn",
+        title: savedQpfile ? "qpfile.txt does not fit the chapters" : "qpfile.txt is missing",
+        detail: "Save writes it again.",
+      };
     }
-  }
-  if (validationFailed) {
-    qpState = "bad";
   }
 
   const save = async (): Promise<boolean> => {
@@ -212,11 +189,10 @@ function ChaptersScreen(
       setBaselineDraft(cloneChapterDraft(normalized));
       setBaselineXml(validation.xml);
       setSavedQpfile(validation.qpText);
-      const entries = validation.qpFrames?.length ?? 0;
       setNotice(
-        `Saved chapters.xml and rebuilt qpfile.txt — ${normalized.rows.length} chapters, ${entries} QP entries.`,
+        `Saved ${normalized.rows.length} chapters and qpfile.txt.`,
       );
-      pushToast(`Chapters saved: ${normalized.rows.length} chapters, ${entries} QP entries.`);
+      pushToast(`Chapters saved: ${normalized.rows.length}.`);
       await onSaved();
       return true;
     } catch (caught) {
@@ -267,18 +243,6 @@ function ChaptersScreen(
     setNotice(null);
   };
 
-  const moveRow = (index: number, delta: -1 | 1) => {
-    const target = index + delta;
-    setDraft((current) => {
-      if (!current || target < 0 || target >= current.rows.length) return current;
-      const rows = [...current.rows];
-      [rows[index], rows[target]] = [rows[target], rows[index]];
-      return { ...current, rows };
-    });
-    setOperationError(null);
-    setNotice(null);
-  };
-
   const importFromRemux = async () => {
     if (!IS_DESKTOP || busy || saving || importing) return;
     let selected: string | string[] | null;
@@ -317,14 +281,12 @@ function ChaptersScreen(
   const frameRateLabel = fps ? `${fps.toFixed(3)} fps` : "FPS unavailable";
 
   return (
-    <div className={`chaptersbody${embedded ? " embedded" : ""}`}>
+    <div className="chaptersbody embedded">
       <div className="chaptershead">
         <div>
           <div className="chapterstitle">Chapters</div>
           <div className="chapterssub">
-            Edit names and starts here; <b>Save changes</b> writes{" "}
-            <span className="mono">chapters.xml</span> and rebuilds{" "}
-            <span className="mono">qpfile.txt</span> from the same timestamps.
+            Saved to chapters.xml. The encoder puts a keyframe at the start of each one.
           </div>
         </div>
         <div className="chaptersactions">
@@ -336,21 +298,6 @@ function ChaptersScreen(
           >
             {importing ? "Importing…" : "Import from remux…"}
           </Button>
-          {!embedded ? (
-            <Button variant="ghost" disabled={locked || !dirty} onClick={discard}>
-              Discard
-            </Button>
-          ) : null}
-          {!embedded ? (
-            <Button
-              variant="primary"
-              disabled={!canSave}
-              title={saveTitle}
-              onClick={() => void save()}
-            >
-              {saving ? "Saving…" : "Save chapters + QP"}
-            </Button>
-          ) : null}
         </div>
       </div>
 
@@ -375,11 +322,13 @@ function ChaptersScreen(
               <b>{draft.rows.length}</b> {draft.rows.length === 1 ? "chapter" : "chapters"}
             </span>
             <span className="chapmetaitem">{frameRateLabel}</span>
-            <span className={`chapqpstate ${qpState}`}>
-              <i aria-hidden="true" />
-              <b>{qpTitle}</b>
-              <span>{qpDetail}</span>
-            </span>
+            {qp ? (
+              <span className={`chapqpstate ${qp.tone}`} role="status">
+                <i aria-hidden="true" />
+                <b>{qp.title}</b>
+                <span>{qp.detail}</span>
+              </span>
+            ) : null}
           </div>
           {notice ? (
             <div className="chapnotice" role="status">
@@ -396,10 +345,9 @@ function ChaptersScreen(
               The film's frame rate is unavailable. Chapters cannot regenerate qpfile.txt safely.
             </div>
           ) : null}
-          {hasEncodedVideo ? (
+          {hasEncodedVideo && dirty ? (
             <div className="chapwarning">
-              Video is already encoded. New chapter times update the mux input, but their QP entries only
-              force keyframes if you re-encode. The existing video is not changed.
+              The video is already encoded. New times change the chapters of the next mux; their keyframes need a new encode.
             </div>
           ) : null}
           <section className="card chapterscard" aria-label="Chapter list">
@@ -410,7 +358,6 @@ function ChaptersScreen(
                   <span>Start time</span>
                   <span>Chapter name</span>
                   <span>Frame</span>
-                  <span>QP entry</span>
                   <span />
                 </div>
                 <div className="chaplist">
@@ -448,35 +395,7 @@ function ChaptersScreen(
                         >
                           {frame !== null && frame !== undefined ? frame : "—"}
                         </span>
-                        <span
-                          className="chapqp mono"
-                          title="Exact line written to qpfile.txt for this chapter."
-                        >
-                          {frame !== null && frame !== undefined ? `${frame} I` : "—"}
-                        </span>
                         <span className="chaprowactions">
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="chapicon"
-                            disabled={locked || index === 0}
-                            title="Move chapter up"
-                            aria-label={`Move chapter ${index + 1} up`}
-                            onClick={() => moveRow(index, -1)}
-                          >
-                            <Icon name="arrowUp" size={13} />
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="chapicon"
-                            disabled={locked || index === draft.rows.length - 1}
-                            title="Move chapter down"
-                            aria-label={`Move chapter ${index + 1} down`}
-                            onClick={() => moveRow(index, 1)}
-                          >
-                            <Icon name="arrowDown" size={13} />
-                          </Button>
                           <Button
                             size="sm"
                             variant="ghost"
@@ -518,20 +437,11 @@ function ChaptersScreen(
                   <Icon name="plus" size={13} /> Add chapter
                 </Button>
                 <span className="note">
-                  Frame and QP entry update as you type. Chapter starts must stay in ascending order.
+                  Each start must come after the one before it.
                 </span>
               </div>
             ) : null}
           </section>
-          <div className="chapfootnote">
-            <span>
-              QP rule: <span className="mono">round(start × fps) I</span>, plus{" "}
-              <span className="mono">0 I</span> if no chapter starts at zero.
-            </span>
-            <span>
-              Save also keeps the previous pair in <span className="mono">.backup</span>.
-            </span>
-          </div>
         </>
       ) : null}
     </div>

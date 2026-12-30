@@ -4,10 +4,41 @@ import {
   deinterlaceArgs,
   deinterlaceChange,
   deinterlaceSummary,
+  fpsRatio,
   interlaceScanTime,
+  outputVideo,
   parseDeinterlace,
   parseInterlaceScan,
 } from "../deinterlace";
+import { testFilm } from "../../test/testFilm";
+import { qpFramesFromStarts } from "../chapters";
+
+describe("the frame rate of the encode", () => {
+  const film = (deinterlace: unknown, codec: "x264" | "x265" = "x264", bake = false) =>
+    testFilm({ codec, video: { filters: { deinterlace } }, info: { fps: "30000/1001", frames: 1001 } }, { state: { codec, bake, info: { width: 1920, height: 1080, fps: "30000/1001", frames: 1001 } } });
+
+  it.each([
+    ["no deinterlacing", null, 1],
+    ["TIVTC", { method: "tivtc" }, 4 / 5],
+    ["TIVTC that only matches fields", { method: "tivtc", decimate: false }, 1],
+    ["QTGMC", { method: "qtgmc" }, 1],
+    ["QTGMC at twice the rate", { method: "qtgmc", fpsdivisor: 1 }, 2],
+    ["an old method-only value", "tivtc", 4 / 5],
+    ["another method", { method: "bwdif" }, 1],
+  ])("%s", (_name, setting, ratio) => expect(fpsRatio(film(setting))).toBe(ratio));
+
+  it("does not change for a baked Dolby Vision source, which exists with x265 only", () => {
+    expect(fpsRatio(film({ method: "tivtc" }, "x265", true))).toBe(1);
+    expect(fpsRatio(film({ method: "tivtc" }, "x264", true))).toBe(4 / 5);
+  });
+
+  it("gives the frames for the chapters: 10 minutes of telecined film is frame 14386, not 17982", () => {
+    const { fps, frames } = outputVideo(film({ method: "tivtc" }));
+    expect(fps).toBeCloseTo(24000 / 1001, 9);
+    expect(frames).toBe(800);
+    expect(qpFramesFromStarts([0, 600e9], fps!)).toEqual([0, 14386]);
+  });
+});
 
 describe("saved deinterlace settings", () => {
   it("reads old method-only values and the current QTGMC/TIVTC objects", () => {
