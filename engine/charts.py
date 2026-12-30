@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import json
 import subprocess
-import sys
 import time
 from pathlib import Path
 
@@ -13,7 +12,6 @@ from . import paths
 from .core import _file_sig, _read_json, atomic_write_text, progress_line
 from .config import fps_float
 from .probe import source_video_kbps
-from .proofs import ensure_film_proofs
 
 WIDTH, HEIGHT = 1920, 900
 LEFT, TOP, RIGHT, BOTTOM = 150, 90, 50, 80
@@ -169,27 +167,3 @@ def bitrate_plots(cfg, d, source=True):
         print("%s: average %.0f kb/s, peak %.0f kb/s" % (label.lower(), mean, peak))
         made.append(out)
     return made
-
-
-def cmd_plot(a):
-    """film plot: the bitrate of source and encode, and the charts of Dolby Vision and HDR10+ where there are any."""
-    from .config import load_film
-    from .hdr import hdr_plots
-    try:
-        import PIL  # noqa: F401
-    except ImportError:         # Pillow comes with VSView, in the VapourSynth Python
-        if Path(sys.executable).resolve() != Path(paths.VSPY).resolve() and paths.VSPY.is_file():
-            sys.exit(subprocess.run([str(paths.VSPY), str(paths.ENTRY)] + sys.argv[1:]).returncode)
-    cfg, d = load_film(a.dir)
-    source = getattr(a, "source", True)
-    out = bitrate_plots(cfg, d, source)
-    video = cfg.get("video") or {}
-    if video.get("dv") or video.get("hdr") or video.get("hdr10plus"):
-        out += hdr_plots(cfg, d, source=source)
-    for x in out:
-        print("plot: %s (%d KB)" % (x, x.stat().st_size // 1024 if x.is_file() else 0))
-    if out:
-        _, errors = ensure_film_proofs(cfg, d)
-        for problem in errors:
-            print("proof upload: %s" % problem)
-        print("plot proof links are saved under COMPS in the description")

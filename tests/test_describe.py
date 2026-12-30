@@ -9,8 +9,10 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -106,7 +108,9 @@ class DescribeCase(unittest.TestCase):
         self.media = self.root / "media"
         for folder in (self.work, self.tools, self.media):
             folder.mkdir()
-        for name, value in (("WORKROOT", self.work), ("TOOLS", self.tools), ("ENGINE_DIR", ROOT)):
+        self.network = mock.patch.object(proofs.request, "build_opener", side_effect=AssertionError("nothing may be uploaded")).start()
+        self.addCleanup(mock.patch.stopall)
+        for name, value in (("WORKROOT", self.work), ("TOOLS", self.tools), ("ENGINE_DIR", ROOT), ("VSPY", Path(sys.executable))):
             patcher = mock.patch.object(paths, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -1013,6 +1017,83 @@ class Proofs(DescribeCase):
         self.assertLess(text.index("plots1"), text.index("plots2"))
         self.assertLess(text.index("plots2"), text.index("bitrate1"))
         self.assertLess(text.index("bitrate1"), text.index("bitrate2"))
+
+    def test_only_the_explicit_command_uploads(self):
+        d = self.film()
+        self.plot_pair(d, "bitrate")
+        shown = self.show(d)
+        self.assertEqual(shown["plots_to_upload"], [{"dir": str(d), "kind": "bitrate", "label": "Bitrate", "started": False}])
+        self.save(d, {"notes": [{"text": "Mine."}]})
+        self.run_cli("descriere", "--dir", d)
+        with contextlib.redirect_stdout(io.StringIO()):
+            describe.refresh_description(d)                             # what the mux does
+        with mock.patch.object(describe, "bitrate_plots", return_value=[d / "plot_bitrate.png"]):
+            self.assertIn("--upload-plots", self.run_cli("plot", "--dir", d))
+        self.network.assert_not_called()
+        self.assertNotIn("proofs", read_film(d)["links"])
+
+    def fake_upload(self, *errors):
+        def upload(cfg, d, **_kw):
+            if not errors:
+                self.store_proof(d, "bitrate", "https://slow.pics/c/bitrate1")
+            return read_film(d), list(errors)
+        return mock.patch.object(proofs, "upload_film_proofs", side_effect=upload)
+
+    def test_the_upload_puts_the_link_in_the_description(self):
+        d = self.film()
+        self.plot_pair(d, "bitrate")
+        (d / "descriere.txt").write_text(FULL_TEXT, encoding="utf-8")      # from before the text had a hash
+        with self.fake_upload():
+            shown = self.show(d, "--upload-plots")
+        self.assertEqual((shown["plots_to_upload"], shown["proof_upload_errors"]), ([], []))
+        self.assertIn("https://slow.pics/c/bitrate1", self.text(d))
+        self.assertEqual(shown["current"], shown["text"])
+        self.assertFalse(shown["edited_by_hand"])
+
+    def test_the_upload_leaves_a_text_edited_by_hand_alone(self):
+        d = self.film()
+        self.plot_pair(d, "bitrate")
+        self.run_cli("descriere", "--dir", d)
+        mine = self.text(d).replace("Enjoy!", "Have fun!")
+        (d / "descriere.txt").write_text(mine, encoding="utf-8")
+        with self.fake_upload():
+            self.assertIn("https://slow.pics/c/bitrate1", self.show(d, "--upload-plots")["text"])
+        self.assertEqual(self.text(d), mine)
+
+    def test_a_failed_upload_is_reported(self):
+        d = self.film()
+        self.plot_pair(d, "bitrate")
+        with self.fake_upload("Film Bitrate: slow.pics HTTP 503"):
+            shown = self.show(d, "--upload-plots")
+            self.assertEqual(shown["proof_upload_errors"], ["Film Bitrate: slow.pics HTTP 503"])
+            self.assertEqual(len(shown["plots_to_upload"]), 1)
+            self.assertIn("503", self.fails("describe", "--upload-plots", "--dir", d))
+        self.fails("describe", "--upload-plots", "--save", "{}", "--dir", d)
+
+    def test_a_chart_built_later_updates_the_description(self):
+        """film plot measures the source, which can bring back the note about its bitrate."""
+        d = self.film(kbps=19606.31)
+        self.run_cli("descriere", "--dir", d)
+        source = Path(read_film(d)["source"])
+
+        def plots(_cfg, folder, _source=True):
+            charts.save_source_bitrate(folder, source, [25800.0])
+            return []
+
+        with mock.patch.object(describe, "bitrate_plots", side_effect=plots):
+            self.run_cli("plot", "--dir", d)
+        self.assertIn("is 76% of the source video bitrate", self.text(d))
+
+    def test_plots_of_the_encode_before_are_not_linked(self):
+        d = self.film()
+        self.plot_pair(d, "bitrate")
+        self.store_proof(d, "bitrate", "https://slow.pics/c/bitrate1")
+        self.assertIn("bitrate1", self.show(d)["text"])
+        later = time.time() + 60
+        os.utime(d / "x264.log", (later, later))
+        shown = self.show(d)
+        self.assertNotIn("bitrate1", shown["text"])
+        self.assertEqual(shown["plots_to_upload"], [])
 
     def test_an_old_saved_my_encode_plain_title_stays_source_vs_encode(self):
         d = self.film()

@@ -17,11 +17,10 @@ from .subsync import cmd_subs_brief, cmd_subs_check, cmd_subs_fix
 from .vpy import cmd_vpy, vdump_cli
 from .edges import cmd_autocrop, cmd_edges
 from .hdr import cmd_cll
-from .charts import cmd_plot
 from .compare import cmd_compare, cmd_cropview, cmd_link_add, cmd_view
 from .proofs import cmd_proof_add, cmd_reupscaled
 from .quality import cmd_test, cmd_teste, cmd_vmaf, cmd_worst
-from .describe import cmd_descriere, cmd_describe
+from .describe import cmd_descriere, cmd_describe, cmd_plot
 from .mux import cmd_mux, cmd_tags, cmd_verify
 from .state import JobScanError, cmd_jobs, cmd_next, cmd_state
 from .jobs_queue import cmd_queue
@@ -329,6 +328,8 @@ def main():
     dsc.add_argument("--save", nargs="?", const="", default=None, metavar="JSON|@FILE",
                      help='store the rows and write descriere.txt; without a value: the rows of --import')
     dsc.add_argument("--raw", default=None, metavar="TEXT|@FILE", help='write this text as it is (counts as edited by hand)')
+    dsc.add_argument("--upload-plots", action="store_true",
+                     help='upload the plots that have no slow.pics link yet, or finish an upload that stopped (nothing else uploads)')
     dsc.set_defaults(func=cmd_describe)
     pl = sub.add_parser("plot", parents=[common], help='charts of the source and the encode: bitrate over time, Dolby Vision, HDR10+')
     pl.add_argument("--source", action=argparse.BooleanOptionalAction, default=True, help='also the source graph (--no-source = encode only)')
