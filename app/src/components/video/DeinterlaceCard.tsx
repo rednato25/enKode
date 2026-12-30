@@ -1,5 +1,4 @@
-import type { VideoConfig } from "../../data/types";
-import { deinterlaceChange, deinterlaceSummary, interlaceScanTime, THOROUGH_SCENES } from "../../lib/deinterlace";
+import { deinterlaceChange, deinterlaceSummary, fieldState, interlaceScanTime, THOROUGH_SCENES } from "../../lib/deinterlace";
 import { Button } from "../Button";
 import { Menu } from "../Menu";
 import type { CheckedVideoCardProps } from "./types";
@@ -9,17 +8,6 @@ interface DeinterlaceCardProps extends CheckedVideoCardProps {
   onAnalyze: () => void;
   onAnalyzeThorough: () => void;
   onApply: () => void;
-}
-
-/**
- * Nothing to decide: no deinterlacer is on, and the scan found a progressive
- * film. `film new` scans every source that can be interlaced, so no saved scan
- * means a progressive one.
- */
-export function isProgressive(config: Pick<VideoConfig, "deinterlace" | "interlaceScan"> | undefined): boolean {
-  if (!config || config.deinterlace) return false;
-  const scan = config.interlaceScan;
-  return !scan || (scan.sure && !scan.recommended);
 }
 
 export function DeinterlaceCard({ film, dirty, blockedReason, onAnalyze, onAnalyzeThorough, onApply }: DeinterlaceCardProps) {
@@ -33,15 +21,35 @@ export function DeinterlaceCard({ film, dirty, blockedReason, onAnalyze, onAnaly
     title: reason ?? "A firmer answer, about 30 seconds.",
   };
 
-  if (isProgressive(film.videoConfig)) {
+  const state = fieldState(film);
+  if (state !== "decide") {
+    const analyzed = state === "progressive";
     return (
       <section className="card videocard deinterlaceline" id="video-deinterlace" aria-labelledby="video-deinterlace-title">
         <h2 id="video-deinterlace-title">Deinterlace</h2>
-        <span title={scan ? scan.text : "The source is marked as progressive."}>Progressive, nothing to do</span>
+        <span
+          title={
+            scan?.text ?? (analyzed ? "Film at 24 fps, UHD and HDR sources are progressive." : "This source can be interlaced or telecined.")
+          }
+        >
+          {analyzed ? "Progressive, nothing to do" : "Not analyzed"}
+        </span>
+        {analyzed ? null : (
+          <Button
+            size="sm"
+            disabled={Boolean(reason)}
+            title={reason ?? "Measure 40 scenes of the source before the tests. Changes nothing."}
+            onClick={onAnalyze}
+          >
+            Analyze fields
+          </Button>
+        )}
         <Menu
           label="More deinterlace actions"
           items={[
-            { label: scan ? "Analyze again" : "Analyze fields", onSelect: onAnalyze, disabled: Boolean(reason), title: reason },
+            ...(analyzed
+              ? [{ label: scan ? "Analyze again" : "Analyze fields", onSelect: onAnalyze, disabled: Boolean(reason), title: reason }]
+              : []),
             thorough,
           ]}
         />

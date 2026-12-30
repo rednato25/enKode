@@ -15,8 +15,9 @@ interface ReleaseFactsProps {
 export function ReleaseFacts({ film, busy, blockedReason, onRun, onOpenTab }: ReleaseFactsProps) {
   const report = finalQualityReport(film);
   const verdict = report && qualityVerdict(report);
-  // The IDs belong to the mux: after a change the final MKV still has the old ones.
-  const canWrite = film.hasFinal && film.finalFreshness?.mux_stale && !idsState(film).missing;
+  // The IDs belong to the mux: after a change the final MKV still has the old ones. Null is a final made before
+  // the engine tracked changes, which may lack them too.
+  const canWrite = film.hasFinal && film.finalFreshness?.mux_stale !== false && !idsState(film).missing;
   return (
     <div className="relfacts">
       <IdsLine film={film} onChange={() => onOpenTab("mux")}>

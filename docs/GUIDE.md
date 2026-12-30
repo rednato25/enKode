@@ -29,7 +29,7 @@ Select the film, open the tab, change the value, then press **Save** (`Ctrl+S`).
 | Grain, banding and detail | **Video → Encoder details → Tune**. The ⓘ next to each field says when to change it |
 | Any other encoder option | **Video → Encoder details**: fields for the common ones, and **Extra flags** for the rest, for example `--deblock -2:-2`. These win over the built-in ones |
 | Dolby Vision FEL and light levels | **Video → Encoder details → HDR** |
-| Interlaced or telecined film | **Video → Deinterlace**. A progressive film says **nothing to do**; the three dots analyze it again |
+| Interlaced or telecined film | **Video → Deinterlace**. A progressive film says **nothing to do**. **Not analyzed** means the source could be interlaced (25 or 29.97 fps): press **Analyze fields** before the tests |
 | Dirty lines | **Video → Dirty lines → Detect**, then **View before/after**. Detect takes a minute or two and also finds lines that are only there in a part of the film. It asks first when it would replace fixes you wrote |
 | Dirty lines on some frames only | **Add part…**, the first and last frame as VSView shows them, and the fix, for example `clip = awf.bbmod(clip, left=2, thresh=100, blur=200)`. `copy_edges(clip, left=1)` copies a black line from its neighbour, `pass` leaves the frames as they are |
 | A chart of the bitrate | Made automatically after the final mux (under **Final → Checks and tools → Tools**); **Build charts** rebuilds them on demand |

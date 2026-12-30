@@ -263,7 +263,7 @@ describe("mux and encode", () => {
 
   /** Alpha has a finished video at CRF 18 and no final MKV. */
   function finishedVideo() {
-    fake.engineFeatures = [...REQUIRED_FEATURES, "encode_resume"];
+    fake.engineFeatures = [...REQUIRED_FEATURES, "encode_resume", "encode_reuse_only"];
     const stats = { frames: 164889, fps: 20, kbps: 18000, b_qp: 18.3 };
     const [film] = fake.films;
     film.bundle.encodeJson = JSON.stringify({ rc: "crf", crf: 18, started: "2026-12-22 19:00", finished: "2026-12-22 21:00", stats });
@@ -278,6 +278,45 @@ describe("mux and encode", () => {
     await user.click(screen.getByRole("button", { name: "Resume audio + mux" }));
     await user.click(within(await dialog("Resume audio + mux?")).getByRole("button", { name: "Resume" }));
     expect(actionFor("encode")?.args).toEqual(["encode", "--dir", ALPHA_DIR, "--crf", "18", "--reuse-only"]);
+  });
+
+  it("keeps what was typed on Encode while the IDs are added on Mux", async () => {
+    finishedVideo();
+    const user = await renderApp();
+    await user.click(tab("Encode"));
+    await user.click(screen.getByRole("button", { name: "Encode again…" }));
+    const crf = () => screen.getByLabelText<HTMLInputElement>("CRF");
+    const goesOn = () => screen.getByRole<HTMLInputElement>("checkbox", { name: "Continue with audio and mux" });
+    await user.clear(crf());
+    await user.type(crf(), "19.5");
+    await user.click(screen.getByRole("button", { name: "Start encode" }));
+    await user.click(within(await dialog("Encode again?")).getByRole("button", { name: "Change" }));
+    await waitFor(() => expect(activeTab()).toBe("Mux"));
+    await user.click(tab("Encode"));
+    expect(crf().value).toBe("19.5");
+    await user.click(goesOn());
+    await user.click(sidebarFilm("Beta Film"));
+    await user.click(sidebarFilm("Alpha Film"));
+    expect([crf().value, goesOn().checked]).toEqual(["19.5", false]);
+    // Another rate was saved meanwhile: the draft was typed over the old one.
+    await user.click(tab("Audio"));
+    fake.films[0] = { ...fake.films[0], state: { ...fake.films[0].state, crf: 17 } };
+    fake.jobs = [engineJob({ dir: BETA_DIR, folder: BETA })];
+    await advance(9000);
+    await user.click(tab("Encode"));
+    expect(screen.queryByLabelText("CRF")).toBeNull();
+    expect(screen.getByRole("button", { name: "Encode again…" })).toBeTruthy();
+  });
+
+  it("forgets the draft once the encode starts", async () => {
+    finishedVideo();
+    const user = await renderApp();
+    await user.click(tab("Encode"));
+    await user.click(screen.getByRole("button", { name: "Encode again…" }));
+    await user.click(screen.getByRole("button", { name: "Start encode" }));
+    await user.click(within(await dialog("Encode again?")).getByRole("button", { name: "Encode again" }));
+    await waitFor(() => expect(actionFor("encode")).toBeTruthy());
+    expect(screen.queryByRole("button", { name: "Back to the finished encode" })).toBeNull();
   });
 
   it("asks before it encodes over the finished video, also without audio and mux", async () => {

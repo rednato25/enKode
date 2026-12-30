@@ -84,6 +84,27 @@ export function deinterlaceChange(
   return sameSetting(scan.recommended, current ?? null) ? "same" : "apply";
 }
 
+/**
+ * can_be_interlaced in engine/interlace.py, from what film.json keeps: 25 and
+ * 29.97 fps up to 1080 lines, not HDR. Film at 24 fps and UHD are progressive.
+ */
+export function canBeInterlaced(film: Pick<Film, "sourceInfo" | "hasHdr">): boolean {
+  const fps = parseFps(film.sourceInfo?.fps);
+  // An unknown rate is not a promise.
+  if (fps === null) return !film.hasHdr;
+  return fps > 24.5 && fps < 31 && (film.sourceInfo?.height ?? 0) <= 1088 && !film.hasHdr;
+}
+
+export type FieldState = "progressive" | "unknown" | "decide";
+
+/** What the Video page says about the fields: nothing to do, not analyzed yet, or something to look at. */
+export function fieldState(film: Pick<Film, "videoConfig" | "sourceInfo" | "hasHdr">): FieldState {
+  const { deinterlace: setting, interlaceScan: scan } = film.videoConfig ?? {};
+  if (setting) return "decide";
+  if (scan) return scan.sure && !scan.recommended ? "progressive" : "decide";
+  return canBeInterlaced(film) ? "unknown" : "progressive";
+}
+
 /** Engine arguments: normal or thorough analysis, or applying the saved answer without measuring again. */
 export function deinterlaceArgs(filmDir: string, action: "analyze" | "thorough" | "apply"): string[] {
   if (action === "apply") return ["deinterlace", "--apply-saved", "--dir", filmDir];

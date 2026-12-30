@@ -18,6 +18,9 @@ interface EncodeStartScreenProps {
   /** The engine records when the CRF was chosen. */
   rateKnown: boolean;
   queue: EncodeQueueState;
+  /** Typed before this page was left for another tab. */
+  draft?: { rate?: string; noMux?: boolean };
+  onDraft?: (patch: { rate?: string; noMux?: boolean }) => void;
   onStart: (options: { crf: string | null; noMux: boolean }) => void;
   onQueue: (options: { crf: string | null }) => void;
   onOpenQueue: () => void;
@@ -34,6 +37,8 @@ export function EncodeStartScreen({
   reencode = false,
   rateKnown,
   queue,
+  draft,
+  onDraft,
   onStart,
   onQueue,
   onOpenQueue,
@@ -43,8 +48,12 @@ export function EncodeStartScreen({
 }: EncodeStartScreenProps) {
   const bitrate = isBitrateFilm(film);
   // Follows film.json (tests, Batch) until the user types.
-  const { draft: rate, setDraft: setRate } = useRebasedDraft(savedRate(film));
-  const [noMux, setNoMux] = useState(false);
+  const { draft: rate, setDraft } = useRebasedDraft(savedRate(film), draft?.rate);
+  const setRate = (next: string) => {
+    setDraft(next);
+    onDraft?.({ rate: next });
+  };
+  const [noMux, setNoMux] = useState(draft?.noMux ?? false);
 
   const typed = parseRate(film, rate);
   const { problems } = hdrSummary(film);
@@ -123,7 +132,10 @@ export function EncodeStartScreen({
           </ol>
           {waits || queue.position ? null : (
             <label className="check">
-              <input type="checkbox" checked={!noMux} onChange={(event) => setNoMux(!event.target.checked)} />
+              <input type="checkbox" checked={!noMux} onChange={(event) => {
+                  setNoMux(!event.target.checked);
+                  onDraft?.({ noMux: !event.target.checked });
+                }} />
               Continue with audio and mux
             </label>
           )}

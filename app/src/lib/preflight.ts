@@ -2,7 +2,7 @@ import type { AudioTrackData, Film, SubtitleTrackData } from "../data/types";
 import { audioOutput } from "./audioForm";
 import { parseFilmCheck } from "./batch";
 import type { CommandResult } from "./bridge";
-import { encodedRateText, rateText } from "./filmSettings";
+import { encodedRate, encodedRateText, rateText } from "./filmSettings";
 
 export type PreflightMode = "mux" | "encode" | "queue" | "queueMux";
 
@@ -27,9 +27,27 @@ export interface PreflightScope {
   noMux?: boolean;
 }
 
+/** An interrupted encode leaves a file too, but nothing worth keeping. */
+const hasFinishedVideo = (film: Film) => Boolean(film.videoReady) && !film.encode?.interrupted && !film.encode?.running;
+
 /** Starting this encode replaces a finished video. */
 export const overwritesVideo = (film: Film, mode: PreflightMode, { resume }: PreflightScope = {}): boolean =>
-  mode === "encode" && !resume && Boolean(film.videoReady);
+  mode === "encode" && !resume && hasFinishedVideo(film);
+
+/** Why the queue will not keep the finished video; null when it does, or when there is none. `film` has the CRF being queued. */
+function replacedByQueue(film: Film): string | null {
+  if (!hasFinishedVideo(film)) return null;
+  const made = encodedRate(film);
+  const same =
+    !made || (film.encodeRc === "2pass" ? made.bitrate === film.encodeBitrate : made.crf === (film.encodeCrf ?? null));
+  if (!same) return `The finished video has ${encodedRateText(film)}. It is replaced by a new encode with ${rateText(film)}.`;
+  return film.finalFreshness?.video_stale
+    ? "Video settings changed after the last encode, so the finished video is replaced by a new one."
+    : null;
+}
+
+/** `film check` tries the mux on two seconds. `film encode --no-mux` does not, so this does not stop it. */
+const TRIAL_MUX = /^the mux would fail after the encode/i;
 
 /** What stands in the way of a mux, an encode or a queue entry. `check` is `film check`. */
 export function preflightReport(
@@ -42,17 +60,16 @@ export function preflightReport(
   const warnings: string[] = [];
   if (overwritesVideo(film, mode, scope)) {
     warnings.push("The finished video is overwritten. It cannot be brought back.");
-  } else if (mode === "queue" && film.videoReady && film.finalFreshness?.video_stale) {
-    warnings.push("Video settings changed after the last encode, so the finished video is encoded again and overwritten.");
   }
+  const replaced = mode === "queue" ? replacedByQueue(film) : null;
+  if (replaced) warnings.push(replaced);
   if (check) {
     const found = parseFilmCheck(`${check.stdout}\n${check.stderr}`);
-    // Audio, subtitles and the disk for the mux do not stop an encode that ends with the video.
-    (scope.noMux ? warnings : problems).push(...found.errors);
+    for (const error of found.errors) (scope.noMux && TRIAL_MUX.test(error) ? warnings : problems).push(error);
     warnings.push(...found.warnings);
     if (check.code !== 0 && !found.errors.length) {
       const text = `${check.stdout}\n${check.stderr}`.trim().slice(-400);
-      (scope.noMux ? warnings : problems).push(`The film check failed (code ${check.code ?? "?"}).${text ? ` ${text}` : ""}`);
+      problems.push(`The film check failed (code ${check.code ?? "?"}).${text ? ` ${text}` : ""}`);
     }
   }
   if (scope.noMux) return { problems, warnings: [...new Set(warnings)] };

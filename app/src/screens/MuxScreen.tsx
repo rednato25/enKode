@@ -243,7 +243,7 @@ export function MuxScreen({
               if (changed.length) void onSave(changed);
             }}
           />
-          {film.hasFinal && film.finalFreshness?.mux_stale && !pairs.length && savedTags.imdb && savedTags.tmdb && onWriteIds ? (
+          {film.hasFinal && film.finalFreshness?.mux_stale !== false && !pairs.length && savedTags.imdb && savedTags.tmdb && onWriteIds ? (
             <p className="dhint">
               Changed only the IDs?{" "}
               <button type="button" className="linkbutton" disabled={busy || Boolean(blockedReason)} title={blockedReason ?? "film tags"} onClick={onWriteIds}>

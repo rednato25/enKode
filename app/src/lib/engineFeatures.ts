@@ -12,6 +12,9 @@ export const supportsAutoTests = (features: Features) =>
 export const resumesEncodes = (features: Features) =>
   features.has("encode_resume") || features.has("copy_settings");
 
+/** `film encode --reuse-only` fails instead of encoding over a finished video. */
+export const supportsReuseOnly = (features: Features) => features.has("encode_reuse_only");
+
 /** `film test --chunks` keeps the scenes apart and state says what they are. */
 export const supportsTestSample = (features: Features) => features.has("test_sample");
 

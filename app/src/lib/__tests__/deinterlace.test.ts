@@ -4,6 +4,7 @@ import {
   deinterlaceArgs,
   deinterlaceChange,
   deinterlaceSummary,
+  fieldState,
   fpsRatio,
   interlaceScanTime,
   outputVideo,
@@ -12,6 +13,31 @@ import {
 } from "../deinterlace";
 import { testFilm } from "../../test/testFilm";
 import { qpFramesFromStarts } from "../chapters";
+
+describe("fieldState", () => {
+  const film = (fps: string, json: object = {}, height = 1080) =>
+    testFilm({ info: { fps, height }, ...json }, { state: { info: { width: 1920, height, fps, frames: 1000 } } });
+  const scan = (sure: boolean, recommended: object | null) => ({ interlace_scan: { text: "x", sure, recommended } });
+
+  it.each([
+    ["24000/1001", "progressive"],
+    ["24/1", "progressive"],
+    ["25/1", "unknown"],
+    ["30000/1001", "unknown"],
+    ["50/1", "progressive"],
+  ])("%s without a scan is %s", (fps, state) => expect(fieldState(film(fps))).toBe(state));
+
+  it("does not suspect UHD or HDR", () => {
+    expect(fieldState(film("25/1", {}, 2160))).toBe("progressive");
+    expect(fieldState({ ...film("25/1"), hasHdr: true })).toBe("progressive");
+  });
+
+  it("believes a scan and a setting before the rate", () => {
+    expect(fieldState(film("25/1", scan(true, null)))).toBe("progressive");
+    expect(fieldState(film("24/1", scan(false, null)))).toBe("decide");
+    expect(fieldState(film("24/1", { video: { filters: { deinterlace: { method: "tivtc" } } } }))).toBe("decide");
+  });
+});
 
 describe("the frame rate of the encode", () => {
   const film = (deinterlace: unknown, codec: "x264" | "x265" = "x264", bake = false) =>

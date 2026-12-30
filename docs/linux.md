@@ -76,7 +76,6 @@ defaults, durations and FLAC encoder signatures, subtitles/chapters, film.json
 and encode logs, the starved-bitrate rule, plan.txt CRF result, `_releases.csv`,
 attachments and container tags. Tool resolution uses the same `tool_paths.json`,
 with `ffprobe`/`mkvmerge`/`mkvextract`/`mkvpropedit` falling back to `PATH`.
-Windows-specific behaviour of the PS1 script is retained on Windows.
 
 ### 5. Compare tool without PowerShell
 

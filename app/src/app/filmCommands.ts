@@ -27,16 +27,18 @@ export interface EncodeOptions {
   noMux: boolean;
   /** Encode again although a finished video with the same settings exists. */
   force?: boolean;
-  /** Only audio and mux are left: the engine fails instead of encoding over the finished video. */
+  /** Only audio and mux are left. Offered only while the video fits the settings of the film. */
   resume?: boolean;
+  /** The engine can promise not to encode when it resumes. */
+  reuseOnly?: boolean;
 }
 
 export function encodeArgs(filmDir: string, options: EncodeOptions): string[] {
   const args = ["encode", "--dir", filmDir];
   if (options.crf !== null) args.push("--crf", options.crf);
   if (options.noMux) args.push("--no-mux");
-  if (options.resume) args.push("--reuse-only");
-  else if (options.force) args.push("--force");
+  if (options.resume && options.reuseOnly) args.push("--reuse-only");
+  if (options.force && !options.resume) args.push("--force");
   return args;
 }
 

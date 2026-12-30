@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Film } from "../../data/types";
 import { detectedLines, handWritten, lostLines } from "../../lib/dirtyLines";
+import { checkVideoDraft, videoDraft } from "../../lib/videoForm";
 import { fake } from "../../test/fakeBridge";
 import { testFilm } from "../../test/testFilm";
 import { VideoScreen } from "../VideoScreen";
@@ -87,6 +88,22 @@ describe("hand-written dirty lines", () => {
   });
 });
 
+describe("parts of the film", () => {
+  const errors = (deinterlace: object | null, to: number) => {
+    const film = testFilm({ video: { filters: { deinterlace, edges: [], edge_ranges: [{ from: 0, to, lines: ["pass"] }] } } });
+    film.sourceInfo = { ...film.sourceInfo!, frames: 1000 };
+    return checkVideoDraft(film, film.videoConfig!, videoDraft(film.videoConfig!)).errors;
+  };
+
+  it("count the frames of the encode, not of the source", () => {
+    expect(errors(null, 999)).toEqual([]);
+    expect(errors(null, 1000)[0]).toContain("the last frame of the film is 999");
+    expect(errors({ method: "tivtc" }, 799)).toEqual([]);
+    expect(errors({ method: "tivtc" }, 900)[0]).toContain("the last frame of the film is 799");
+    expect(errors({ method: "qtgmc", fpsdivisor: 1 }, 1999)).toEqual([]);
+  });
+});
+
 describe("Encoder details", () => {
   const section = () => document.querySelector<HTMLDetailsElement>(".encoderdetails")!;
   const summary = () => section().querySelector("summary")!.textContent;
@@ -126,6 +143,16 @@ describe("Deinterlace", () => {
   const scanned = (scan: object | null, deinterlace: object | null = null) =>
     testFilm({ video: { filters: { deinterlace } }, ...(scan ? { interlace_scan: scan } : {}) });
   const line = "Progressive, nothing to do";
+
+  it("says that a 25 fps source was not analyzed, with the button to do it", async () => {
+    const onAnalyzeDeinterlace = vi.fn();
+    const film = scanned(null);
+    render(video({ ...film, sourceInfo: { ...film.sourceInfo!, fps: "25/1" } }, { onAnalyzeDeinterlace }));
+    expect(screen.queryByText(line)).toBeNull();
+    expect(screen.getByText("Not analyzed")).toBeTruthy();
+    await userEvent.setup().click(button("Analyze fields"));
+    expect(onAnalyzeDeinterlace).toHaveBeenCalled();
+  });
 
   it("is one line for a progressive film, and a card when there is something to decide", () => {
     const view = render(video(scanned(null)));

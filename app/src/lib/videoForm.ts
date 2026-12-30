@@ -1,4 +1,5 @@
 import type { Film, VideoConfig } from "../data/types";
+import { outputVideo } from "./deinterlace";
 import { validateExtraFlags, type Codec } from "./encoderOptions";
 import { activeSize, autoTargetSize, type Crop, type VideoSize } from "./videoGeometry";
 
@@ -198,6 +199,9 @@ export function checkVideoDraft(film: Film, config: VideoConfig, draft: VideoDra
   const canBake = Boolean(film.isP7Fel) && film.codec === "x265";
   const extra = validateExtraFlags(draft.x265Extra);
 
+  // The parts count the frames after deinterlacing, as VSView shows them.
+  const { frames } = outputVideo({ ...film, videoConfig: { ...config, bake: draft.bake } });
+
   const errors: string[] = [];
   if (!crop) errors.push("Crop needs four whole numbers: left, right, top, bottom.");
   else if (source?.width && !active) errors.push("This crop leaves no picture.");
@@ -210,7 +214,7 @@ export function checkVideoDraft(film: Film, config: VideoConfig, draft: VideoDra
   }
   if (draft.bake && !canBake) detailErrors.push("FEL bake needs a Dolby Vision P7 FEL source and x265. Turn it off.");
   detailErrors.push(...tuneErrors(draft, film.codec), ...extra.errors);
-  errors.push(...detailErrors, ...rangeErrors(draft.edgeRanges, source?.frames));
+  errors.push(...detailErrors, ...rangeErrors(draft.edgeRanges, frames));
 
   const pairs = changedPairs(film, config, draft);
   const changed = new Set(pairs.map((pair) => pair.split("=", 1)[0]));
