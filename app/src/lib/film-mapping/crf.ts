@@ -7,6 +7,9 @@ interface RawPoints {
   src_kbps?: unknown;
   points?: unknown;
   recommended?: unknown;
+  /** The CRF of ratio 1.0, and whether the 75% limit moved the recommendation away from it. */
+  ratio_crf?: unknown;
+  limited?: unknown;
 }
 
 function parsePoints(text: string | null): RawPoints {
@@ -87,7 +90,11 @@ export function crfModelFor(
     typeof raw.recommended === "number" ? raw.recommended : tests?.applyCrf ? Number(tests.applyCrf) : null;
   const base = buildCrfModel({ points, codec, srcKbps, seconds });
   const calibration = base ? calibrationFromText(bundle.testsResultTxt ?? "", base) : null;
-  const model = base ? buildCrfModel({ points, codec, srcKbps, seconds, calibration, recommended }) : null;
+  const ratioCrf = typeof raw.ratio_crf === "number" || raw.ratio_crf === null ? raw.ratio_crf : undefined;
+  const limited = typeof raw.limited === "boolean" ? raw.limited : undefined;
+  const model = base
+    ? buildCrfModel({ points, codec, srcKbps, seconds, calibration, recommended, ratioCrf, limited })
+    : null;
   cache.set(state.dir, { key, model });
   return model;
 }
