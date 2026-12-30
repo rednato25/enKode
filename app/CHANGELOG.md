@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.0 (2026-12-30)
+
+**Tests**
+- Every variant is compared with the film settings **at the same bitrate**: "5% fewer bits for the same VMAF", "5% more", or the same. A variant that only spends more bits no longer looks better. It uses the tests a film already has; the film settings need two tests, one of them near the bitrate of the variant.
+- FEL films are tested with the FEL baked in, like the final encode; before, tests saw only the base layer. The comparison in VSView shows the baked source too. A sample cut by an older version stays on the base layer, so its tests stay comparable; a new sample is baked.
+
+**Description**
+- The notes under **VIDEO**, **AUDIO**, **SUBTITLES** and **OTHER NOTES** have bullets again, and the title, **FILE NAME** and **BITRATE** are red like the other titles.
+- A film without a saved title shows its whole name: *L'Armée des ombres* was cut to "L". Letters with accents stay in **FILE NAME**.
+- **Add repack reason** is always there, above the sources. When the release name does not say `REPACK` yet, the form reminds you.
+
 ## 0.10.1 (2026-12-30)
 
 - The release description has one style from top to bottom: a red **▼ TITLE** and plain text under it, without boxes, bullets or a color per part. The parts are **SOURCES**, **VIDEO**, **AUDIO**, **SUBTITLES**, **OTHER NOTES**, **COMPARISONS** and the logs, with **REPACK REASON** first for a repack.

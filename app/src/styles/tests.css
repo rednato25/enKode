@@ -116,6 +116,22 @@
   margin-top: 3px;
 }
 
+.testgain {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 400;
+}
+
+.testgain.better {
+  color: var(--green);
+}
+
+.testgain.worse {
+  color: var(--amber);
+}
+
 .teststable tr.stale td {
   color: var(--dim);
 }

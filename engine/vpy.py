@@ -155,11 +155,52 @@ def source_lines(cfg, joined=False):
     return out
 
 
-def build_vpy(cfg, src=None, fmt=None, view=None, scene_frames=0, scene_starts=None):
+def _bake_plugin_lines():
+    """Load what the bake needs: MapDolbyVision (vs-placebo + vs-nlq) or felbaker."""
+    plugins = (("bs", paths.BESTSOURCE), ("placebo", paths.PLACEBO), ("vsnlq", paths.VSNLQ)) if bake_method() == "map" else (
+        ("bs", paths.BESTSOURCE), ("fel", paths.FEL))
+    return ["for _m, _d in (%s):" % ", ".join('("%s", %s)' % (name, _py_str(path)) for name, path in plugins),
+            "    if not hasattr(core, _m):",
+            "        core.std.LoadPlugin(_d, altsearchpath=True)"]
+
+
+def _scene_lines(cfg, scene_frames, els=None):
+    """`clip` = the scenes of a test sample, SRC in the script. els: their enhancement layers, for a FEL bake."""
+    fps = Fraction(str((cfg.get("info") or {}).get("fps") or "24000/1001"))
+    rate = "clip = core.std.AssumeFPS(clip, fpsnum=%d, fpsden=%d)" % (fps.numerator, fps.denominator)
+    if not els:
+        return ["clip = core.std.Splice([core.bs.VideoSource(p)[:%d] for p in SRC])" % scene_frames, rate]
+    out = ["# FEL bake of the scenes: BL + EL -> 12-bit, the same as bake.vpy does for the film",
+           "EL = [%s]" % ", ".join(_py_str(p) for p in els)]
+    out += _bake_plugin_lines()
+    out += ["_bl = [core.bs.VideoSource(p) for p in SRC]",
+            "_el = [core.bs.VideoSource(p) for p in EL]",
+            "for _p, _b, _e in zip(SRC, _bl, _el):",
+            "    if _b.num_frames != _e.num_frames:",
+            '        raise RuntimeError("%s: the base layer has %d frames, the FEL %d" % (_p, _b.num_frames, _e.num_frames))',
+            # joined before the bake: one renderer for the whole sample, not one for every scene
+            "_bl = core.std.Splice([c[:%d] for c in _bl])" % scene_frames,
+            "_el = core.std.Splice([c[:%d] for c in _el])" % scene_frames]
+    if bake_method() == "map":
+        out += ["import awsmfunc as awf", "clip = awf.MapDolbyVision(_bl, _el)"]
+    else:
+        out += ["_el = core.resize.Spline16(_el, width=_bl.width, height=_bl.height)",
+                "clip = core.fel.Bake(_bl, _el, no_resample=1)"]
+    return out + ['clip = core.std.SetFrameProp(clip, prop="_Range", intval=0)', rate]
+
+
+def build_sample_source(cfg, src, scene_frames, els):
+    """The baked scenes of a test sample without crop and filters: the source tab of the test comparison."""
+    return "\n".join(["import vapoursynth as vs", "core = vs.core", "SRC = [%s]" % ", ".join(_py_str(p) for p in src)]
+                     + _scene_lines(cfg, scene_frames, els) + ["clip.set_output()", ""])
+
+
+def build_vpy(cfg, src=None, fmt=None, view=None, scene_frames=0, scene_starts=None, els=None):
     """The VapourSynth script of a film. A list as `src` is a test sample: the first scene_frames frames of each file.
 
     They are joined here and not in one MKV: the scenes of many Blu-rays start on an open-GOP keyframe, and a decoder
-    that reads them as one stream drops up to a few seconds after every join."""
+    that reads them as one stream drops up to a few seconds after every join.
+    els: the enhancement layer of each scene, when the film is baked."""
     v = cfg["video"]
     f = v.get("filters") or {}
     codec = cfg.get("codec", "x265")
@@ -196,9 +237,7 @@ def build_vpy(cfg, src=None, fmt=None, view=None, scene_frames=0, scene_starts=N
     out += _filter_plugins(f)
     out.append("")
     if scenes:
-        fps = Fraction(str((cfg.get("info") or {}).get("fps") or "24000/1001"))
-        out.append("clip = core.std.Splice([core.bs.VideoSource(p)[:%d] for p in SRC])" % scene_frames)
-        out.append("clip = core.std.AssumeFPS(clip, fpsnum=%d, fpsden=%d)" % (fps.numerator, fps.denominator))
+        out += _scene_lines(cfg, scene_frames, els)
     else:
         out.append(opened[2] if whole else "clip = core.bs.VideoSource(SRC)")
     out += source_lines(cfg, joined=bool(scenes))

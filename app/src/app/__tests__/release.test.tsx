@@ -128,6 +128,12 @@ describe("description form", () => {
   it("asks for the reason of a repack, and shows it above everything", async () => {
     await openFinal();
     expect(screen.queryByLabelText("Repack reason")).toBeNull();
+    const first = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await first.click(screen.getByRole("button", { name: "Add repack reason" }));
+    expect(document.activeElement).toBe(screen.getByLabelText("Repack reason"));
+    expect(screen.getByText(/does not say REPACK yet/)).toBeTruthy();
+    await first.click(screen.getByRole("button", { name: "Remove the repack reason" }));
+    expect(screen.queryByLabelText("Repack reason")).toBeNull();
     cleanup();
     resetDescriptionSessions();
     engine = { ...engine, name: "Film.1990.1080p.REPACK.BluRay.x264-Clear" };

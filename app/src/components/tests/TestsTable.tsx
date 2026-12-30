@@ -3,6 +3,7 @@ import { isBitrateFilm, RATIO_HELP } from "../../lib/batch";
 import { encodedRate } from "../../lib/filmSettings";
 import { BFRAMES_TITLE, bframesAdvice } from "../../lib/film-mapping/progress";
 import { describeTestSetting, filmTuneText, filmValueFor } from "../../lib/testSettings";
+import { variantGainText, variantGainTitle } from "../../lib/variantGain";
 import { Button } from "../Button";
 import { Icon } from "../Icon";
 
@@ -96,6 +97,18 @@ export function TestsTable({ film, rows, disabled, chosen, onUseCrf, onUseSettin
                           </span>
                         );
                       })}
+                    </span>
+                  ) : null}
+                  {row.gain ? (
+                    <span className={`testgain ${row.gain.verdict}`} title={variantGainTitle(row.gain)}>
+                      {variantGainText(row.gain)}
+                    </span>
+                  ) : row.gain === null ? (
+                    <span
+                      className="testgain"
+                      title="Needs the film settings tested at two bitrates, one of them within 20% of this variant."
+                    >
+                      not compared: test the film settings near {row.kbps} kb/s
                     </span>
                   ) : null}
                 </td>

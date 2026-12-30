@@ -168,13 +168,13 @@ Use `"any"` for one group in both tiers. Without the file, the groups are `Clear
 
 **For one film:** use the form on **Final**. It saves by itself. **Edit the BBCode by hand** opens the raw text.
 
-Every part looks the same: a red **▼ TITLE** and plain text under it. From top to bottom: the name and bitrate, **REPACK REASON**, **SOURCES**, **VIDEO**, **AUDIO**, **SUBTITLES**, **OTHER NOTES**, **COMPARISONS** and the logs. A part without content is left out with its title.
+Every part looks the same: a red **▼ TITLE** and its text under it, with bullets for the notes. From top to bottom: the name and bitrate, **REPACK REASON**, **SOURCES**, **VIDEO**, **AUDIO**, **SUBTITLES**, **OTHER NOTES**, **COMPARISONS** and the logs. A part without content is left out with its title.
 
 enKode writes the notes about what it did itself: crop and resize, deinterlacing, filters, dirty lines, Dolby Vision and HDR10, the video bitrate share, every audio track, chapters. Edit or hide any of them; the app warns when the film changes underneath an edit.
 
 - **Your own note:** type it in **Add note** and press Enter. **Auto** files it by what it says; choose a part yourself beside the field, or move the note later with the picker on its row.
 - **A comparison:** pick a usual title such as **Blu-ray version comparison**, or type one.
-- **A repack:** when the release name says `REPACK` or `PROPER`, the form asks for the reason.
+- **A repack:** press **Add repack reason** above the sources and write what is better now. It becomes the first part of the description. A release name with `REPACK` or `PROPER` opens the field by itself.
 
 **For every film:** copy [`description_template.txt`](../description_template.txt) to `description_template.local.txt` in the same folder and edit the copy. An update never touches it, and the preview in the app follows it. It is plain BBCode:
 

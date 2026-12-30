@@ -59,7 +59,39 @@ OLD_TEMPLATE = """[center][b][color=#6aaccf]{{ title }}{% if year %} ({{ year }}
 """
 FOOTER = "[center][color=#e74c3c]▼[/color] Thank you all for the sources. Enjoy! [color=#e74c3c]▼[/color][/center]"
 
-FULL_TEXT = """[center][size=14][b][color=#6aaccf]Quiet River (1971) — 1080p BluRay FLAC1.0 x264-Clear[/color][/b][/size][/center]
+FULL_TEXT = """[center][size=14][b][color=#e74c3c]Quiet River (1971) — 1080p BluRay FLAC1.0 x264-Clear[/color][/b][/size][/center]
+
+[size=12][b][color=#e74c3c]FILE NAME:[/color][/b] Quiet.River.1971.1080p.BluRay.FLAC1.0.x264-Clear // [b][color=#e74c3c]BITRATE:[/color][/b] 15001 kbps[/size]
+
+[size=14][b][color=#e74c3c]▼ SOURCES[/color][/b][/size]
+[size=12][b]Source 1:[/b] [color=#8c8c8c]Quiet.River.1971.1080p.BluRay.REMUX.AVC.FLAC.1.0-REMUXER[/color] (Video, audio, subtitles and chapters) - thanks REMUXER!
+[b]Source 2:[/b] [color=#8c8c8c]Quiet.River.1971.1080p.BluRay.x264-OTHER[/color] (Comparisons) - thanks OTHER![/size]
+
+[size=14][b][color=#e74c3c]▼ AUDIO[/color][/b][/size]
+[size=12][list]
+[*]AUDIO 1 was dithered to 16-bit from 24-bit FLAC 1.0.
+[/list][/size]
+[size=14][b][color=#e74c3c]▼ OTHER NOTES[/color][/b][/size]
+[size=12][list]
+[*]Chapters included from source.
+[*]Set IDR frames on chapters with QP file.
+[/list][/size]
+[size=14][b][color=#e74c3c]▼ COMPARISONS[/color][/b][/size]
+[size=12][url=https://slow.pics/c/aaaa]Source vs Encode[/url]
+[url=https://slow.pics/c/bbbb]Source vs Encode vs OTHER[/url][/size]
+
+[size=14][b][color=#e74c3c]▼ x264 LOGS[/color][/b][/size]
+[spoiler][code]
+x264 [INFO]: frame I:500   Avg QP:15.00  size:160000
+x264 [INFO]: frame P:20000 Avg QP:16.00  size:110000
+x264 [INFO]: frame B:90000 Avg QP:17.00  size: 80000
+encoded 110500 frames, 20.00 fps, 15000.50 kb/s, duration 1:32:05.00
+[/code][/spoiler]
+
+[center][size=12][color=#e74c3c]▼[/color] Thank you all for the sources. Enjoy! [color=#e74c3c]▼[/color][/size][/center]
+"""
+
+TEXT_OF_0_10_1 = """[center][size=14][b][color=#6aaccf]Quiet River (1971) — 1080p BluRay FLAC1.0 x264-Clear[/color][/b][/size][/center]
 
 [size=12][b][color=#6aaccf]FILE NAME:[/color][/b] Quiet.River.1971.1080p.BluRay.FLAC1.0.x264-Clear // [b][color=#6aaccf]BITRATE:[/color][/b] 15001 kbps[/size]
 
@@ -415,7 +447,7 @@ class Build(DescribeCase):
         cfg = read_film(d)
         cfg["description"] = {"facts": {"source": cfg["source"], "source_bytes": 1000, "source_video_kbps": 25452.0}}
         (d / "film.json").write_text(dump_film(cfg), encoding="utf-8")
-        (d / "descriere.txt").write_text(FULL_TEXT.replace("AUDIO 1 was", "Encoded video bitrate is 77% of the source video bitrate.\nAUDIO 1 was"),
+        (d / "descriere.txt").write_text(FULL_TEXT.replace("AUDIO 1 was", "Encoded video bitrate is 77% of the source video bitrate.\n[*]AUDIO 1 was"),
                                          encoding="utf-8")
         source = Path(cfg["source"])
         with mock.patch.object(description, "source_video_kbps", return_value=None):
@@ -671,16 +703,28 @@ class Layout(unittest.TestCase):
             with self.subTest(text):
                 self.assertEqual(description.infer_note_section(text), want)
 
+    def test_the_title_and_file_name_are_whole(self) -> None:
+        facts = {"kbps": None}
+        for name, title, year in (
+            ("L.Armée.des.ombres.1969.1080p.UHD.BluRay.DV.HDR10.FLAC1.0.x265-ZZiro", "L Armée des ombres", "1969"),
+            ("Show.S01E02.1080p.BluRay.x264-Clear", "Show S01E02", ""), ("Bare", "Bare", "")):
+            with self.subTest(name):
+                head = description.film_head({"name": name}, Path(name), facts)
+                self.assertEqual((head["title"], head["year"], head["basename_no_ext"]), (title, year, name))
+        head = description.film_head({"name": "L.Armée.1969.1080p.x265-Q", "title": "L'Armée des ombres (1969)"}, Path("x"), facts)
+        self.assertEqual((head["title"], head["tail"]), ("L'Armée des ombres", "1080p x265-Q"))
+
     def test_every_title_and_every_text_has_one_style(self) -> None:
         g = json.loads(self.GOLDEN.read_text(encoding="utf-8"))
         self.assertEqual(set(re.findall(r"\[size=(\d+)\]", g["text"])), {"12", "14"})
-        self.assertEqual(set(re.findall(r"\[color=(#\w+)\]", g["text"])), {"#6aaccf", "#e74c3c", "#8c8c8c"})
+        self.assertEqual(set(re.findall(r"\[color=(#\w+)\]", g["text"])), {"#e74c3c", "#8c8c8c"})
         titles = [line for line in g["text"].splitlines() if "▼" in line and "Enjoy" not in line]
         self.assertGreater(len(titles), 5)
         for line in titles:
             self.assertRegex(line, r"^\[size=14\]\[b\]\[color=#e74c3c\]▼ [^\[]+\[/color\]\[/b\]\[/size\]$")
         self.assertNotIn("[quote]", g["text"])
-        self.assertNotIn("[*]", g["text"])
+        for part in re.split(r"(?=\[size=14\])", g["text"]):       # notes have bullets, sources and links do not
+            self.assertEqual("[*]" in part, bool(re.search("▼ (VIDEO|AUDIO|SUBTITLES|OTHER NOTES)", part)), part)
 
     def test_source_rows_of_both_versions_are_read(self) -> None:
         row = {"name": "A.B-C (x)", "provides": "Subtitles (French), commentary", "credit": "x and y"}
@@ -918,7 +962,8 @@ class Import(DescribeCase):
             (other, "SUBTITLES", "English subtitles OCR-ed from Source 1."),
             (description.HEADING % "SOURCES", "REPACK REASON", "New source."),
         ):
-            text = text.replace(before, "%s\n[size=12]%s[/size]\n\n%s" % (description.HEADING % title, row, before), 1)
+            text = text.replace(before, ("%s\n[size=12]%s[/size]\n\n%s" if title == "REPACK REASON" else "%s\n[size=12][list]\n[*]%s\n[/list][/size]\n%s")
+                                % (description.HEADING % title, row, before), 1)
         for old, new in (
             ("Quiet.River.1971.1080p.BluRay.REMUX.AVC.FLAC.1.0-REMUXER", "Offline.1971.1080p.BluRay.REMUX-REMUXER"),
             ("thanks OTHER![/size]", "thanks OTHER!\n[b]Source 3:[/b] [color=#8c8c8c]Clip 1970 VoStFr AAC-mHDgz.mkv[/color] (Subtitles (French)) - thanks mHDgz!\n"
@@ -945,7 +990,7 @@ class Import(DescribeCase):
 
     def test_a_description_of_an_older_version_becomes_the_new_layout(self) -> None:
         d = self.film()
-        for old in (OLD_TEXT, TEXT_OF_0_10_0):
+        for old in (OLD_TEXT, TEXT_OF_0_10_0, TEXT_OF_0_10_1):
             (d / "descriere.txt").write_text(old, encoding="utf-8")
             shown = self.show(d, "--import")
             self.assertEqual((shown["text"], shown["import"]["unparsed"]), (FULL_TEXT, []))
@@ -980,7 +1025,7 @@ class Import(DescribeCase):
     def test_what_the_user_removed_stays_out(self) -> None:
         d = self.film()
         text = "".join(line for line in FULL_TEXT.splitlines(True) if "Source 2:" not in line and "IDR" not in line)
-        text = text.replace("REMUXER!\n", "REMUXER![/size]\n").replace("from source.\n", "from source.[/size]\n")
+        text = text.replace("REMUXER!\n", "REMUXER![/size]\n")
         (d / "descriere.txt").write_text(text, encoding="utf-8")
         self.run_cli("describe", "--import", "--save", "--dir", d)
         self.assertEqual(self.text(d), text)

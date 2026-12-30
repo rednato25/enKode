@@ -1,6 +1,7 @@
 import type { BframesData, Film, TestData, TestProgress, TestRowData } from "../../data/types";
 import type { FilmBundle } from "../bridge";
 import { normalizeTestCrfInput } from "../testCrfDefaults";
+import { variantGain } from "../variantGain";
 import { formatDecimal, formatThousands } from "./format";
 
 export function extractTestBlock(plan: string | null): string | null {
@@ -212,6 +213,8 @@ export function parseTests(bundle: FilmBundle, sourceKbps?: number | null): Test
     if (index !== markedIndex) return null;
     return markedDistance < 0.001 ? "recommended" : "nearest";
   };
+  // Every test of the film settings counts, also the CRF ones that a fixed-bitrate table does not show.
+  const baseTests = rawRows.filter((row) => !row.variant && !row.stale);
   const rows: TestRowData[] = displayRows.map((row, index) => ({
     id: row.test,
     test: row.test,
@@ -223,6 +226,7 @@ export function parseTests(bundle: FilmBundle, sourceKbps?: number | null): Test
     crf: row.crf,
     bitrate: row.bitrate,
     mark: markOf(index),
+    gain: row.variant ? variantGain(row, baseTests) : undefined,
     kbps: formatThousands(row.kbps),
     qpI: shown(row.qpI),
     qpP: shown(row.qpP),

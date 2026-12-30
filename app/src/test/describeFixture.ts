@@ -24,17 +24,19 @@ export function descriptionText({
 }: { sources?: readonly string[]; comps?: readonly string[]; notes?: readonly string[] } = {}): string {
   const part = (title: string, rows: readonly string[]) =>
     rows.length ? `[size=14][b][color=#e74c3c]▼ ${title}[/color][/b][/size]\n[size=12]${rows.join("\n")}[/size]` : "";
+  const list = (rows: readonly string[]) => (rows.length ? [["[list]", ...rows.map((row) => `[*]${row}`), "[/list]"].join("\n")] : []);
   const lead = FRAME.split("{% if ")[0].trim();
   const logs = FRAME.slice(FRAME.lastIndexOf("{% endif %}") + "{% endif %}".length).trim();
   return `${[
     lead,
     part("SOURCES", sources),
-    ...NOTE_TOPICS.map(({ id, label }) => part(label.toUpperCase(), notes.filter((note) => inferNoteSection(note) === id))),
+    ...NOTE_TOPICS.map(({ id, label }) => part(label.toUpperCase(), list(notes.filter((note) => inferNoteSection(note) === id)))),
     part("COMPARISONS", comps),
     logs,
   ]
     .filter(Boolean)
-    .join("\n\n")}\n`;
+    .join("\n\n")
+    .replace(/\[\/list\]\[\/size\]\n\n(?!.*LOGS)/g, "[/list][/size]\n")}\n`;
 }
 
 /** An answer of `film describe --json` for a film with one captured comparison. */

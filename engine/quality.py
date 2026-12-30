@@ -24,10 +24,10 @@ from .config import (
     default_tune, film_rc, film_tier, film_tune, fps_float, load_film, mkv_fps, output_fps_float, rc_str, read_film,
     tune_str,
 )
-from .vpy import build_vpy, clip_info, ensure_vpy, wants_bake
+from .vpy import bake_method, build_sample_source, build_vpy, clip_info, ensure_vpy, wants_bake
 from .encoder import encode_rc, is_hdr, print_stats, x265_stats
 from .probe import source_video_kbps
-from .hdr import layer_files
+from .hdr import _part, layer_files, pipe_source
 from .compare import refresh_compare_script
 
 
@@ -88,27 +88,31 @@ def sample_special_frames(stats, fps, length, skip_start, end_f):
 
 SCENES, SCENE_FRAMES = 30, 250
 SAMPLE_JSON = "sample.json"
+SAMPLE_SOURCE = "sample_source.vpy"
 
 
 def sample_info(tdir):
     """What the tests of a film are measured on, or None before the first test:
     {scenes, asked (scenes that overlap are left out, so it can be a few more), length, frames, kinds (the special scenes), key (tests with another key cannot be compared), joined}.
 
-    `joined`: a sample from before 0.9.5, one MKV that can lose frames at its joins; its key is None."""
+    `joined`: a sample from before 0.9.5, one MKV that can lose frames at its joins; its key is None.
+    `baked`: the tests encode BL + EL, like the final encode of a FEL film; a baked test has its own key."""
     tdir = Path(tdir)
     saved = _read_json(tdir / SAMPLE_JSON)
     items = saved.get("items") if isinstance(saved, dict) else None
     if items:
         length = int(saved.get("length") or SCENE_FRAMES)
+        baked, key = bool(saved.get("bake")), saved.get("key")
         return {"scenes": len(items), "asked": int(saved.get("asked") or len(items)), "length": length, "frames": int(saved.get("frames") or length * len(items)),
-                "kinds": [x["kind"] for x in items if x.get("kind") != "equal"], "key": saved.get("key"), "joined": False}
+                "kinds": [x["kind"] for x in items if x.get("kind") != "equal"],
+                "key": key + "-baked" if baked and key else key, "joined": False, "baked": baked}
     try:
         lines = (tdir / "esantion.txt").read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
         return None
     kinds = [m.group(1).strip() for m in (re.match(r"\s*\d+\.\s+(.+?)\s+(?:frame|cadru)\s", x) for x in lines) if m]
     return {"scenes": len(kinds), "asked": SCENES, "length": SCENE_FRAMES, "frames": 0, "kinds": [k for k in kinds if k not in ("equal", "egal")],
-            "key": None, "joined": True} if kinds else None
+            "key": None, "joined": True, "baked": False} if kinds else None
 
 
 def sample_files(tdir):
@@ -123,6 +127,41 @@ def sample_files(tdir):
     return [joined] if joined.is_file() else []
 
 
+def _layer_of(scene):
+    """tests/sample_07.mkv -> tests/el_07.hevc"""
+    return scene.with_name(scene.stem.replace("sample_", "el_") + ".hevc")
+
+
+def sample_layers(tdir, files):
+    """The enhancement layer of every scene of a baked sample, taken out of the scene when it is missing.
+    [] for a sample that is not baked."""
+    info = sample_info(tdir)
+    if not info or not info["baked"] or files != sample_files(tdir):
+        return []
+    outs = [_layer_of(f) for f in files]
+    for scene, out in zip(files, outs):
+        if out.is_file() and out.stat().st_size:
+            continue
+        part = _part(out)
+        try:
+            pipe_source(scene, ["demux", "--el-only", "-", "-e", part], [part], "FEL of %s" % scene.name)
+            os.replace(part, out)
+        except (RuntimeError, OSError) as exc:
+            part.unlink(missing_ok=True)
+            die("can't prepare the FEL bake of the test sample: %s" % exc)
+    return outs
+
+
+def _match_bake(cfg, tdir):
+    """Keep sample.json in step with the bake setting of the film.
+
+    A sample from before baked tests has no "bake" and stays on the base layer, so its tests stay comparable."""
+    saved = _read_json(tdir / SAMPLE_JSON)
+    if saved.get("items") and "bake" in saved and bool(saved["bake"]) != wants_bake(cfg):
+        saved["bake"] = wants_bake(cfg)
+        atomic_write_text(tdir / SAMPLE_JSON, json.dumps(saved, indent=1))
+
+
 def sample_vpy(cfg, tdir, files=None):
     """The script that plays the sample through the filters of the film."""
     files = files or sample_files(tdir)
@@ -130,7 +169,8 @@ def sample_vpy(cfg, tdir, files=None):
     if len(files) == 1 and (info is None or info["joined"] or files[0].name == "sample_smoke.mkv"):
         return build_vpy(cfg, src=str(files[0]))
     items = (_read_json(Path(tdir) / SAMPLE_JSON) or {}).get("items") or []
-    return build_vpy(cfg, src=files, scene_frames=info["length"], scene_starts=[int(x["frame"]) for x in items])
+    return build_vpy(cfg, src=files, scene_frames=info["length"], scene_starts=[int(x["frame"]) for x in items],
+                     els=sample_layers(tdir, files))
 
 
 def make_sample(cfg, tdir: Path, chunks=None, length=None, skip_start=1000, skip_end=5000, force=False,
@@ -148,6 +188,7 @@ def make_sample(cfg, tdir: Path, chunks=None, length=None, skip_start=1000, skip
         have, there = sample_info(tdir), sample_files(tdir)
         if there and (have is None or ((not chunks or chunks == have["asked"])
                                        and (not length or length == have["length"]))):
+            _match_bake(cfg, tdir)
             return there
     chunks, length = chunks or SCENES, length or SCENE_FRAMES
     for old in tdir.glob("_seg_*.mkv"):
@@ -201,7 +242,7 @@ def make_sample(cfg, tdir: Path, chunks=None, length=None, skip_start=1000, skip
     if smoke:
         return [x[0] for x in files]
     # only now: until here the old sample is still complete
-    for old in list(tdir.glob("sample_[0-9]*.mkv")) + [tdir / "sample_src.mkv"]:
+    for old in list(tdir.glob("sample_[0-9]*.mkv")) + list(tdir.glob("el_[0-9]*.hevc")) + [tdir / "sample_src.mkv"]:
         old.unlink(missing_ok=True)
     rows = []
     for j, (seg, f, nm) in enumerate(files, 1):
@@ -209,7 +250,8 @@ def make_sample(cfg, tdir: Path, chunks=None, length=None, skip_start=1000, skip
         os.replace(seg, part)
         rows.append({"file": part.name, "frame": f, "kind": nm})
     key = hashlib.sha1(json.dumps([length] + [r["frame"] for r in rows]).encode()).hexdigest()[:10]
-    atomic_write_text(tdir / SAMPLE_JSON, json.dumps({"key": key, "asked": chunks, "length": length, "frames": length * len(rows), "items": rows}, indent=1))
+    atomic_write_text(tdir / SAMPLE_JSON, json.dumps({"key": key, "asked": chunks, "length": length, "frames": length * len(rows),
+                                                      "bake": wants_bake(cfg), "items": rows}, indent=1))
     made = [tdir / r["file"] for r in rows]
     print('sample: %d scenes x %d frames = %d frames, %.0f MB' % (
         len(made), length, len(made) * length, sum(p.stat().st_size for p in made) / 1e6))
@@ -793,7 +835,8 @@ def test_summary(cfg, d, show=True):
                    % (current_fps, ", ".join("%s %.3f" % (s, f) for s, f in sorted(fps_stale))))
         out.append('     rerun film test after changing deinterlacing or the frame rate; old results cannot be compared')
     if elsewhere:
-        out.append(' x = measured on other scenes than the newest tests, ignored for recommendation: %s' % ", ".join(sorted(elsewhere)))
+        out.append(' x = measured on other scenes than the newest tests, or without the FEL bake, ignored for recommendation: %s'
+                   % ", ".join(sorted(elsewhere)))
     if settings_stale:
         out.append(' x = made with other settings than film.json now, ignored for recommendation: %s' % ", ".join(
             "%s [%s]" % (stem, "; ".join(changed)) for stem, changed in sorted(settings_stale)))
@@ -966,6 +1009,11 @@ def _run_tests(a, cfg, d, tdir, codec, runs, asked, chunks, length, skip_start, 
     sample = make_sample(cfg, tdir, chunks=chunks, length=length, skip_start=skip_start, force=a.resample,
                          smoke=a.smoke, probe=not (a.smoke or getattr(a, "no_probe", False)))
     sample_key = None if a.smoke else (sample_info(tdir) or {}).get("key")
+    baked = not a.smoke and bool((sample_info(tdir) or {}).get("baked"))
+    if baked:
+        print("sample: FEL bake (BL + EL, %s), like the final encode" % ("MapDolbyVision" if bake_method() == "map" else "felbaker"))
+    elif wants_bake(cfg) and not a.smoke:
+        print("sample: base layer only, so it stays comparable with the earlier tests; a new sample (--resample) is baked")
     (tdir / "sample.vpy").write_text(sample_vpy(cfg, tdir, sample), encoding="utf-8")
 
     clip = clip_info(tdir / "sample.vpy")
@@ -1133,7 +1181,10 @@ def _run_tests(a, cfg, d, tdir, codec, runs, asked, chunks, length, skip_start, 
                 "label: full", "crop: auto", ""]
         _cr = cfg["video"].get("crop") or [0, 0, 0, 0]
         _cx = (" | crop:%d,%d,%d,%d" % tuple(_cr)) if any(_cr) else ""
-        rows.append('%s | source%s' % (SAMPLE_JSON if sample_key else sample[0].name, _cx))
+        if baked:
+            (tdir / SAMPLE_SOURCE).write_text(build_sample_source(cfg, sample, sample_info(tdir)["length"], sample_layers(tdir, sample)),
+                                              encoding="utf-8")
+        rows.append('%s | source%s' % (SAMPLE_SOURCE if baked else SAMPLE_JSON if sample_key else sample[0].name, _cx))
         shown = made if a.smoke else list(tdir.glob("crf_*.mkv")) + list(tdir.glob("abr_*.mkv"))
         for p in sorted(shown, key=_crfkey):
             rows.append("%s | %s" % (p.name, p.stem.replace("_", " ")))

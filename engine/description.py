@@ -8,7 +8,7 @@ from pathlib import Path
 
 from . import paths
 from .core import _read_json
-from .probe import source_video_kbps
+from .probe import source_video_kbps, title_from_name
 from .vpy import bake_method
 from .encoder import x265_stats
 from .hdr import dovi_summary
@@ -655,9 +655,9 @@ def note_key(text):
 # ---------------------------------------------------------------- template
 HEADING = "[size=14][b][color=#e74c3c]▼ %s[/color][/b][/size]"       # the one style of every title; the same as in the template
 LOG_BLOCK = HEADING % "x264 LOGS" + "\n[spoiler][code]\n\n[/code][/spoiler]"
-DEFAULT_TEMPLATE = """[center][size=14][b][color=#6aaccf]{{ title }}{% if year %} ({{ year }}){% endif %}{% if tail %} — {{ tail }}{% endif %}[/color][/b][/size][/center]
+DEFAULT_TEMPLATE = """[center][size=14][b][color=#e74c3c]{{ title }}{% if year %} ({{ year }}){% endif %}{% if tail %} — {{ tail }}{% endif %}[/color][/b][/size][/center]
 
-[size=12][b][color=#6aaccf]FILE NAME:[/color][/b] {{ basename_no_ext }} // [b][color=#6aaccf]BITRATE:[/color][/b] {{ video_bitrate }} kbps[/size]
+[size=12][b][color=#e74c3c]FILE NAME:[/color][/b] {{ basename_no_ext }} // [b][color=#e74c3c]BITRATE:[/color][/b] {{ video_bitrate }} kbps[/size]
 
 {% if repack %}
 [size=14][b][color=#e74c3c]▼ REPACK REASON[/color][/b][/size]
@@ -671,24 +671,28 @@ DEFAULT_TEMPLATE = """[center][size=14][b][color=#6aaccf]{{ title }}{% if year %
 
 {% if notes_video %}
 [size=14][b][color=#e74c3c]▼ VIDEO[/color][/b][/size]
-[size=12]{{ notes_video }}[/size]
+[size=12][list]
+{{ notes_video }}
+[/list][/size]
 {% endif %}
-
 {% if notes_audio %}
 [size=14][b][color=#e74c3c]▼ AUDIO[/color][/b][/size]
-[size=12]{{ notes_audio }}[/size]
+[size=12][list]
+{{ notes_audio }}
+[/list][/size]
 {% endif %}
-
 {% if notes_subtitles %}
 [size=14][b][color=#e74c3c]▼ SUBTITLES[/color][/b][/size]
-[size=12]{{ notes_subtitles }}[/size]
+[size=12][list]
+{{ notes_subtitles }}
+[/list][/size]
 {% endif %}
-
 {% if notes_other %}
 [size=14][b][color=#e74c3c]▼ OTHER NOTES[/color][/b][/size]
-[size=12]{{ notes_other }}[/size]
+[size=12][list]
+{{ notes_other }}
+[/list][/size]
 {% endif %}
-
 {% if comps %}
 [size=14][b][color=#e74c3c]▼ COMPARISONS[/color][/b][/size]
 [size=12]{{ comps }}[/size]
@@ -819,7 +823,7 @@ def note_blocks(notes):
     for a template with a [list] of its own."""
     if not isinstance(notes, dict):
         notes = {"other": list(notes or [])}
-    values = {"notes_" + section: "\n".join(notes.get(section) or []) for section in NOTE_SECTIONS[1:]}
+    values = {"notes_" + section: "\n".join("[*]" + text for text in notes.get(section) or []) for section in NOTE_SECTIONS[1:]}
     values["notes"] = "\n".join("[*]" + text for section in NOTE_SECTIONS for text in notes.get(section) or [])
     values["repack"] = "\n".join(_REPACK_NOTE.sub("", text) for text in notes.get("repack") or [])
     return values
@@ -848,11 +852,18 @@ def tail_text(parts):
     return re.sub(r"\b(FLAC|AAC|DDP|EAC3|DTS|TrueHD|LPCM|Opus|DD)(\d) (\d)\b", r"\1\2.\3", " ".join(parts))
 
 
+def _words_before_resolution(name):
+    """"Show.S01E02.1080p.BluRay" -> "Show S01E02": a name without a year."""
+    parts = name.split(".")
+    end = next((k for k, part in enumerate(parts) if re.match(r"^\d{3,4}[pi]$", part)), 1)
+    return " ".join(parts[:max(1, end)])
+
+
 def film_head(cfg, d, facts):
     """Values for the title and file name lines of one film."""
     v = cfg.get("video") or {}
     name = cfg.get("name", d.name)
-    title = cfg.get("title") or name.split(".")[0]
+    title = cfg.get("title") or title_from_name(name) or _words_before_resolution(name)
     m = re.search(r"\((\d{4})\)\s*$", title)
     year = m.group(1) if m else ""
     parts = name.split(".")
@@ -862,7 +873,7 @@ def film_head(cfg, d, facts):
         tail = resolution_tail(name)
     return {
         "title": re.sub(r"\s*\(\d{4}\)\s*$", "", title).strip(), "year": year, "tail": tail,
-        "basename_no_ext": re.sub(r"[^A-Za-z0-9_.-]+", ".", name),
+        "basename_no_ext": name,
         "video_bitrate": str(int(float(facts["kbps"]) + 0.5)) if facts["kbps"] else "",
         "source": cfg.get("source_label") or ("UHD BluRay" if "uhd" in name.lower() else "BluRay"),
         "resolution": "%dp" % int(1080 if (v.get("height") or 1080) >= 900 else v.get("height") or 1080),
@@ -963,7 +974,7 @@ def parse_description(text):
             if rest.partition("[/code]")[0].strip():
                 block["lines"].append(rest.partition("[/code]")[0].rstrip())
             continue
-        if line == "[/list]":
+        if line in ("[/list]", "[/list][/size]"):
             section = ""
             group = "other"
             continue

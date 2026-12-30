@@ -281,6 +281,20 @@
   align-items: center;
 }
 
+.drepack {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.drepack + .dhint {
+  margin: 6px 0 0;
+}
+
+.dquick.drepackadd {
+  margin: 0 0 8px;
+}
+
 .dcomp .suggest {
   flex: 1 1 0;
 }
