@@ -463,14 +463,18 @@ def _mux_args(cfg, d, a, vf, from_final, ready, src_meta, out):
              str(vf)] + audio_args
 
     # subtitles: film.json -> subs\ (files) -> all the text ones from the source (+ PGS if answered yes)
+    # An empty list is filled here, unless the user removed the last track (until a new import or --pgs).
     subs = cfg.get("subs") or []
-    if not subs:
+    if getattr(a, "pgs", None) and not subs and cfg.pop("subs_removed", None):
+        changed = True
+    removed = not subs and cfg.get("subs_removed")
+    if not subs and not removed:
         subs = discover_subs(d)
         if subs:
             cfg["subs"] = subs
             changed = True
             print('subs from subs\\: ' + ", ".join("%s [%s]" % (Path(s["file"]).name, s["lang"]) for s in subs))
-    if not subs and src_meta and cfg.get("subs_auto", True):
+    if not subs and not removed and src_meta and cfg.get("subs_auto", True):
         pol = cfg.setdefault("subs_policy", {})
         npgs = sum(1 for m in src_meta if m["pgs"])
         if npgs and "pgs" not in pol:
