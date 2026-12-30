@@ -129,6 +129,8 @@ export interface VideoCheck {
   /** What film.py would choose for this crop. */
   automatic: VideoSize | null;
   errors: string[];
+  /** The errors of fields under Encoder details; also in `errors`. */
+  detailErrors: string[];
   warnings: string[];
   /** `film set` arguments for what differs from film.json. */
   pairs: string[];
@@ -202,16 +204,18 @@ export function checkVideoDraft(film: Film, config: VideoConfig, draft: VideoDra
   if (!width) errors.push("Width must be a whole number above 0.");
   if (!height) errors.push("Height must be a whole number above 0.");
   errors.push(...rateError(draft));
+  const detailErrors: string[] = [];
   if (draft.maxCll.trim() && !/^\s*\d+\s*,\s*\d+\s*$/.test(draft.maxCll)) {
-    errors.push("Max CLL looks like 770,204, or leave it empty.");
+    detailErrors.push("Max CLL looks like 770,204, or leave it empty.");
   }
-  if (draft.bake && !canBake) errors.push("FEL bake needs a Dolby Vision P7 FEL source and x265. Turn it off.");
-  errors.push(...tuneErrors(draft, film.codec), ...extra.errors, ...rangeErrors(draft.edgeRanges, source?.frames));
+  if (draft.bake && !canBake) detailErrors.push("FEL bake needs a Dolby Vision P7 FEL source and x265. Turn it off.");
+  detailErrors.push(...tuneErrors(draft, film.codec), ...extra.errors);
+  errors.push(...detailErrors, ...rangeErrors(draft.edgeRanges, source?.frames));
 
   const pairs = changedPairs(film, config, draft);
   const changed = new Set(pairs.map((pair) => pair.split("=", 1)[0]));
   const warnings = [...extra.warnings];
-  if (changed.has("crop")) warnings.push("The crop changes the picture: run edges and tests again after saving.");
+  if (changed.has("crop")) warnings.push("The crop changes the picture: detect dirty lines and run tests again after saving.");
   if (active && target) {
     const error = Math.abs(target.width / target.height / (active.width / active.height) - 1) * 100;
     if (error > 0.05) warnings.push(`The size stretches the picture by ${error.toFixed(2)}%.`);
@@ -226,6 +230,7 @@ export function checkVideoDraft(film: Film, config: VideoConfig, draft: VideoDra
     target,
     automatic: source && crop ? autoTargetSize(source, crop) : null,
     errors,
+    detailErrors,
     warnings,
     pairs,
   };

@@ -10,15 +10,14 @@ const CLL_MODE_HELP: Record<VideoDraft["cllMode"], string> = {
 };
 
 /** HDR10, HDR10+ and Dolby Vision: what the source has, what is kept, and the light levels. */
-export function HdrCard({ film, draft, setDraft }: VideoCardProps) {
+export function HdrFields({ film, draft, setDraft }: VideoCardProps) {
   const { source, output } = hdrSummary(film);
   const canBake = Boolean(film.isP7Fel) && film.codec === "x265";
   const saved = film.videoConfig;
   const typed = draft.maxCll.trim() !== (saved?.max_cll ?? "").trim();
   const measured = isMeasured(saved?.max_cll_from);
   return (
-    <section className="card videocard">
-      <h2>HDR</h2>
+    <>
       <dl className="hdrfacts">
         <div>
           <dt>Source</dt>
@@ -78,6 +77,6 @@ export function HdrCard({ film, draft, setDraft }: VideoCardProps) {
           ? "It is measured again only if the picture changes."
           : CLL_MODE_HELP[draft.cllMode]}
       </div>
-    </section>
+    </>
   );
 }

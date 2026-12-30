@@ -17,11 +17,11 @@ export interface EncoderToggleField {
   label: string;
   section: AdvancedSection;
   codecs: Codec[];
-  /** Feature is disabled by the house profile when this is the checked default. */
-  houseDisabled: boolean;
+  /** The feature is off unless enableFlag is given. */
+  offByDefault: boolean;
   /** Flag that disables the feature. */
   disableFlag: string;
-  /** Flag that enables the feature; null means the house flag cannot be undone. */
+  /** Flag that enables the feature; null means it cannot be turned on. */
   enableFlag: string | null;
   /** Label/checkbox describes the feature being enabled rather than disabled. */
   positive?: boolean;
@@ -125,7 +125,7 @@ export const VALUE_FIELDS: EncoderValueField[] = [
   },
   {
     key: "subme",
-    label: "Sub-pixel refinement (subme)",
+    label: "Sub-pixel (subme)",
     flag: "--subme",
     section: "analysis",
     codecs: ["x264", "x265"],
@@ -245,91 +245,91 @@ export const TOGGLE_FIELDS: EncoderToggleField[] = [
     label: "no-sao (disable SAO)",
     section: "misc",
     codecs: ["x265"],
-    houseDisabled: true,
+    offByDefault: true,
     disableFlag: "--no-sao",
     enableFlag: "--sao",
-    help: "SAO. House default: off. Enable to test whether smoothing helps.",
+    help: "SAO. Default: off. Enable to test whether smoothing helps.",
   },
   {
     key: "no-cutree",
     label: "no-cutree",
     section: "misc",
     codecs: ["x265"],
-    houseDisabled: true,
+    offByDefault: true,
     disableFlag: "--no-cutree",
     enableFlag: "--cutree",
-    help: "Cu-tree bit redistribution. House default: off. Enable to test it.",
+    help: "Cu-tree bit redistribution. Default: off. Enable to test it.",
   },
   {
     key: "no-rect",
     label: "no-rect",
     section: "misc",
     codecs: ["x265"],
-    houseDisabled: true,
+    offByDefault: true,
     disableFlag: "--no-rect",
     enableFlag: "--rect",
-    help: "Rectangular partitions. House default: off. Enable to test them.",
+    help: "Rectangular partitions. Default: off. Enable to test them.",
   },
   {
     key: "no-amp",
     label: "no-amp",
     section: "misc",
     codecs: ["x265"],
-    houseDisabled: true,
+    offByDefault: true,
     disableFlag: "--no-amp",
     enableFlag: "--amp",
-    help: "Asymmetric partitions. House default: off. Enable to test them.",
+    help: "Asymmetric partitions. Default: off. Enable to test them.",
   },
   {
     key: "no-strong-intra-smoothing",
     label: "no-strong-intra-smoothing",
     section: "misc",
     codecs: ["x265"],
-    houseDisabled: true,
+    offByDefault: true,
     disableFlag: "--no-strong-intra-smoothing",
     enableFlag: "--strong-intra-smoothing",
-    help: "Strong intra smoothing. House default: off. Enable to test it.",
+    help: "Strong intra smoothing. Default: off. Enable to test it.",
   },
   {
     key: "hdr10-opt",
     label: "hdr10-opt",
     section: "misc",
     codecs: ["x265"],
-    houseDisabled: false,
+    offByDefault: false,
     disableFlag: "--no-hdr10-opt",
     enableFlag: "--hdr10-opt",
     positive: true,
-    help: "HDR10 optimization. House default: on. Disable only for HDR tests.",
+    help: "HDR10 optimization. Default: on. Disable only for HDR tests.",
   },
   {
     key: "no-mbtree",
     label: "no-mbtree",
     section: "misc",
     codecs: ["x264"],
-    houseDisabled: true,
+    offByDefault: true,
     disableFlag: "--no-mbtree",
     enableFlag: "--mbtree",
-    help: "Macroblock-tree rate control. House default: off. Enable to test it.",
+    help: "Macroblock-tree rate control. Default: off. Enable to test it.",
   },
   {
     key: "no-fast-pskip",
     label: "no-fast-pskip",
     section: "misc",
     codecs: ["x264"],
-    houseDisabled: true,
+    offByDefault: true,
     disableFlag: "--no-fast-pskip",
     enableFlag: "--fast-pskip",
-    help: "Early P-frame skip detection. House default: off. Enable to test it.",
+    help: "Early P-frame skip detection. Default: off. Enable to test it.",
   },
   {
     key: "no-dct-decimate",
     label: "no-dct-decimate",
     section: "misc",
     codecs: ["x264"],
-    houseDisabled: true,
+    offByDefault: true,
     disableFlag: "--no-dct-decimate",
     enableFlag: null,
-    help: "DCT coefficient decimation. House default: off. This x264 build has no enable flag.",
+    help: "DCT coefficient decimation. Default: off. This x264 build has no enable flag.",
   },
 ];
 
@@ -436,7 +436,7 @@ export function writeFlagValue(extra: string, flag: string, value: string): stri
 
 export function toggleEnabled(extra: string, spec: EncoderToggleField): boolean {
   const tokens = splitArgs(extra);
-  let disabled = spec.houseDisabled;
+  let disabled = spec.offByDefault;
   for (const token of tokens) {
     if (token === spec.disableFlag) disabled = true;
     else if (spec.enableFlag && token === spec.enableFlag) disabled = false;
@@ -449,7 +449,7 @@ export function setToggleEnabled(
   spec: EncoderToggleField,
   disabled: boolean,
 ): string {
-  if (disabled === spec.houseDisabled) {
+  if (disabled === spec.offByDefault) {
     return splitArgs(extra)
       .filter((token) => token !== spec.disableFlag && token !== spec.enableFlag)
       .join(" ");
@@ -473,7 +473,7 @@ export function validateExtraFlags(extra: string): { errors: string[]; warnings:
     if (BLOCKED_FLAGS.has(flag)) {
       errors.push(`Flag ${flag} is not allowed in Extra flags (managed by film.py).`);
     } else if (WARN_FLAGS.has(flag) && !seen.has(flag)) {
-      warnings.push(`Flag ${flag} overrides a house/app setting; make sure this is intentional.`);
+      warnings.push(`Flag ${flag} overrides a setting of the app; make sure this is intentional.`);
     }
     seen.add(flag);
   }

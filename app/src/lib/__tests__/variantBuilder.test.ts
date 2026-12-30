@@ -91,7 +91,7 @@ describe("variant settings description", () => {
     ).toContain("not allowed");
     const warned = describeVariantSettings("extra=--crf 20", "x264", "compact", undefined);
     expect(warned.errors).toEqual([]);
-    expect(warned.warnings[0]).toContain("overrides a house/app setting");
+    expect(warned.warnings[0]).toContain("overrides a setting of the app");
   });
 
   it("builds the existing engine variant syntax", () => {

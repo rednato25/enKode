@@ -1,9 +1,7 @@
-import {
-  deinterlaceChange,
-  deinterlaceSummary,
-  interlaceScanTime,
-} from "../../lib/deinterlace";
+import type { VideoConfig } from "../../data/types";
+import { deinterlaceChange, deinterlaceSummary, interlaceScanTime, THOROUGH_SCENES } from "../../lib/deinterlace";
 import { Button } from "../Button";
+import { Menu } from "../Menu";
 import type { CheckedVideoCardProps } from "./types";
 
 interface DeinterlaceCardProps extends CheckedVideoCardProps {
@@ -13,30 +11,54 @@ interface DeinterlaceCardProps extends CheckedVideoCardProps {
   onApply: () => void;
 }
 
-export function DeinterlaceCard({
-  film,
-  dirty,
-  blockedReason,
-  onAnalyze,
-  onAnalyzeThorough,
-  onApply,
-}: DeinterlaceCardProps) {
+/**
+ * Nothing to decide: no deinterlacer is on, and the scan found a progressive
+ * film. `film new` scans every source that can be interlaced, so no saved scan
+ * means a progressive one.
+ */
+export function isProgressive(config: Pick<VideoConfig, "deinterlace" | "interlaceScan"> | undefined): boolean {
+  if (!config || config.deinterlace) return false;
+  const scan = config.interlaceScan;
+  return !scan || (scan.sure && !scan.recommended);
+}
+
+export function DeinterlaceCard({ film, dirty, blockedReason, onAnalyze, onAnalyzeThorough, onApply }: DeinterlaceCardProps) {
   const setting = film.videoConfig?.deinterlace ?? null;
   const scan = film.videoConfig?.interlaceScan ?? null;
-  const change = deinterlaceChange(scan, setting);
   const reason = dirty ? "Save the video changes first." : blockedReason;
+  const thorough = {
+    label: `Analyze thoroughly (${THOROUGH_SCENES} scenes)`,
+    onSelect: onAnalyzeThorough,
+    disabled: Boolean(reason),
+    title: reason ?? "A firmer answer, about 30 seconds.",
+  };
+
+  if (isProgressive(film.videoConfig)) {
+    return (
+      <section className="card videocard deinterlaceline" id="video-deinterlace" aria-labelledby="video-deinterlace-title">
+        <h2 id="video-deinterlace-title">Deinterlace</h2>
+        <span title={scan ? scan.text : "The source is marked as progressive."}>Progressive, nothing to do</span>
+        <Menu
+          label="More deinterlace actions"
+          items={[
+            { label: scan ? "Analyze again" : "Analyze fields", onSelect: onAnalyze, disabled: Boolean(reason), title: reason },
+            thorough,
+          ]}
+        />
+      </section>
+    );
+  }
+
+  const change = deinterlaceChange(scan, setting);
   const when = scan ? interlaceScanTime(scan) : "";
   const target = scan?.recommended ?? null;
-
+  const changes = change === "apply" || change === "remove";
   return (
     <section className="card videocard deinterlacecard" id="video-deinterlace" aria-labelledby="video-deinterlace-title">
       <div className="edgeshead">
         <h2 id="video-deinterlace-title">Deinterlace</h2>
         <span className="videonote">{deinterlaceSummary(setting)}</span>
       </div>
-      <p className="dhint">
-        Measure the source fields before tests. Telecined film uses TIVTC; real interlaced video uses QTGMC.
-      </p>
       {scan ? (
         <div className={`deinterlacescan${scan.sure ? "" : " mixed"}`} role="status">
           <div className="deinterlacescanhead">
@@ -44,40 +66,22 @@ export function DeinterlaceCard({
             {when ? <time dateTime={scan.at}>{scan.scenes ?? 40} scenes · {when}</time> : null}
           </div>
           <p>{scan.text}</p>
-          <p>
-            <span className="videonote">Recommendation</span>{" "}
-            {target ? deinterlaceSummary(target) : scan.sure ? "No deinterlacing (progressive)" : "No automatic change"}
-          </p>
         </div>
       ) : (
         <p className="dhint">No field analysis saved. Analyze the fields before running tests.</p>
       )}
-      {scan && (change === "apply" || change === "remove") ? (
+      {changes ? (
         <p className="deinterlacechange">
-          Change: <code>video.filters.deinterlace</code> from {deinterlaceSummary(setting)} to{" "}
-          {target ? deinterlaceSummary(target) : "None"}; video.vpy will be rebuilt.
+          Recommended: from {deinterlaceSummary(setting)} to <b>{target ? deinterlaceSummary(target) : "None"}</b>. This rebuilds video.vpy;
+          tests and encodes made before it no longer fit.
         </p>
+      ) : change === "same" ? (
+        <p className="dhint">The recommendation is applied.</p>
+      ) : scan && !target ? (
+        <p className="dhint">No automatic change.</p>
       ) : null}
-      {scan && change === "same" ? <p className="dhint">This recommendation is already applied.</p> : null}
       <div className="edgesactions">
-        <Button
-          size="sm"
-          disabled={Boolean(reason)}
-          title={reason ?? "Measure 40 scenes from the source. Saves the recommendation without changing the setting."}
-          onClick={onAnalyze}
-        >
-          {scan ? "Analyze again" : "Analyze fields"}
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          disabled={Boolean(reason)}
-          title={reason ?? "Measure 120 scenes for a firmer answer (about 30 seconds)."}
-          onClick={onAnalyzeThorough}
-        >
-          Analyze thoroughly (120 scenes)
-        </Button>
-        {scan && (change === "apply" || change === "remove") ? (
+        {changes ? (
           <Button
             size="sm"
             variant="primary"
@@ -85,13 +89,19 @@ export function DeinterlaceCard({
             title={reason ?? "Apply the saved recommendation and rebuild video.vpy."}
             onClick={onApply}
           >
-            {change === "remove" ? "Remove deinterlacing" : `Apply ${scan.recommended?.method.toUpperCase() ?? ""}`}
+            {change === "remove" ? "Remove deinterlacing" : `Apply ${target?.method.toUpperCase() ?? ""}`}
           </Button>
         ) : null}
+        <Button
+          size="sm"
+          disabled={Boolean(reason)}
+          title={reason ?? "Measure 40 scenes of the source. Saves a recommendation and changes nothing."}
+          onClick={onAnalyze}
+        >
+          {scan ? "Analyze again" : "Analyze fields"}
+        </Button>
+        <Menu label="More deinterlace actions" items={[thorough]} />
       </div>
-      <p className="dhint">
-        Changing this rebuilds video.vpy. Existing tests and encodes used the old frames: run tests again.
-      </p>
     </section>
   );
 }
