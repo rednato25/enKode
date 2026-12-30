@@ -1292,7 +1292,7 @@ def prepare_sources(
                         index_path.unlink(missing_ok=True)
                     except OSError:
                         pass
-                elif expected <= 0 or abs(got - expected) <= expected * 0.01:
+                elif expected <= 0 or abs(got - expected) <= max(1, expected * 0.01):
                     valid = True
                     echo(f"  FFMS2 index ok: {got} frames")
                     break
