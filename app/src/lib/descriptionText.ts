@@ -41,6 +41,7 @@ function rowBlocks(draft: DescriptionDraft, proofs: readonly string[]): Record<s
     comps: [...comps.map(({ title, url }) => `[url=${clean(url)}]${clean(title)}[/url]`), ...proofs].join("\n"),
     ...Object.fromEntries(NOTE_TOPICS.map(({ id }) => [`notes_${id}`, texts(id).map((text) => `[*]${text}`).join("\n")])),
     notes: sections.flatMap(texts).map((text) => `[*]${text}`).join("\n"),
+    release_notes: NOTE_TOPICS.flatMap(({ id }) => texts(id)).map((text) => `[*]${text}`).join("\n"),
     repack: texts("repack").map((text) => text.replace(REPACK_NOTE, "")).join("\n"),
   };
 }

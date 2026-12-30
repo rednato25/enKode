@@ -61,6 +61,40 @@ FOOTER = "[center][color=#e74c3c]▼[/color] Thank you all for the sources. Enjo
 
 FULL_TEXT = """[center][size=14][b][color=#e74c3c]Quiet River (1971) — 1080p BluRay FLAC1.0 x264-Clear[/color][/b][/size][/center]
 
+[size=12][b][color=#FFD700]FILE NAME:[/color][/b] Quiet.River.1971.1080p.BluRay.FLAC1.0.x264-Clear // [b][color=#FFD700]BITRATE:[/color][/b] 15001 kbps[/size]
+
+[size=14][b][color=#e74c3c]▼ SOURCES ▼[/color][/b][/size]
+[size=12][b]Source 1:[/b] [color=#8c8c8c]Quiet.River.1971.1080p.BluRay.REMUX.AVC.FLAC.1.0-REMUXER[/color] (Video, audio, subtitles and chapters) - thanks REMUXER!
+[b]Source 2:[/b] [color=#8c8c8c]Quiet.River.1971.1080p.BluRay.x264-OTHER[/color] (Comparisons) - thanks OTHER![/size]
+
+[size=14][b][color=#e74c3c]▼ RELEASE NOTES ▼[/color][/b][/size]
+[size=12][b][color=#FFD700]AUDIO[/color][/b][/size]
+[size=12][list]
+[*]AUDIO 1 was dithered to 16-bit from 24-bit FLAC 1.0.
+[/list][/size]
+[size=12][b][color=#FFD700]OTHER NOTES[/color][/b][/size]
+[size=12][list]
+[*]Chapters included from source.
+[*]Set IDR frames on chapters with QP file.
+[/list][/size]
+
+[size=14][b][color=#e74c3c]▼ COMPARISONS ▼[/color][/b][/size]
+[size=12][url=https://slow.pics/c/aaaa]Source vs Encode[/url]
+[url=https://slow.pics/c/bbbb]Source vs Encode vs OTHER[/url][/size]
+
+[size=14][b][color=#e74c3c]▼ x264 LOGS ▼[/color][/b][/size]
+[spoiler][code]
+x264 [INFO]: frame I:500   Avg QP:15.00  size:160000
+x264 [INFO]: frame P:20000 Avg QP:16.00  size:110000
+x264 [INFO]: frame B:90000 Avg QP:17.00  size: 80000
+encoded 110500 frames, 20.00 fps, 15000.50 kb/s, duration 1:32:05.00
+[/code][/spoiler]
+
+[center][size=14][color=#e74c3c]▼[/color] Thank you all for the sources, enjoy! [color=#e74c3c]▼[/color][/size][/center]
+"""
+
+TEXT_OF_0_11_0 = """[center][size=14][b][color=#e74c3c]Quiet River (1971) — 1080p BluRay FLAC1.0 x264-Clear[/color][/b][/size][/center]
+
 [size=12][b][color=#e74c3c]FILE NAME:[/color][/b] Quiet.River.1971.1080p.BluRay.FLAC1.0.x264-Clear // [b][color=#e74c3c]BITRATE:[/color][/b] 15001 kbps[/size]
 
 [size=14][b][color=#e74c3c]▼ SOURCES[/color][/b][/size]
@@ -334,7 +368,7 @@ class Build(DescribeCase):
             for word in ("COMP", "NOTES", "LOGS", "REPACK", "BITRATE", "XXX", "SLOWPICSLINK", "{{", "{%", "[list]", "[code]"):
                 self.assertNotIn(word, text)
             self.assertIn("Source 1:", text)
-            self.assertIn("Enjoy!", text)
+            self.assertIn("enjoy!", text.lower())
 
     def test_text_typed_by_the_user_is_never_read_as_a_template(self) -> None:
         d = self.film()
@@ -503,7 +537,7 @@ class Build(DescribeCase):
         shown = self.save(d, model)
         text = shown["text"]
 
-        headings = ["▼ VIDEO", "▼ AUDIO", "▼ SUBTITLES", "▼ OTHER NOTES"]
+        headings = ["]VIDEO[", "]AUDIO[", "]SUBTITLES[", "]OTHER NOTES["]
         self.assertEqual([text.index(heading) for heading in headings], sorted(text.index(heading) for heading in headings))
         video = text[text.index(headings[0]):text.index(headings[1])]
         audio = text[text.index(headings[1]):text.index(headings[2])]
@@ -556,8 +590,8 @@ class Build(DescribeCase):
             "REPACK: Re-encoded with more B-Frames.": "repack",
             "Audio and subtitles were both checked.": "other",
         })
-        order = ["FILE NAME", "▼ REPACK REASON[/color][/b][/size]\n[size=12]Re-encoded with more B-Frames.[/size]", "▼ SOURCES", "▼ VIDEO",
-                 "▼ AUDIO", "▼ SUBTITLES", "▼ OTHER NOTES", "▼ COMPARISONS", "▼ x264 LOGS"]
+        order = ["FILE NAME", "▼ REPACK REASON ▼[/color][/b][/size]\n[size=12]Re-encoded with more B-Frames.[/size]", "▼ SOURCES ▼", "▼ RELEASE NOTES ▼", "]VIDEO[",
+                 "]AUDIO[", "]SUBTITLES[", "]OTHER NOTES[", "▼ COMPARISONS ▼", "▼ x264 LOGS ▼"]
         self.assertEqual([x for x in order if x not in shown["text"]], [])
         self.assertEqual(sorted(order, key=shown["text"].index), order)
 
@@ -694,6 +728,12 @@ class Layout(unittest.TestCase):
         self.assertEqual(description.render_description(STOCK_TEMPLATE, g["head"], g["sources"], g["comps"], notes, logs,
                                                         extra_comps=g["proofs"]), g["text"])
 
+    def test_release_notes_have_a_title_only_when_there_are_any(self) -> None:
+        for notes, want in (({"repack": ["REPACK: New source."]}, False), ({"other": ["Mine."]}, True), ({}, False)):
+            with self.subTest(notes):
+                text = description.render_description(STOCK_TEMPLATE, {"title": "F"}, [], [], notes, [])
+                self.assertEqual("RELEASE NOTES" in text, want)
+
     def test_the_built_in_template_is_the_shipped_one(self) -> None:
         self.assertEqual(description.DEFAULT_TEMPLATE, STOCK_TEMPLATE)
 
@@ -717,14 +757,14 @@ class Layout(unittest.TestCase):
     def test_every_title_and_every_text_has_one_style(self) -> None:
         g = json.loads(self.GOLDEN.read_text(encoding="utf-8"))
         self.assertEqual(set(re.findall(r"\[size=(\d+)\]", g["text"])), {"12", "14"})
-        self.assertEqual(set(re.findall(r"\[color=(#\w+)\]", g["text"])), {"#e74c3c", "#8c8c8c"})
-        titles = [line for line in g["text"].splitlines() if "▼" in line and "Enjoy" not in line]
-        self.assertGreater(len(titles), 5)
+        self.assertEqual(set(re.findall(r"\[color=(#\w+)\]", g["text"])), {"#e74c3c", "#FFD700", "#8c8c8c"})
+        titles = [line for line in g["text"].splitlines() if "▼" in line and "enjoy" not in line]
+        self.assertGreater(len(titles), 4)
         for line in titles:
-            self.assertRegex(line, r"^\[size=14\]\[b\]\[color=#e74c3c\]▼ [^\[]+\[/color\]\[/b\]\[/size\]$")
+            self.assertRegex(line, r"^\[size=14\]\[b\]\[color=#e74c3c\]▼ [^\[]+ ▼\[/color\]\[/b\]\[/size\]$")
         self.assertNotIn("[quote]", g["text"])
-        for part in re.split(r"(?=\[size=14\])", g["text"]):       # notes have bullets, sources and links do not
-            self.assertEqual("[*]" in part, bool(re.search("▼ (VIDEO|AUDIO|SUBTITLES|OTHER NOTES)", part)), part)
+        for part in re.split(r"(?=\[size=14\])", g["text"])[1:]:       # notes have bullets, sources and links do not
+            self.assertEqual("[*]" in part, "▼ RELEASE NOTES ▼" in part, part)
 
     def test_source_rows_of_both_versions_are_read(self) -> None:
         row = {"name": "A.B-C (x)", "provides": "Subtitles (French), commentary", "credit": "x and y"}
@@ -846,7 +886,7 @@ class Save(DescribeCase):
     def test_raw_text_is_kept_and_counts_as_edited(self) -> None:
         d = self.film()
         raw = self.root / "raw.txt"
-        raw.write_text(FULL_TEXT.replace("Enjoy!", "Have fun!"), encoding="utf-8")
+        raw.write_text(FULL_TEXT.replace("enjoy!", "Have fun!"), encoding="utf-8")
         self.run_cli("describe", "--raw", "@%s" % raw, "--dir", d)
         self.assertIn("Have fun!", self.text(d))
         self.assertTrue(self.show(d)["edited_by_hand"])
@@ -902,7 +942,7 @@ class AfterMux(DescribeCase):
     def test_edited_description_is_left_alone_and_reported_as_stale(self) -> None:
         d = self.film()
         self.refresh(d)
-        mine = self.text(d).replace("Enjoy!", "Have fun!")
+        mine = self.text(d).replace("enjoy!", "Have fun!")
         (d / "descriere.txt").write_text(mine, encoding="utf-8")
         self.encode(d, 12000, 48)
         before = {p.name: p.read_bytes() for p in d.iterdir()}
@@ -936,7 +976,7 @@ class PlainBuild(DescribeCase):
         self.encode(d, 12000, 48)
         self.run_cli("descriere", "--dir", d)          # untouched: rebuilt
         self.assertIn("12000 kbps", self.text(d))
-        mine = self.text(d).replace("Enjoy!", "Have fun!")
+        mine = self.text(d).replace("enjoy!", "Have fun!")
         (d / "descriere.txt").write_text(mine, encoding="utf-8")
         before = {p.name: p.read_bytes() for p in d.iterdir()}
         out = self.fails("descriere", "--dir", d, code=4)
@@ -956,14 +996,14 @@ class Import(DescribeCase):
         d = self.film(source="Offline.1971.1080p.BluRay.REMUX-REMUXER.mkv", video={"height": 1080, "filters": {"edges": ["bbmod"]}})
         (self.media / "Offline.1971.1080p.BluRay.REMUX-REMUXER.mkv").unlink()
         text = FULL_TEXT
-        audio, other = (description.HEADING % x for x in ("AUDIO", "OTHER NOTES"))
+        audio, other = (description.TOPIC % x for x in ("AUDIO", "OTHER NOTES"))
         for before, title, row in (
             (audio, "VIDEO", "Dirty lines at top fixed with bbmod, see image 2 and 8 for reference."),
             (other, "SUBTITLES", "English subtitles OCR-ed from Source 1."),
             (description.HEADING % "SOURCES", "REPACK REASON", "New source."),
         ):
             text = text.replace(before, ("%s\n[size=12]%s[/size]\n\n%s" if title == "REPACK REASON" else "%s\n[size=12][list]\n[*]%s\n[/list][/size]\n%s")
-                                % (description.HEADING % title, row, before), 1)
+                                % ((description.HEADING if title == "REPACK REASON" else description.TOPIC) % title, row, before), 1)
         for old, new in (
             ("Quiet.River.1971.1080p.BluRay.REMUX.AVC.FLAC.1.0-REMUXER", "Offline.1971.1080p.BluRay.REMUX-REMUXER"),
             ("thanks OTHER![/size]", "thanks OTHER!\n[b]Source 3:[/b] [color=#8c8c8c]Clip 1970 VoStFr AAC-mHDgz.mkv[/color] (Subtitles (French)) - thanks mHDgz!\n"
@@ -990,7 +1030,7 @@ class Import(DescribeCase):
 
     def test_a_description_of_an_older_version_becomes_the_new_layout(self) -> None:
         d = self.film()
-        for old in (OLD_TEXT, TEXT_OF_0_10_0, TEXT_OF_0_10_1):
+        for old in (OLD_TEXT, TEXT_OF_0_10_0, TEXT_OF_0_10_1, TEXT_OF_0_11_0):
             (d / "descriere.txt").write_text(old, encoding="utf-8")
             shown = self.show(d, "--import")
             self.assertEqual((shown["text"], shown["import"]["unparsed"]), (FULL_TEXT, []))
@@ -1046,8 +1086,8 @@ class Import(DescribeCase):
             "English subtitles OCR-ed from Source 1.": "subtitles",
             "REPACK: checked again.": "repack",
         })
-        self.assertIn("▼ SUBTITLES", shown["text"])
-        self.assertIn("▼ REPACK REASON[/color][/b][/size]\n[size=12]checked again.[/size]", shown["text"])
+        self.assertIn("]SUBTITLES[", shown["text"])
+        self.assertIn("▼ REPACK REASON ▼[/color][/b][/size]\n[size=12]checked again.[/size]", shown["text"])
         self.assertEqual(shown["import"]["unparsed"], [])
 
     def test_numbers_of_an_older_encode_are_refreshed_without_a_size_note(self) -> None:
@@ -1152,10 +1192,10 @@ class Series(DescribeCase):
 class Memory(DescribeCase):
     def test_other_films_are_remembered_most_used_first(self) -> None:
         (self.tools / "description_template.txt").write_text("{# suggest credits: somebody #}\n" + STOCK_TEMPLATE, encoding="utf-8")
-        row = "[/size]\n[b]Source 3:[/b] [color=#8c8c8c]%s[/color] (Subtitles) - thanks %s!\n\n[size=14][b][color=#e74c3c]▼ AUDIO"
+        row = "[/size]\n[b]Source 3:[/b] [color=#8c8c8c]%s[/color] (Subtitles) - thanks %s!\n\n[size=14][b][color=#e74c3c]▼ RELEASE"
         for n, (name, credit) in enumerate((("iTunes", "helper"), ("MUBI", "helper, friend"), ("iTunes", "helper"), ("XXXXX", "XXX"))):
             d = self.film("Old.%d.1080p.BluRay.x264-Clear" % n)
-            text = FULL_TEXT.replace("[/size]\n\n[size=14][b][color=#e74c3c]▼ AUDIO", row % (name, credit)).replace("15001 kbps", "1500%d kbps" % n)
+            text = FULL_TEXT.replace("[/size]\n\n[size=14][b][color=#e74c3c]▼ RELEASE", row % (name, credit)).replace("15001 kbps", "1500%d kbps" % n)
             (d / "descriere.txt").write_text(text, encoding="utf-8")
         saved = self.film("Saved.1080p.BluRay.x264-Clear")
         self.save(saved, {"notes": [{"text": "Retimed to the encode."}]})
@@ -1189,10 +1229,10 @@ class DoviSummary(DescribeCase):
     def test_the_final_rpu_summary_follows_the_x265_log(self):
         d = self.dovi_film()
         text = self.show(d)["text"]
-        block = ("[size=14][b][color=#e74c3c]▼ DOVI_TOOL SUMMARY[/color][/b][/size]\n[spoiler][code]\n"
+        block = ("[size=14][b][color=#e74c3c]▼ DOVI_TOOL SUMMARY ▼[/color][/b][/size]\n[spoiler][code]\n"
                  + "\n".join(self.FIELDS) + "\n\nRPU MD5: " + self.MD5 + "\n[/code][/spoiler]")
         self.assertIn(block, text)
-        self.assertIn("▼ x265 LOGS[/color][/b]", text)
+        self.assertIn("▼ x265 LOGS ▼[/color][/b]", text)
         self.assertLess(text.index("encoded 110500 frames"), text.index("DOVI_TOOL SUMMARY"))
         self.assertEqual(text.count("[spoiler]"), 2)
 
@@ -1254,7 +1294,7 @@ class Proofs(DescribeCase):
         self.store_proof(d, "bitrate", "https://slow.pics/c/bitrate1")
         text = self.show(d)["text"]
         self.assertNotIn("PROOFS", text)
-        block = text.split("▼ COMPARISONS[/color][/b][/size]\n")[1].split("\n\n", 1)[0].splitlines()
+        block = text.split("▼ COMPARISONS ▼[/color][/b][/size]\n")[1].split("\n\n", 1)[0].splitlines()
         self.assertEqual(block, [
             "[size=12][url=https://slow.pics/c/aaaa]Source vs Encode[/url]",
             "[url=https://slow.pics/c/bbbb]Source vs Encode vs OTHER[/url]",
@@ -1330,7 +1370,7 @@ class Proofs(DescribeCase):
         d = self.film()
         self.plot_pair(d, "bitrate")
         self.run_cli("descriere", "--dir", d)
-        mine = self.text(d).replace("Enjoy!", "Have fun!")
+        mine = self.text(d).replace("enjoy!", "Have fun!")
         (d / "descriere.txt").write_text(mine, encoding="utf-8")
         with self.fake_upload():
             self.assertIn("https://slow.pics/c/bitrate1", self.show(d, "--upload-plots")["text"])

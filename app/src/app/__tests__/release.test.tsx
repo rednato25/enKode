@@ -108,7 +108,7 @@ describe("description form", () => {
 
     // Auto: filed by what it says
     await user.type(screen.getByLabelText("Add note"), "French subtitles from Source 2.{Enter}");
-    expect(preview.textContent).toContain("▼ SUBTITLES");
+    expect(preview.textContent).toMatch(/▼ RELEASE NOTES ▼.*SUBTITLES/);
     expect(topics()).toEqual(["Audio", "Subtitles", "Other notes"]);
     expect(preview.textContent).toContain("French subtitles from Source 2.");
     await settle();
@@ -117,8 +117,8 @@ describe("description form", () => {
       .toMatchObject({ section: "subtitles" });
 
     await user.selectOptions(screen.getByLabelText("Section for note: French subtitles from Source 2."), "video");
-    expect(preview.textContent).toContain("▼ VIDEO");
-    expect(preview.textContent).not.toContain("▼ SUBTITLES");
+    expect(preview.textContent).toMatch(/▼ RELEASE NOTES ▼VIDEO/);
+    expect(preview.textContent).not.toContain("SUBTITLES");
     await settle();
     await waitFor(() => expect(saves()).toHaveLength(2));
     expect(lastPayload().notes.find((row: { text: string }) => row.text === "French subtitles from Source 2."))
@@ -139,7 +139,7 @@ describe("description form", () => {
     engine = { ...engine, name: "Film.1990.1080p.REPACK.BluRay.x264-Clear" };
     const user = await openFinal();
     await user.type(screen.getByLabelText("Repack reason"), "New source, more subtitles");
-    expect(screen.getByRole("complementary", { name: "Description preview" }).textContent).toContain("▼ REPACK REASONNew source, more subtitles");
+    expect(screen.getByRole("complementary", { name: "Description preview" }).textContent).toContain("▼ REPACK REASON ▼New source, more subtitles");
     await settle();
     expect(lastPayload().notes[0]).toMatchObject({ section: "repack", text: "New source, more subtitles" });
   });

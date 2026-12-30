@@ -168,7 +168,7 @@ Use `"any"` for one group in both tiers. Without the file, the groups are `Clear
 
 **For one film:** use the form on **Final**. It saves by itself. **Edit the BBCode by hand** opens the raw text.
 
-Every part looks the same: a red **▼ TITLE** and its text under it, with bullets for the notes. From top to bottom: the name and bitrate, **REPACK REASON**, **SOURCES**, **VIDEO**, **AUDIO**, **SUBTITLES**, **OTHER NOTES**, **COMPARISONS** and the logs. A part without content is left out with its title.
+Every part has a red **▼ TITLE ▼** with its text under it. From top to bottom: the name and bitrate, **REPACK REASON**, **SOURCES**, **RELEASE NOTES**, **COMPARISONS** and the logs. The release notes are bullets under the gold titles **VIDEO**, **AUDIO**, **SUBTITLES** and **OTHER NOTES**. A part without content is left out with its title.
 
 enKode writes the notes about what it did itself: crop and resize, deinterlacing, filters, dirty lines, Dolby Vision and HDR10, the video bitrate share, every audio track, chapters. Edit or hide any of them; the app warns when the film changes underneath an edit.
 
@@ -178,7 +178,7 @@ enKode writes the notes about what it did itself: crop and resize, deinterlacing
 
 **For every film:** copy [`description_template.txt`](../description_template.txt) to `description_template.local.txt` in the same folder and edit the copy. An update never touches it, and the preview in the app follows it. It is plain BBCode:
 
-- `{{ title }}`, `{{ year }}`, `{{ tail }}`, `{{ repack }}`, `{{ sources }}`, `{{ notes_video }}`, `{{ notes_audio }}`, `{{ notes_subtitles }}`, `{{ notes_other }}`, `{{ comps }}` and `{{ logs }}` are filled in for you. Keep the ones you want. `{{ notes }}` gives all notes as one bulleted list, for a `[list]` of your own.
+- `{{ title }}`, `{{ year }}`, `{{ tail }}`, `{{ repack }}`, `{{ sources }}`, `{{ notes_video }}`, `{{ notes_audio }}`, `{{ notes_subtitles }}`, `{{ notes_other }}`, `{{ comps }}` and `{{ logs }}` are filled in for you. Keep the ones you want. `{{ notes }}` gives all notes as one bulleted list, for a `[list]` of your own; `{% if release_notes %}` asks whether there are any.
 - Text between `{% if … %}` and `{% endif %}` appears only when there is something to show.
 - Colors such as `#6aaccf`, the headings and the closing line are yours to change.
 

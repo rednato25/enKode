@@ -1,46 +1,50 @@
 [center][size=14][b][color=#e74c3c]{{ title }}{% if year %} ({{ year }}){% endif %}{% if tail %} — {{ tail }}{% endif %}[/color][/b][/size][/center]
 
-[size=12][b][color=#e74c3c]FILE NAME:[/color][/b] {{ basename_no_ext }} // [b][color=#e74c3c]BITRATE:[/color][/b] {{ video_bitrate }} kbps[/size]
+[size=12][b][color=#FFD700]FILE NAME:[/color][/b] {{ basename_no_ext }} // [b][color=#FFD700]BITRATE:[/color][/b] {{ video_bitrate }} kbps[/size]
 
 {% if repack %}
-[size=14][b][color=#e74c3c]▼ REPACK REASON[/color][/b][/size]
+[size=14][b][color=#e74c3c]▼ REPACK REASON ▼[/color][/b][/size]
 [size=12]{{ repack }}[/size]
 {% endif %}
 
 {% if sources %}
-[size=14][b][color=#e74c3c]▼ SOURCES[/color][/b][/size]
+[size=14][b][color=#e74c3c]▼ SOURCES ▼[/color][/b][/size]
 [size=12]{{ sources }}[/size]
 {% endif %}
 
+{% if release_notes %}
+[size=14][b][color=#e74c3c]▼ RELEASE NOTES ▼[/color][/b][/size]
+{% endif %}
 {% if notes_video %}
-[size=14][b][color=#e74c3c]▼ VIDEO[/color][/b][/size]
+[size=12][b][color=#FFD700]VIDEO[/color][/b][/size]
 [size=12][list]
 {{ notes_video }}
 [/list][/size]
 {% endif %}
 {% if notes_audio %}
-[size=14][b][color=#e74c3c]▼ AUDIO[/color][/b][/size]
+[size=12][b][color=#FFD700]AUDIO[/color][/b][/size]
 [size=12][list]
 {{ notes_audio }}
 [/list][/size]
 {% endif %}
 {% if notes_subtitles %}
-[size=14][b][color=#e74c3c]▼ SUBTITLES[/color][/b][/size]
+[size=12][b][color=#FFD700]SUBTITLES[/color][/b][/size]
 [size=12][list]
 {{ notes_subtitles }}
 [/list][/size]
 {% endif %}
 {% if notes_other %}
-[size=14][b][color=#e74c3c]▼ OTHER NOTES[/color][/b][/size]
+[size=12][b][color=#FFD700]OTHER NOTES[/color][/b][/size]
 [size=12][list]
 {{ notes_other }}
 [/list][/size]
 {% endif %}
+
 {% if comps %}
-[size=14][b][color=#e74c3c]▼ COMPARISONS[/color][/b][/size]
+[size=14][b][color=#e74c3c]▼ COMPARISONS ▼[/color][/b][/size]
 [size=12]{{ comps }}[/size]
 {% endif %}
 
 {{ logs }}
 
-[center][size=12][color=#e74c3c]▼[/color] Thank you all for the sources. Enjoy! [color=#e74c3c]▼[/color][/size][/center]
+[center][size=14][color=#e74c3c]▼[/color] Thank you all for the sources, enjoy! [color=#e74c3c]▼[/color][/size][/center]

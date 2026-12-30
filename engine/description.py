@@ -653,54 +653,59 @@ def note_key(text):
 
 
 # ---------------------------------------------------------------- template
-HEADING = "[size=14][b][color=#e74c3c]▼ %s[/color][/b][/size]"       # the one style of every title; the same as in the template
+HEADING = "[size=14][b][color=#e74c3c]▼ %s ▼[/color][/b][/size]"      # every title; the notes have TOPIC titles inside RELEASE NOTES. The same as in the template
+TOPIC = "[size=12][b][color=#FFD700]%s[/color][/b][/size]"
 LOG_BLOCK = HEADING % "x264 LOGS" + "\n[spoiler][code]\n\n[/code][/spoiler]"
 DEFAULT_TEMPLATE = """[center][size=14][b][color=#e74c3c]{{ title }}{% if year %} ({{ year }}){% endif %}{% if tail %} — {{ tail }}{% endif %}[/color][/b][/size][/center]
 
-[size=12][b][color=#e74c3c]FILE NAME:[/color][/b] {{ basename_no_ext }} // [b][color=#e74c3c]BITRATE:[/color][/b] {{ video_bitrate }} kbps[/size]
+[size=12][b][color=#FFD700]FILE NAME:[/color][/b] {{ basename_no_ext }} // [b][color=#FFD700]BITRATE:[/color][/b] {{ video_bitrate }} kbps[/size]
 
 {% if repack %}
-[size=14][b][color=#e74c3c]▼ REPACK REASON[/color][/b][/size]
+[size=14][b][color=#e74c3c]▼ REPACK REASON ▼[/color][/b][/size]
 [size=12]{{ repack }}[/size]
 {% endif %}
 
 {% if sources %}
-[size=14][b][color=#e74c3c]▼ SOURCES[/color][/b][/size]
+[size=14][b][color=#e74c3c]▼ SOURCES ▼[/color][/b][/size]
 [size=12]{{ sources }}[/size]
 {% endif %}
 
+{% if release_notes %}
+[size=14][b][color=#e74c3c]▼ RELEASE NOTES ▼[/color][/b][/size]
+{% endif %}
 {% if notes_video %}
-[size=14][b][color=#e74c3c]▼ VIDEO[/color][/b][/size]
+[size=12][b][color=#FFD700]VIDEO[/color][/b][/size]
 [size=12][list]
 {{ notes_video }}
 [/list][/size]
 {% endif %}
 {% if notes_audio %}
-[size=14][b][color=#e74c3c]▼ AUDIO[/color][/b][/size]
+[size=12][b][color=#FFD700]AUDIO[/color][/b][/size]
 [size=12][list]
 {{ notes_audio }}
 [/list][/size]
 {% endif %}
 {% if notes_subtitles %}
-[size=14][b][color=#e74c3c]▼ SUBTITLES[/color][/b][/size]
+[size=12][b][color=#FFD700]SUBTITLES[/color][/b][/size]
 [size=12][list]
 {{ notes_subtitles }}
 [/list][/size]
 {% endif %}
 {% if notes_other %}
-[size=14][b][color=#e74c3c]▼ OTHER NOTES[/color][/b][/size]
+[size=12][b][color=#FFD700]OTHER NOTES[/color][/b][/size]
 [size=12][list]
 {{ notes_other }}
 [/list][/size]
 {% endif %}
+
 {% if comps %}
-[size=14][b][color=#e74c3c]▼ COMPARISONS[/color][/b][/size]
+[size=14][b][color=#e74c3c]▼ COMPARISONS ▼[/color][/b][/size]
 [size=12]{{ comps }}[/size]
 {% endif %}
 
 {{ logs }}
 
-[center][size=12][color=#e74c3c]▼[/color] Thank you all for the sources. Enjoy! [color=#e74c3c]▼[/color][/size][/center]
+[center][size=14][color=#e74c3c]▼[/color] Thank you all for the sources, enjoy! [color=#e74c3c]▼[/color][/size][/center]
 """
 
 # A field that is only XXX, or text with XXXXX / SLOWPICSLINK: left over from the old template.
@@ -790,7 +795,7 @@ def dovi_log_text(episode, summary):
     return "%s\n[spoiler][code]\n%s\n[/code][/spoiler]" % (HEADING % title, "\n".join(lines))
 
 
-ROW_BLOCKS = ("sources", "comps", "notes", "repack", "notes_video", "notes_audio", "notes_subtitles", "notes_other")
+ROW_BLOCKS = ("sources", "comps", "notes", "release_notes", "repack", "notes_video", "notes_audio", "notes_subtitles", "notes_other")
 
 
 def _fill(t, values, names):
@@ -820,11 +825,13 @@ def description_frame(template, head, logs, dovi=()):
 
 def note_blocks(notes):
     """The values of the note placeholders from {section: [text]} or a flat list of texts. `notes` is one bulleted list,
-    for a template with a [list] of its own."""
+    for a template with a [list] of its own; `release_notes` is the same without the reason of a repack, to ask whether
+    there are any."""
     if not isinstance(notes, dict):
         notes = {"other": list(notes or [])}
     values = {"notes_" + section: "\n".join("[*]" + text for text in notes.get(section) or []) for section in NOTE_SECTIONS[1:]}
     values["notes"] = "\n".join("[*]" + text for section in NOTE_SECTIONS for text in notes.get(section) or [])
+    values["release_notes"] = "\n".join(values["notes_" + section] for section in NOTE_SECTIONS[1:] if notes.get(section))
     values["repack"] = "\n".join(_REPACK_NOTE.sub("", text) for text in notes.get("repack") or [])
     return values
 
@@ -932,7 +939,7 @@ def parse_description(text):
     """Rows of an existing descriere.txt. Lines it does not understand go to ``unparsed`` as {line, text}."""
     out = {"title": "", "file_name": "", "bitrate": "", "sources": [], "comps": [], "notes": [], "logs": [],
            "dovi": [], "proofs": [], "unparsed": []}
-    static = _static_lines()
+    static = _static_lines() | {"▼ Thank you all for the sources. Enjoy! ▼"}      # the footer up to 0.11.0
     section, group, block, code = "", "other", None, False
     for number, raw in enumerate(text.replace("\r\n", "\n").split("\n"), 1):
         line = raw.strip()
@@ -948,13 +955,13 @@ def parse_description(text):
         if not line:
             continue
         plain = _plain(line)
-        m = re.match(r"(?i)^[^\w]*(x26[45])(?: EP\.? ?(\d+))? LOGS:?$", plain)
+        m = re.match(r"(?i)^[^\w]*(x26[45])(?: EP\.? ?(\d+))? LOGS[^\w]*$", plain)
         if m:
             section = "logs"
             block = {"codec": m.group(1).lower(), "episode": int(m.group(2)) if m.group(2) else None, "lines": []}
             out["logs"].append(block)
             continue
-        m = re.match(r"(?i)^[^\w]*dovi_tool summary(?: EP\.? ?(\d+))?$", plain)
+        m = re.match(r"(?i)^[^\w]*dovi_tool summary(?: EP\.? ?(\d+))?[^\w]*$", plain)
         if m:
             section = "dovi"
             block = {"episode": int(m.group(1)) if m.group(1) else None, "lines": []}
@@ -964,7 +971,7 @@ def parse_description(text):
         if m:
             out["notes"].append({"text": m.group(1), "line": number, "marked": True, "section": "repack"})
             continue
-        m = re.match(r"^[^\w]*(%s)[\s:/]*$" % "|".join(sorted(_TITLES, key=len, reverse=True)), plain, re.I)
+        m = re.match(r"^[^\w]*(%s)[^\w]*$" % "|".join(sorted(_TITLES, key=len, reverse=True)), plain, re.I)
         if m and not (section == "proofs" and m.group(1).upper() == "COMPARISONS"):
             section, group = _TITLES[m.group(1).upper()], _NOTE_TITLES.get(m.group(1).upper(), "other")
             continue

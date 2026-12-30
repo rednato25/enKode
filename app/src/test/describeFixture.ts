@@ -22,21 +22,25 @@ export function descriptionText({
   comps = COMPS,
   notes = NOTES,
 }: { sources?: readonly string[]; comps?: readonly string[]; notes?: readonly string[] } = {}): string {
-  const part = (title: string, rows: readonly string[]) =>
-    rows.length ? `[size=14][b][color=#e74c3c]▼ ${title}[/color][/b][/size]\n[size=12]${rows.join("\n")}[/size]` : "";
-  const list = (rows: readonly string[]) => (rows.length ? [["[list]", ...rows.map((row) => `[*]${row}`), "[/list]"].join("\n")] : []);
+  const heading = (title: string) => `[size=14][b][color=#e74c3c]▼ ${title} ▼[/color][/b][/size]`;
+  const part = (title: string, rows: readonly string[]) => (rows.length ? `${heading(title)}\n[size=12]${rows.join("\n")}[/size]` : "");
+  const topics = NOTE_TOPICS.flatMap(({ id, label }) => {
+    const rows = notes.filter((note) => inferNoteSection(note) === id).map((note) => `[*]${note}\n`);
+    return rows.length
+      ? [`[size=12][b][color=#FFD700]${label.toUpperCase()}[/color][/b][/size]\n[size=12][list]\n${rows.join("")}[/list][/size]`]
+      : [];
+  });
   const lead = FRAME.split("{% if ")[0].trim();
   const logs = FRAME.slice(FRAME.lastIndexOf("{% endif %}") + "{% endif %}".length).trim();
   return `${[
     lead,
     part("SOURCES", sources),
-    ...NOTE_TOPICS.map(({ id, label }) => part(label.toUpperCase(), list(notes.filter((note) => inferNoteSection(note) === id)))),
+    topics.length ? [heading("RELEASE NOTES"), ...topics].join("\n") : "",
     part("COMPARISONS", comps),
     logs,
   ]
     .filter(Boolean)
-    .join("\n\n")
-    .replace(/\[\/list\]\[\/size\]\n\n(?!.*LOGS)/g, "[/list][/size]\n")}\n`;
+    .join("\n\n")}\n`;
 }
 
 /** An answer of `film describe --json` for a film with one captured comparison. */
