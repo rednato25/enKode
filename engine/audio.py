@@ -350,10 +350,22 @@ def audio_name_tags(track):
     return [base + label]
 
 
+def main_track(tracks):
+    """The track a release name speaks of: the default one that is no commentary, else the first; None without any.
+
+    tracks: audio entries of film.json or ffprobe streams."""
+    tracks = [t for t in tracks or [] if t.get("engine") != "skip"]
+
+    def flag(t, name):
+        return bool(t.get(name)) or str((t.get("disposition") or {}).get(name) or "0") == "1"
+    return next((t for t in tracks if flag(t, "default") and not t.get("commentary") and not flag(t, "comment")),
+                tracks[0] if tracks else None)
+
+
 def name_audio_problem(name, track):
     """What is wrong with the audio tag of a release name, in the words of the final verifier, or None.
 
-    track: the first track that is not left out, as an audio entry of film.json before the encode, or as an ffprobe
+    track: the main track (main_track), as an audio entry of film.json before the encode, or as an ffprobe
     stream (codec_name, profile, channels, channel_layout) of the finished file."""
     track = track or {}
     tags, codec = audio_name_tags(track), str(track.get("codec_name") or "")
