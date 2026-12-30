@@ -344,6 +344,47 @@ def episode_number(name):
 
 
 # ---------------------------------------------------------------- generated notes
+# The order here is also the reading order of the generated description.
+NOTE_SECTIONS = ("video", "audio", "subtitles", "other")
+_VIDEO_NOTE_KEYS = {
+    "size", "video-share", "deinterlace", "crop", "resize", "filters-pre", "filters-post",
+    "dv", "hdr10", "hdr10plus", "dirty", "hdr",
+}
+
+
+def note_section(key):
+    """The section a generated note belongs to: video, audio, subtitles or other.
+
+    Chapters and the QP file are release mechanics, not picture processing, so they go to OTHER NOTES.
+    Subtitles have no generated rows yet; the app puts the user's subtitle notes in that section."""
+    key = str(key or "")
+    if key.startswith("audio-"):
+        return "audio"
+    if key.split("-ep-")[0] in _VIDEO_NOTE_KEYS:
+        return "video"
+    return "other"
+
+
+_SUBTITLE_NOTE = re.compile(
+    r"(?i)\b(?:subtitles?|subs?|subtitr\w*|ocr(?:-ed)?|pgs|srt|sdh|forced)\b")
+_AUDIO_NOTE = re.compile(
+    r"(?i)\b(?:audio|commentar(?:y|ies)|dts(?:-hd)?|truehd|atmos|lpcm|flac|aac|dd\+|e-?ac-?3|opus|downmix\w*|"
+    r"dither\w*|mix(?:es|ed)?|soundtrack|tracks?)\b")
+_VIDEO_NOTE = re.compile(
+    r"(?i)\b(?:crop(?:ped|ping)?|resiz(?:e|ed|ing)|deinterlac\w*|qtgmc|tivtc|dirty lines?|dolby vision|"
+    r"hdr(?:10\+?)?|video bitrate|(?:deband|denois|sharpen|grain|filter)\w*)\b")
+
+
+def infer_note_section(text):
+    """Section for an own note saved before sections existed.
+
+    Only a note that clearly belongs to one topic is moved; a combined or general sentence stays in
+    OTHER NOTES rather than being filed under a misleading heading."""
+    hits = [section for section, pattern in (("subtitles", _SUBTITLE_NOTE), ("audio", _AUDIO_NOTE), ("video", _VIDEO_NOTE))
+            if pattern.search(str(text or ""))]
+    return hits[0] if len(hits) == 1 else "other"
+
+
 _FILTER_EFFECTS = (
     ("debanding", re.compile(r"\b(?:deband\w*|f3kdb\w*|gradfun\w*|vsdeband)\b", re.I)),
     ("denoising", re.compile(
@@ -608,11 +649,31 @@ DEFAULT_TEMPLATE = """[center][b][color=#6aaccf]{{ title }}{% if year %} ({{ yea
 {{ comps }}
 {% endif %}
 
-{% if notes %}
-[b][color=#e74c3c]NOTES[/color][/b]
+{% if notes_video %}
+[size=18][b][color=#e74c3c]█ VIDEO[/color][/b][/size]
 [list]
-{{ notes }}
+{{ notes_video }}
+[/list]
+{% endif %}
 
+{% if notes_audio %}
+[size=18][b][color=#1abc9c]█ AUDIO[/color][/b][/size]
+[list]
+{{ notes_audio }}
+[/list]
+{% endif %}
+
+{% if notes_subtitles %}
+[size=18][b][color=#f1c40f]█ SUBTITLES[/color][/b][/size]
+[list]
+{{ notes_subtitles }}
+[/list]
+{% endif %}
+
+{% if notes_other %}
+[size=18][b][color=#9b59b6]█ OTHER NOTES[/color][/b][/size]
+[list]
+{{ notes_other }}
 [/list]
 {% endif %}
 
@@ -665,7 +726,7 @@ def upgrade_template(t):
     if not re.search(r"\{\{\s*comps\s*\}\}", t):
         t = re.sub(r"(^[^\n]*COMPS[^\n]*\n)?(?:^[^\n]*SLOWPICSLINK[^\n]*(?:\n|\Z))+",
                    lambda m: "{% if comps %}\n" + (m.group(1) or "") + "{{ comps }}\n{% endif %}\n", t, count=1, flags=re.M)
-    if not re.search(r"\{\{\s*notes\s*\}\}", t):
+    if not re.search(r"\{\{\s*(?:notes|notes_(?:video|audio|subtitles|other))\s*\}\}", t):
         t = re.sub(r"(^[^\n]*NOTES[^\n]*\n)?\[list\].*?\[/list\]",
                    lambda m: "{% if notes %}" + (m.group(1) or "") + "[list]\n{{ notes }}\n\n[/list]{% endif %}",
                    t, count=1, flags=re.S | re.M)
@@ -708,12 +769,22 @@ def dovi_log_text(episode, summary):
 
 def render_description(template, head, sources, comps, notes, logs, dovi=(), extra_comps=()):
     """Fill the template. head: title, year, tail, basename_no_ext, video_bitrate, ...; the rest are rows of the
-    model that are shown. An empty section disappears together with its heading."""
+    model that are shown. An empty section disappears together with its heading.
+
+    notes is a {section: [text]} mapping for the grouped template, or the old flat list of texts.
+    notes_video/audio/subtitles/other hold the rows of one section; notes stays as the full flat list, so
+    a custom template written for the old layout keeps working."""
     t, log_block = upgrade_template(template.replace("\r\n", "\n"))
     values = dict(head)
     values["sources"] = "\n".join(source_line(n, row) for n, row in enumerate(sources, 1))
     values["comps"] = "\n".join([comp_line(row) for row in comps] + list(extra_comps))
-    values["notes"] = "\n".join("[*]" + text for text in notes)
+    if isinstance(notes, dict):
+        grouped = {section: list(notes.get(section) or []) for section in NOTE_SECTIONS}
+    else:
+        grouped = {**{section: [] for section in NOTE_SECTIONS}, "other": list(notes or [])}
+    values["notes"] = "\n".join("[*]" + text for section in NOTE_SECTIONS for text in grouped[section])
+    for section in NOTE_SECTIONS:
+        values["notes_" + section] = "\n".join("[*]" + text for text in grouped[section])
     blocks = [log_text(log_block, *log) for log in logs]
     blocks += [dovi_log_text(episode, summary) for episode, summary in dovi]
     values["logs"] = "\n\n".join(block for block in blocks if block)
@@ -805,7 +876,7 @@ def parse_description(text):
     out = {"title": "", "file_name": "", "bitrate": "", "sources": [], "comps": [], "notes": [], "logs": [],
            "dovi": [], "proofs": [], "unparsed": []}
     static = _static_lines()
-    section, block, code = "", None, False
+    section, group, block, code = "", "other", None, False
     for number, raw in enumerate(text.replace("\r\n", "\n").split("\n"), 1):
         line = raw.strip()
         if code:
@@ -832,8 +903,20 @@ def parse_description(text):
             block = {"episode": int(m.group(1)) if m.group(1) else None, "lines": []}
             out["dovi"].append(block)
             continue
-        if plain.upper().rstrip(":") in ("COMPS", "NOTES", "PROOFS"):
-            section = plain.lower().rstrip(":")
+        heading = re.match(
+            r"(?i)^[^\w]*(COMPS|NOTES|PROOFS|VIDEO|AUDIO|SUBTITLES|SUBTITRARI|OTHER NOTES)\s*:?\s*$", plain)
+        if heading:
+            name = heading.group(1).upper()
+            if name == "COMPS":
+                section = "comps"
+            elif name == "PROOFS":
+                section = "proofs"
+            else:
+                section = "notes"
+                group = {"VIDEO": "video", "AUDIO": "audio", "SUBTITLES": "subtitles",
+                         "SUBTITRARI": "subtitles"}.get(name, "other")
+                if name == "NOTES":
+                    group = ""             # an unordered legacy list: infer each own note's section
             continue
         if "[code]" in line and section in ("logs", "dovi") and block is not None:
             rest = line.partition("[code]")[2]
@@ -843,6 +926,7 @@ def parse_description(text):
             continue
         if line == "[/list]":
             section = ""
+            group = "other"
             continue
         source = parse_source_line(line)
         if source:
@@ -866,9 +950,10 @@ def parse_description(text):
             closed = note.endswith("[/list]")
             note = note[:-7].strip() if closed else note
             if note:
-                out["notes"].append({"text": note, "line": number, "marked": "[*]" in line})
+                out["notes"].append({"text": note, "line": number, "marked": "[*]" in line, "section": group})
             if closed:
                 section = ""
+                group = "other"
             continue
         if "FILE NAME:" in plain:
             m = re.match(r"FILE NAME:\s*(.*?)\s*(?://\s*BITRATE:\s*(\S*)\s*(?:kbps)?\s*)?$", plain)

@@ -6,6 +6,8 @@
 - Final → Checks now shows the first verifier error directly under Verify, not only the error count with a closed output section. The full verifier text is saved as `final_verify.log`, so **Show log** opens the file that contains the error instead of the x264 log, which can end successfully after the final MKV was already written.
 - The encoding and mux themselves are not rerun or altered by this reporting fix.
 - Generated descriptions also get the video bitrate share when the source container has no bitrate tag: they use the source video rate already measured by the tests. This covers *The Big City* and *Fresa y chocolate*. If the same sentence was added by hand, the automatic note replaces that copy instead of appearing twice.
+- Release descriptions now have a clear reading flow: **VIDEO**, **AUDIO**, **SUBTITLES** and **OTHER NOTES**, each with its own colored heading and bullet list. Picture processing and the video bitrate share are grouped under VIDEO, audio track details under AUDIO, subtitle notes under SUBTITLES, and chapters, the QP file and general notes under OTHER NOTES. Empty sections are left out.
+- The Final → Description form shows the same four groups. **Add note** has a section picker, subtitle suggestions add directly under SUBTITLES, and one of your own notes can be moved between sections with its row picker. An existing own note saved before sections existed is placed by its topic when that is clear (for example the subtitle notes); a general or mixed note stays in OTHER NOTES. An older local `description_template.local.txt` keeps its old single-list layout until replaced with the shipped template.
 
 ## 0.9.25 (2026-12-29)
 

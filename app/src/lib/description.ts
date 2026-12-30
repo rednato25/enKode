@@ -6,6 +6,49 @@
 
 export type RowKind = "sources" | "comps" | "notes";
 
+/** The reading order of the release notes. Keep in sync with `engine/description.py`. */
+export const NOTE_SECTIONS = [
+  { id: "video", label: "Video", heading: "VIDEO", color: "#e74c3c" },
+  { id: "audio", label: "Audio", heading: "AUDIO", color: "#1abc9c" },
+  { id: "subtitles", label: "Subtitles", heading: "SUBTITLES", color: "#f1c40f" },
+  { id: "other", label: "Other notes", heading: "OTHER NOTES", color: "#9b59b6" },
+] as const;
+
+export type NoteSection = (typeof NOTE_SECTIONS)[number]["id"];
+
+const VIDEO_NOTE_KEYS = new Set([
+  "size", "video-share", "deinterlace", "crop", "resize", "filters-pre", "filters-post",
+  "dv", "hdr10", "hdr10plus", "dirty", "hdr",
+]);
+
+export function isNoteSection(value: unknown): value is NoteSection {
+  return NOTE_SECTIONS.some((section) => section.id === value);
+}
+
+/** The section of a generated note, as the engine assigns it. Own notes keep the section saved with them. */
+export function noteSectionFor(key: string): NoteSection {
+  if (key.startsWith("audio-")) return "audio";
+  return VIDEO_NOTE_KEYS.has(key.replace(/-(?:ep-.*|e\d+)$/, "")) ? "video" : "other";
+}
+
+const SUBTITLE_NOTE = /\b(?:subtitles?|subs?|subtitr\w*|ocr(?:-ed)?|pgs|srt|sdh|forced)\b/i;
+const AUDIO_NOTE =
+  /\b(?:audio|commentar(?:y|ies)|dts(?:-hd)?|truehd|atmos|lpcm|flac|aac|dd\+|e-?ac-?3|opus|downmix\w*|dither\w*|mix(?:es|ed)?|soundtrack|tracks?)\b/i;
+const VIDEO_NOTE =
+  /\b(?:crop(?:ped|ping)?|resiz(?:e|ed|ing)|deinterlac\w*|qtgmc|tivtc|dirty lines?|dolby vision|hdr(?:10\+?)?|video bitrate|(?:deband|denois|sharpen|grain|filter)\w*)\b/i;
+
+/** The same conservative topic guess as the engine makes for an own note saved before sections existed. */
+export function inferNoteSection(text: string): NoteSection {
+  const hits = (
+    [
+      ["subtitles", SUBTITLE_NOTE],
+      ["audio", AUDIO_NOTE],
+      ["video", VIDEO_NOTE],
+    ] as const
+  ).filter(([, pattern]) => pattern.test(text));
+  return hits.length === 1 ? hits[0][0] : "other";
+}
+
 interface RowBase {
   id: string;
   /** Stable React key: survives the renumbering of the user's notes on save. */
@@ -32,6 +75,7 @@ export interface NoteRow extends RowBase {
   origin: "auto" | "custom";
   auto: { text: string } | null;
   text: string;
+  section: NoteSection;
 }
 
 export type DescriptionRow = SourceRow | CompRow | NoteRow;
@@ -93,6 +137,7 @@ interface EngineNote {
   origin: "auto" | "custom";
   auto: string | null;
   text: string;
+  section?: NoteSection;
   hidden: boolean;
 }
 
@@ -151,14 +196,18 @@ export function draftFromResult(result: DescribeResult): DescriptionDraft {
   return {
     sources: sources.map((row) => ({ ...row, uid: row.id })),
     comps: comps.map((row) => ({ ...row, uid: row.id })),
-    notes: notes.map(({ key, origin, auto, text, hidden }) => ({
-      id: key,
-      uid: key,
-      origin,
-      auto: auto === null ? null : { text: auto },
-      text,
-      hidden,
-    })),
+    notes: notes.map(({ key, origin, auto, text, hidden, section }) => {
+      const fromTopic = origin === "custom" && section === undefined;
+      return {
+        id: key,
+        uid: key,
+        origin,
+        auto: auto === null ? null : { text: auto },
+        text,
+        section: isNoteSection(section) ? section : fromTopic ? inferNoteSection(text) : noteSectionFor(key),
+        hidden,
+      };
+    }),
     series,
   };
 }
@@ -238,6 +287,16 @@ export function removeRow(draft: DescriptionDraft, kind: RowKind, uid: string): 
   return withRows(draft, kind, rowsOf(draft, kind).filter((row) => row.uid !== uid));
 }
 
+/** Move one of the user's notes to another section, at the end of that section's rows. */
+export function moveNoteToSection(draft: DescriptionDraft, uid: string, section: NoteSection): DescriptionDraft {
+  const row = draft.notes.find((item) => item.uid === uid);
+  if (!row || !isOwn(row) || row.section === section) return draft;
+  const moved = { ...row, section };
+  const rest = draft.notes.filter((item) => item.uid !== uid);
+  rest.splice(noteInsertIndex(rest, section), 0, moved);
+  return { ...draft, notes: rest };
+}
+
 export function insertRow(
   draft: DescriptionDraft,
   kind: RowKind,
@@ -295,17 +354,19 @@ export function newComp(draft: DescriptionDraft, values: Partial<CompRow> = {}):
   };
 }
 
-export function newNote(text = ""): NoteRow {
+export function newNote(text = "", section: NoteSection = "other"): NoteRow {
   const uid = newUid();
-  return { id: uid, uid, origin: "custom", auto: null, text, hidden: false };
+  return { id: uid, uid, origin: "custom", auto: null, text, section, hidden: false };
 }
 
-/** Own notes go before the audio lines, as the engine orders them. */
-export function noteInsertIndex(notes: NoteRow[]): number {
-  const lastOwn = notes.map((row) => row.origin).lastIndexOf("custom");
-  if (lastOwn >= 0) return lastOwn + 1;
-  const audio = notes.findIndex((row) => row.id.startsWith("audio-"));
-  return audio < 0 ? notes.length : audio;
+/** A new note goes at the end of its section, before the sections that follow it. */
+export function noteInsertIndex(notes: NoteRow[], section: NoteSection = "other"): number {
+  const last = notes.map((row) => row.section).lastIndexOf(section);
+  if (last >= 0) return last + 1;
+  const order = NOTE_SECTIONS.map((item) => item.id);
+  const rank = order.indexOf(section);
+  const next = notes.findIndex((row) => order.indexOf(row.section) > rank);
+  return next < 0 ? notes.length : next;
 }
 
 /* ---------------------------------------------------------------- payload */
@@ -334,9 +395,10 @@ export function toPayload(draft: DescriptionDraft) {
       })),
     notes: draft.notes
       .filter((row) => row.auto || clean(row.text))
-      .map(({ id, text, hidden, auto }) => ({
+      .map(({ id, text, section, hidden, auto }) => ({
         key: id.startsWith("new-") ? "" : id,
         text: clean(text),
+        section,
         hidden,
         auto: auto?.text ?? null,
       })),
@@ -396,6 +458,8 @@ function mergeRows(kind: RowKind, base: AnyRow[], draft: AnyRow[], server: AnyRo
       // An equal value keeps the spaces the user is still typing.
       if (edited || same(row[field], next[field])) merged[field] = row[field];
     }
+    // Moving an own note to another section is an edit, not a field of the generated value.
+    if (kind === "notes" && (!known || row.section !== known.section)) merged.section = row.section;
     if (!known || row.hidden !== known.hidden) merged.hidden = row.hidden;
     kept.push(merged);
   }

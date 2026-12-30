@@ -1,5 +1,5 @@
 import type { EngineFilmState } from "../src/lib/bridge";
-import type { DescribeResult } from "../src/lib/description";
+import { noteSectionFor, type DescribeResult } from "../src/lib/description";
 import { REQUIRED_FEATURES } from "../src/lib/engine";
 import { EMPTY_PARTS, joinReleaseName } from "../src/lib/releaseName";
 import type { SyncReport } from "../src/lib/subtitleSync";
@@ -487,13 +487,23 @@ function describe(dir: string): DescribeResult {
   const remux = { name: "His.Girl.Friday.1940.1080p.BluRay.REMUX.AVC.LPCM.1.0", provides: "Video, audio, subtitles and chapters", credit: "the uploader" };
   const other = { name: "His.Girl.Friday.1940.1080p.WEB-DL.H.264", provides: "Comparisons", credit: "a friend" };
   const comp = { title: "Source vs Encode", url: "https://slow.pics/c/example1" };
-  const note = (key: string, text: string) => ({ key, origin: "auto" as const, auto: text, text, hidden: false });
+  const note = (key: string, text: string) => ({
+    key,
+    origin: "auto" as const,
+    auto: text,
+    text,
+    section: noteSectionFor(key),
+    hidden: false,
+  });
   const text = [
     "[center][b][color=#6aaccf]His Girl Friday (1940) — 1080p BluRay FLAC1.0 x264-Clear[/color][/b][/center]",
     `[quote][b][color=#6aaccf]FILE NAME:[/color][/b] ${FRIDAY} // [b][color=#6aaccf]BITRATE:[/color][/b] 20842 kbps[/quote]`,
     `[quote][size=12][*][b]Source 1:[/b] [color=#B4C0CC]${remux.name}[/color] (${remux.provides}) - thanks ${remux.credit}!\n[*][b]Source 2:[/b] [color=#B4C0CC]${other.name}[/color] (${other.provides}) - thanks ${other.credit}!\n[/size][/quote]`,
     `[b][color=#e74c3c]COMPS[/color][/b]\n[color=#e74c3c]▼[/color] [url=${comp.url}]${comp.title}[/url] [color=#e74c3c]▼[/color]`,
-    "[b][color=#e74c3c]NOTES[/color][/b]\n[list]\n[*]Chapters included from source.\n[*]Set IDR frames on chapters with QP file.\n[*]Encode size is 62% that of source.\n\n[/list]",
+    "[size=18][b][color=#e74c3c]█ VIDEO[/color][/b][/size]\n[list]\n[*]Encoded video bitrate is 65% of the source video bitrate.\n[/list]",
+    "[size=18][b][color=#1abc9c]█ AUDIO[/color][/b][/size]\n[list]\n[*]AUDIO 1 was converted to FLAC 1.0 16-bit from LPCM 1.0.\n[/list]",
+    "[size=18][b][color=#f1c40f]█ SUBTITLES[/color][/b][/size]\n[list]\n[*]English subtitles OCR-ed from Source 1.\n[/list]",
+    "[size=18][b][color=#9b59b6]█ OTHER NOTES[/color][/b][/size]\n[list]\n[*]Chapters included from source.\n[*]Set IDR frames on chapters with QP file.\n[/list]",
     "[b][color=#e74c3c]x264 LOGS[/color][/b]\n[spoiler][code]\nencoded 132170 frames, 18.60 fps, 20842.00 kb/s\n[/code][/spoiler]",
     "[center][color=#e74c3c]▼[/color] Thank you all for the sources. Enjoy! [color=#e74c3c]▼[/color][/center]\n",
   ].join("\n\n");
@@ -508,9 +518,18 @@ function describe(dir: string): DescribeResult {
       ],
       comps: [{ id: "comp-1", origin: "auto", auto: comp, ...comp, hidden: false }],
       notes: [
+        note("video-share", "Encoded video bitrate is 65% of the source video bitrate."),
+        note("audio-1", "AUDIO 1 was converted to FLAC 1.0 16-bit from LPCM 1.0."),
+        {
+          key: "custom-1",
+          origin: "custom",
+          auto: null,
+          text: "English subtitles OCR-ed from Source 1.",
+          section: "subtitles",
+          hidden: false,
+        },
         note("chapters", "Chapters included from source."),
         note("qpfile", "Set IDR frames on chapters with QP file."),
-        note("size", "Encode size is 62% that of source."),
       ],
       series: null,
     },

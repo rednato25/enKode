@@ -5,12 +5,16 @@ import {
   addLinks,
   draftFromResult,
   formatProvides,
+  inferNoteSection,
   insertRow,
   linksFromText,
   mergeDraft,
+  moveNoteToSection,
   moveRow,
   newNote,
   newSource,
+  noteInsertIndex,
+  noteSectionFor,
   parseProvides,
   removeRow,
   renumberNotes,
@@ -91,7 +95,7 @@ describe("composeText gives the engine's text", () => {
     let draft = insertRow(base, "sources", newSource(base, { name: "iTunes", provides: "Subtitles", credit: "alice" }));
     draft = updateRow(draft, "sources", "remux", { credit: "LHD!" });
     draft = updateRow(draft, "notes", "qpfile", { hidden: true });
-    draft = insertRow(draft, "notes", newNote(" English  subtitles OCR-ed from Source 1. "), 1);
+    draft = insertRow(draft, "notes", newNote(" English  subtitles OCR-ed from Source 1. ", "subtitles"), 1);
     draft = moveRow(draft, "sources", draft.sources[2].uid, 0);
     expect(composeText(result.text, base, draft)).toBe(
       descriptionText({
@@ -185,10 +189,10 @@ describe("mergeDraft", () => {
     expect(next.comps[1].url).toBe("https://slow.pics/c/two");
     expect(next.sources[0].credit).toBe("me");
     expect(next.notes.map((row) => row.text)).toEqual([
-      "Chapters included from source.",
-      "mine",
-      "Set IDR frames on chapters with QP file.",
       "AUDIO 1 stayed untouched (lossy source).",
+      "mine",
+      "Chapters included from source.",
+      "Set IDR frames on chapters with QP file.",
     ]);
   });
 
@@ -245,13 +249,77 @@ describe("payload", () => {
     expect(payload.sources).toHaveLength(2);
     expect(payload.sources[0].auto).toEqual({ name: "Film.1990.REMUX-LHD", provides: "Video, audio, subtitles and chapters", credit: "LHD" });
     expect(payload.comps[0]).not.toHaveProperty("url");
-    expect(payload.notes[3]).toEqual({ key: "", text: "mine", hidden: false, auto: null });
+    expect(payload.notes[3]).toEqual({ key: "", text: "mine", section: "other", hidden: false, auto: null });
   });
 
   it("resets a row to the generated value", () => {
     const edited = updateRow(base, "sources", "remux", { name: "x", credit: "" });
     expect(sameContent(edited, base)).toBe(false);
     expect(sameContent(resetRow(edited, "sources", "remux"), base)).toBe(true);
+  });
+});
+
+describe("note sections", () => {
+  it("assigns generated notes to the section of their key", () => {
+    expect(noteSectionFor("crop")).toBe("video");
+    expect(noteSectionFor("video-share-e02")).toBe("video");
+    expect(noteSectionFor("audio-1")).toBe("audio");
+    expect(noteSectionFor("chapters")).toBe("other");
+    expect(noteSectionFor("qpfile")).toBe("other");
+    expect(noteSectionFor("custom-1")).toBe("other");
+  });
+
+  it("guesses a topic only for a legacy own note that clearly belongs to one section", () => {
+    expect(inferNoteSection("English subtitles OCR-ed from Source 1.")).toBe("subtitles");
+    expect(inferNoteSection("Audio track was downmixed from the 5.1 mix.")).toBe("audio");
+    expect(inferNoteSection("Cropped and resized to the active picture.")).toBe("video");
+    expect(inferNoteSection("REPACK: re-encoded with more B-Frames.")).toBe("other");
+    expect(inferNoteSection("Audio and subtitles were both checked.")).toBe("other");
+    const legacy = describeResult();
+    legacy.model.notes.push({
+      key: "custom-1",
+      origin: "custom",
+      auto: null,
+      text: "English subtitles OCR-ed from Source 1.",
+      hidden: false,
+    });
+    const notes = draftFromResult(legacy).notes;
+    expect(notes[notes.length - 1].section).toBe("subtitles");
+  });
+
+  it("adds a note at the end of its section, before the later sections", () => {
+    expect(base.notes.map((row) => [row.id, row.section])).toEqual([
+      ["audio-1", "audio"],
+      ["chapters", "other"],
+      ["qpfile", "other"],
+    ]);
+    expect(noteInsertIndex(base.notes, "video")).toBe(0);
+    expect(noteInsertIndex(base.notes, "audio")).toBe(1);
+    expect(noteInsertIndex(base.notes, "subtitles")).toBe(1);
+    expect(noteInsertIndex(base.notes, "other")).toBe(3);
+  });
+
+  it("moves only an own note, between the rows of its new section", () => {
+    const own = newNote("French subtitles from Source 2.", "subtitles");
+    let draft = insertRow(base, "notes", own, noteInsertIndex(base.notes, "subtitles"));
+    expect(draft.notes.map((row) => row.section)).toEqual(["audio", "subtitles", "other", "other"]);
+    draft = moveNoteToSection(draft, own.uid, "video");
+    expect(draft.notes.map((row) => [row.uid, row.section])).toEqual([
+      [own.uid, "video"],
+      ["audio-1", "audio"],
+      ["chapters", "other"],
+      ["qpfile", "other"],
+    ]);
+    expect(moveNoteToSection(base, "chapters", "video")).toBe(base);
+  });
+
+  it("keeps a section changed in the form when the engine answers with the old one", () => {
+    const own = { ...newNote("French subtitles from Source 2.", "subtitles"), id: "custom-1", uid: "custom-1" };
+    const saved = { ...base, notes: [...base.notes, own] };
+    const moved = moveNoteToSection(saved, own.uid, "video");
+    const next = mergeDraft(saved, moved, saved);
+    expect(next.notes.find((row) => row.uid === own.uid)?.section).toBe("video");
+    expect(toPayload(next).notes.find((row) => row.key === "custom-1")).toMatchObject({ section: "video" });
   });
 });
 

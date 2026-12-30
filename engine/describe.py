@@ -33,9 +33,9 @@ from .compare import (
     release_credit, release_group, release_name,
 )
 from .description import (
-    SIZE_NOTE, VIDEO_SHARE_NOTE, _summary_line, episode_number, film_facts, film_head, format_note, generated_notes, is_placeholder,
-    load_template, note_key, note_style_warnings, parse_description, render_description, resolution_tail,
-    template_credits,
+    NOTE_SECTIONS, SIZE_NOTE, VIDEO_SHARE_NOTE, _summary_line, episode_number, film_facts, film_head, format_note,
+    generated_notes, infer_note_section, is_placeholder, load_template, note_key, note_section, note_style_warnings,
+    parse_description, render_description, resolution_tail, template_credits,
 )
 
 SOURCE_FIELDS = ("name", "provides", "credit")
@@ -289,40 +289,41 @@ def merge_rows(saved, autos, fields):
     return out
 
 
-def _default_note_order(keys):
-    """The user's own notes go before the audio lines."""
-    own = [k for k in keys if k.startswith("custom-")]
-    auto = [k for k in keys if not k.startswith("custom-")]
-    first_audio = next((n for n, k in enumerate(auto) if k.startswith("audio-")), len(auto))
-    return auto[:first_audio] + own + auto[first_audio:]
-
-
 def merge_notes(saved, autos):
     saved = saved if isinstance(saved, dict) else {}
     edited = {k: format_note(v) for k, v in (saved.get("edited") or {}).items()} \
         if isinstance(saved.get("edited"), dict) else {}
     hidden = set(_strings(saved.get("hidden")))
+    saved_sections = _strings(saved.get("custom_sections"))
     rows = {}
     for key, text in autos:
         auto = format_note(text)
         value = edited.get(key) or auto
         rows[key] = {"key": key, "origin": "auto", "auto": auto, "text": value,
-                     "edited": bool(edited.get(key)) and value != auto, "hidden": key in hidden}
+                     "edited": bool(edited.get(key)) and value != auto, "hidden": key in hidden,
+                     "section": note_section(key)}
     for key, text in edited.items():
         if key not in rows and text:           # the film no longer generates it; the user's text stays
             rows[key] = {"key": key, "origin": "auto", "auto": None, "text": text, "edited": True,
-                         "hidden": key in hidden}
+                         "hidden": key in hidden, "section": note_section(key)}
     video_share = {format_note(text) for key, text in autos if key.startswith("video-share")}
     own = 0
-    for text in _strings(saved.get("custom")):
+    for position, text in enumerate(_strings(saved.get("custom"))):
         # A note added by hand before the automatic source-video bitrate existed is replaced by the generated one.
         if format_note(text) in video_share:
             continue
         own += 1
         key = "custom-%d" % own
+        section = saved_sections[position] if position < len(saved_sections) else ""
+        if section not in NOTE_SECTIONS:
+            section = infer_note_section(text)
         rows[key] = {"key": key, "origin": "custom", "auto": None, "text": format_note(text),
-                     "edited": False, "hidden": key in hidden}
-    default = _default_note_order(list(rows))
+                     "edited": False, "hidden": key in hidden, "section": section}
+    # Sections always read VIDEO, AUDIO, SUBTITLES, OTHER NOTES; the saved order only refines the order
+    # inside a section. A legacy custom note without a saved section is placed by its topic, or stays
+    # in OTHER NOTES when it has no single clear topic.
+    rank = {section: n for n, section in enumerate(NOTE_SECTIONS)}
+    default = sorted(rows, key=lambda key: rank[rows[key]["section"]])
     order = [k for k in dict.fromkeys(_strings(saved.get("order"))) if k in rows]
     if not order:
         return [rows[k] for k in default]
@@ -330,6 +331,7 @@ def merge_notes(saved, autos):
         if key not in order:
             before = next((k for k in reversed(default[:n]) if k in order), None)
             order.insert(order.index(before) + 1 if before else 0, key)
+    order.sort(key=lambda key: rank[rows[key]["section"]])
     return [rows[k] for k in order]
 
 
@@ -401,7 +403,8 @@ def build_text(release, model):
     sources, comps, notes = shown(model)
     logs = [(f.facts["codec"], f.episode, f.facts["log"]) for f in release.films if f.facts["log"]]
     dovi = [(f.episode, f.facts["dovi"]) for f in release.films if f.facts.get("dovi")]
-    return render_description(load_template(), head, sources, comps, [r["text"] for r in notes], logs, dovi=dovi,
+    grouped = {section: [r["text"] for r in notes if r.get("section") == section] for section in NOTE_SECTIONS}
+    return render_description(load_template(), head, sources, comps, grouped, logs, dovi=dovi,
                               extra_comps=proof_lines(release))
 
 
@@ -688,7 +691,7 @@ def save_notes(rows, current):
     """Same rules as save_rows. `edited_auto` keeps the generated text an edit was made on, to notice later
     that the film changed under it."""
     by_key = {row["key"]: row for row in current}
-    out = {"custom": [], "hidden": [], "edited": {}, "edited_auto": {}, "order": []}
+    out = {"custom": [], "custom_sections": [], "hidden": [], "edited": {}, "edited_auto": {}, "order": []}
     sent = set()
     for row in rows:
         key = str(row.get("key") or "")
@@ -705,6 +708,9 @@ def save_notes(rows, current):
         hidden = row.get("hidden", base["hidden"] if base else False)
         if not isinstance(hidden, bool):
             die("notes: hidden must be true or false")
+        section = str(row.get("section") or "other")
+        if section not in NOTE_SECTIONS:
+            die("notes: section must be one of %s" % ", ".join(NOTE_SECTIONS))
         if base and base["origin"] == "auto":
             unchanged = text == base["auto"] or (row.get("auto") == text and not base["edited"])
             if not text or is_placeholder(text):
@@ -719,6 +725,7 @@ def save_notes(rows, current):
                 continue
             out["custom"].append(text)
             key = "custom-%d" % len(out["custom"])
+            out["custom_sections"].append(section)
         if hidden:
             out["hidden"].append(key)
         if not hidden or key.startswith("custom-"):
@@ -731,16 +738,15 @@ def save_notes(rows, current):
                 out["edited"][row["key"]] = row["text"]
                 if row.get("edited_auto") or row["auto"]:
                     out["edited_auto"][row["key"]] = row.get("edited_auto") or row["auto"]
-    if out["order"] == _default_note_order(out["order"]) and _follows(out["order"], [r["key"] for r in current]):
+    # With no own rows the generated order is the section order. Own rows keep an explicit order so
+    # the form can place them among generated rows inside a section.
+    ref = sorted((r["key"] for r in current if r["origin"] == "auto"),
+                 key=lambda k: NOTE_SECTIONS.index(note_section(k)))
+    if not out["custom"] and out["order"] == [k for k in ref if k in out["order"]]:
         out["order"] = []
+    if not out["custom_sections"]:
+        out.pop("custom_sections", None)
     return {k: v for k, v in out.items() if v}
-
-
-def _follows(keys, reference):
-    """The generated keys appear in the order in which the engine makes them."""
-    generated = [k for k in reference if not k.startswith("custom-")]
-    mine = [k for k in keys if not k.startswith("custom-")]
-    return mine == [k for k in generated if k in mine]
 
 
 def apply_payload(release, payload):
@@ -948,7 +954,8 @@ def import_payload(release, text):
         elif key and key.startswith("size") and SIZE_NOTE.match(row["text"]):
             continue                           # old whole-file note, replaced by the source-video bitrate note
         else:
-            notes.append({"text": row["text"]})
+            notes.append({"text": row["text"],
+                          "section": row.get("section") or infer_note_section(row["text"])})
     notes += [{"key": k, "hidden": True} for k in autos if k not in seen]
     report["counts"] = {"sources": len(parsed["sources"]), "comps": len(parsed["comps"]),
                         "notes": len(parsed["notes"]), "logs": len(parsed["logs"])}

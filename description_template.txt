@@ -13,12 +13,31 @@
 {{ comps }}
 {% endif %}
 
-
-{% if notes %}
-[b][color=#e74c3c]NOTES[/color][/b]
+{% if notes_video %}
+[size=18][b][color=#e74c3c]█ VIDEO[/color][/b][/size]
 [list]
-{{ notes }}
+{{ notes_video }}
+[/list]
+{% endif %}
 
+{% if notes_audio %}
+[size=18][b][color=#1abc9c]█ AUDIO[/color][/b][/size]
+[list]
+{{ notes_audio }}
+[/list]
+{% endif %}
+
+{% if notes_subtitles %}
+[size=18][b][color=#f1c40f]█ SUBTITLES[/color][/b][/size]
+[list]
+{{ notes_subtitles }}
+[/list]
+{% endif %}
+
+{% if notes_other %}
+[size=18][b][color=#9b59b6]█ OTHER NOTES[/color][/b][/size]
+[list]
+{{ notes_other }}
 [/list]
 {% endif %}
 

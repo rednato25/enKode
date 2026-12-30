@@ -1,11 +1,13 @@
 /** The BBCode text of a draft, without waiting for the engine. */
 import {
+  NOTE_SECTIONS,
   clean,
   isLink,
   isPlaceholder,
   type DescribeResult,
   type DescriptionChange,
   type DescriptionDraft,
+  type NoteSection,
 } from "./description";
 
 /** Rows that go into the text: shown, complete, without leftover placeholders. The same rule as the engine. */
@@ -25,11 +27,23 @@ export function shownRows(draft: DescriptionDraft) {
 interface Blocks {
   sources: string;
   comps: string;
-  notes: string;
+  noteVideo: string;
+  noteAudio: string;
+  noteSubtitles: string;
+  noteOther: string;
 }
+
+type BlockName = keyof Blocks;
+
+const BLOCK_NAMES: readonly BlockName[] = ["sources", "comps", "noteVideo", "noteAudio", "noteSubtitles", "noteOther"];
 
 function blocks(draft: DescriptionDraft): Blocks {
   const { sources, comps, notes } = shownRows(draft);
+  const noteRows = (section: NoteSection) =>
+    notes
+      .filter((row) => row.section === section)
+      .map(({ text }) => `[*]${clean(text)}`)
+      .join("\n");
   return {
     sources: sources
       .map(({ name, provides, credit }, index) => {
@@ -44,24 +58,47 @@ function blocks(draft: DescriptionDraft): Blocks {
           `[color=#e74c3c]▼[/color] [url=${clean(url)}]${clean(title)}[/url] [color=#e74c3c]▼[/color]`,
       )
       .join("\n"),
-    notes: notes.map(({ text }) => `[*]${clean(text)}`).join("\n"),
+    noteVideo: noteRows("video"),
+    noteAudio: noteRows("audio"),
+    noteSubtitles: noteRows("subtitles"),
+    noteOther: noteRows("other"),
   };
 }
 
 const heading = (name: string) => `[b][color=#e74c3c]${name}[/color][/b]`;
+const noteHeading = (section: NoteSection) => {
+  const style = NOTE_SECTIONS.find((item) => item.id === section)!;
+  return `[size=18][b][color=${style.color}]█ ${style.heading}[/color][/b][/size]`;
+};
 
 /** The sections of the default template around their rows. */
-const SECTION: Record<keyof Blocks, (rows: string) => string> = {
+const SECTION: Record<BlockName, (rows: string) => string> = {
   sources: (rows) => `[quote][size=12]${rows}\n[/size][/quote]\n\n`,
   comps: (rows) => `${heading("COMPS")}\n${rows}\n\n`,
-  notes: (rows) => `${heading("NOTES")}\n[list]\n${rows}\n\n[/list]\n\n`,
+  noteVideo: (rows) => `${noteHeading("video")}\n[list]\n${rows}\n[/list]\n\n`,
+  noteAudio: (rows) => `${noteHeading("audio")}\n[list]\n${rows}\n[/list]\n\n`,
+  noteSubtitles: (rows) => `${noteHeading("subtitles")}\n[list]\n${rows}\n[/list]\n\n`,
+  noteOther: (rows) => `${noteHeading("other")}\n[list]\n${rows}\n[/list]\n\n`,
 };
 
-const FOLLOWING: Record<keyof Blocks, RegExp> = {
-  sources: /\[b\]\[color=[^\]]*\](?:COMPS|NOTES|x26[45][^[]*LOGS)\[/,
-  comps: /\[b\]\[color=[^\]]*\](?:NOTES|x26[45][^[]*LOGS)\[/,
-  notes: /\[b\]\[color=[^\]]*\](?:x26[45][^[]*LOGS)\[/,
-};
+const LOGS_HEADING = /\[b\]\[color=[^\]]*\]x26[45][^\n]*LOGS[^\n]*\[\/color\]\[\/b\]/;
+
+/** The first section heading or log heading after the block being inserted. */
+function followingHeading(text: string, after: BlockName): number {
+  const markers: string[] = [];
+  for (const name of BLOCK_NAMES.slice(BLOCK_NAMES.indexOf(after) + 1)) {
+    if (name === "comps") markers.push(heading("COMPS"));
+    else if (name !== "sources") markers.push(noteHeading(name.slice(4).toLowerCase() as NoteSection));
+  }
+  let at = text.length;
+  for (const marker of markers) {
+    const found = text.indexOf(marker);
+    if (found >= 0 && found < at) at = found;
+  }
+  const logs = LOGS_HEADING.exec(text);
+  if (logs && logs.index < at) at = logs.index;
+  return at < text.length ? at : -1;
+}
 
 /** Links the engine owns under COMPS: the slow.pics proof pages for plots and bitrate. */
 export function proofLines(text: string): string[] {
@@ -85,7 +122,7 @@ export function composeText(text: string, saved: DescriptionDraft, draft: Descri
     const empty = `${heading("COMPS")}\n\n`;
     if (!before.comps && out.includes(empty)) out = out.replace(empty, "");
   }
-  for (const name of ["sources", "comps", "notes"] as const) {
+  for (const name of BLOCK_NAMES) {
     const old = before[name];
     const next = after[name];
     if (old === next) continue;
@@ -96,7 +133,7 @@ export function composeText(text: string, saved: DescriptionDraft, draft: Descri
       if (at >= 0) out = out.slice(0, at) + next + out.slice(at + target.length);
       continue;
     }
-    const anchor = out.search(FOLLOWING[name]);
+    const anchor = followingHeading(out, name);
     const at = anchor >= 0 ? anchor : out.length;
     out = `${out.slice(0, at)}${anchor >= 0 ? "" : "\n"}${SECTION[name](next)}${out.slice(at)}`;
   }
@@ -109,7 +146,7 @@ export function composeText(text: string, saved: DescriptionDraft, draft: Descri
     lines.splice(at, 0, ...proofs);
     return lines.join("\n");
   }
-  const anchor = out.search(FOLLOWING.comps);
+  const anchor = followingHeading(out, "comps");
   if (anchor >= 0) {
     return `${out.slice(0, anchor)}${heading("COMPS")}\n${proofs.join("\n")}\n\n${out.slice(anchor)}`;
   }

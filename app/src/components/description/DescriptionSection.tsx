@@ -162,7 +162,7 @@ function Form({
         {undoLine("comps")}
       </section>
       <section className="dpart" aria-labelledby="description-notes">
-        <h3 id="description-notes">Notes</h3>
+        <h3 id="description-notes">Release notes</h3>
         <RowWarnings items={warnings?.notes} />
         <NoteRows
           rows={draft.notes}

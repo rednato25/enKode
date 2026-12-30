@@ -159,11 +159,13 @@ Use `"any"` for one group in both tiers. Without the file, the groups are `Clear
 
 **For one film:** use the form on **Final**. It saves by itself. **Edit the BBCode by hand** opens the raw text.
 
-The generated notes cover the processing the script applies: chapters and the QP file, deinterlacing/IVTC, crop and resize with the kernel and dither, custom filters before and after resizing (debanding, denoising, grain, sharpening when recognized), Dolby Vision/HDR10/HDR10+ handling, dirty lines and measured HDR metadata, encode size and audio. Edit or hide any generated note in the form; it stays edited and the app warns when the film changes underneath it.
+The notes read in a fixed order: **VIDEO**, **AUDIO**, **SUBTITLES**, **OTHER NOTES**. The picture processing goes under VIDEO: deinterlacing/IVTC, crop and resize with the kernel and dither, custom filters before and after resizing (debanding, denoising, grain, sharpening when recognized), Dolby Vision/HDR10/HDR10+ handling, dirty lines, measured HDR metadata and the encoded video bitrate share. The audio track notes go under AUDIO. Add subtitle notes under SUBTITLES; the suggestions built from the film's subtitle tracks already go there. Chapters and the QP file, plus your own general notes, go under OTHER NOTES.
 
-**For every film:** copy [`description_template.txt`](../description_template.txt) to `description_template.local.txt` in the same folder and edit the copy. An update never touches it. It is plain BBCode:
+Choose the section beside **Add note** when adding a bullet. One of your own notes can be moved with the section picker on its row; generated notes always stay in their topic. Notes saved before sections existed are placed by their subject when it is clear (for example subtitles), and otherwise stay in OTHER NOTES. Edit or hide any generated note in the form; it stays edited and the app warns when the film changes underneath it.
 
-- `{{ title }}`, `{{ sources }}`, `{{ comps }}`, `{{ notes }}` and `{{ logs }}` are filled in for you. Keep the ones you want.
+**For every film:** copy [`description_template.txt`](../description_template.txt) to `description_template.local.txt` in the same folder and edit the copy. An update never touches it. The shipped template has the four grouped sections. If your local copy still has the old single `NOTES` list, replace it with the new template (or merge its four `{% if notes_… %}` blocks) to get the same layout. It is plain BBCode:
+
+- `{{ title }}`, `{{ sources }}`, `{{ comps }}`, `{{ notes_video }}`, `{{ notes_audio }}`, `{{ notes_subtitles }}`, `{{ notes_other }}` and `{{ logs }}` are filled in for you. Keep the ones you want. `{{ notes }}` still prints every note as one flat list for older custom templates.
 - Text between `{% if … %}` and `{% endif %}` appears only when there is something to show.
 - Colors such as `#6aaccf`, the headings and the closing line are yours to change.
 

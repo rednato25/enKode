@@ -99,6 +99,32 @@ describe("description form", () => {
     expect(await screen.findByDisplayValue("My note.")).toBeTruthy();
   });
 
+  it("adds notes under the chosen section and lets an own note move with its picker", async () => {
+    const user = await openFinal();
+    expect(screen.getByRole("heading", { name: "Video" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Audio" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Subtitles" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Other notes" })).toBeTruthy();
+    const preview = screen.getByRole("complementary", { name: "Description preview" });
+
+    await user.selectOptions(screen.getByLabelText("Section for the new note"), "subtitles");
+    await user.type(screen.getByLabelText("Add note"), "French subtitles from Source 2.{Enter}");
+    expect(preview.textContent).toContain("SUBTITLES");
+    expect(preview.textContent).toContain("French subtitles from Source 2.");
+    await settle();
+    expect(saves()).toHaveLength(1);
+    expect(lastPayload().notes.find((row: { text: string }) => row.text === "French subtitles from Source 2."))
+      .toMatchObject({ section: "subtitles" });
+
+    await user.selectOptions(screen.getByLabelText("Section for note: French subtitles from Source 2."), "video");
+    expect(preview.textContent).toContain("VIDEO");
+    expect(preview.textContent).not.toContain("SUBTITLES");
+    await settle();
+    await waitFor(() => expect(saves()).toHaveLength(2));
+    expect(lastPayload().notes.find((row: { text: string }) => row.text === "French subtitles from Source 2."))
+      .toMatchObject({ section: "video" });
+  });
+
   it("shows a captured link beside unsaved edits", async () => {
     saveError = "disk full";
     const user = await openFinal();

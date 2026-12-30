@@ -1,4 +1,4 @@
-import type { DescribeResult } from "../lib/description";
+import { NOTE_SECTIONS, noteSectionFor, type DescribeResult, type NoteSection } from "../lib/description";
 
 const HEAD = "[center][b][color=#6aaccf]Film (1990) — 1080p x264-Clear[/color][/b][/center]";
 const FILE = "[quote][b][color=#6aaccf]FILE NAME:[/color][/b] Film.1990.1080p.x264-Clear // [b][color=#6aaccf]BITRATE:[/color][/b] 21626 kbps[/quote]";
@@ -10,20 +10,48 @@ const SOURCES = [
   "[*][b]Source 2:[/b] [color=#B4C0CC]Film.1990.x264-GRP[/color] (Comparisons) - thanks GRP!",
 ];
 const COMPS = ["[color=#e74c3c]▼[/color] [url=https://slow.pics/c/one]Source vs Encode[/url] [color=#e74c3c]▼[/color]"];
-const NOTES = [
-  "[*]Chapters included from source.",
-  "[*]Set IDR frames on chapters with QP file.",
-  "[*]AUDIO 1 stayed untouched (lossy source).",
+const NOTES: { section: NoteSection; text: string }[] = [
+  { section: "audio", text: "[*]AUDIO 1 stayed untouched (lossy source)." },
+  { section: "other", text: "[*]Chapters included from source." },
+  { section: "other", text: "[*]Set IDR frames on chapters with QP file." },
 ];
 
+/** The shape a note has when a test passes only its BBCode. */
+function fixtureSection(raw: string): NoteSection {
+  const text = raw.replace(/^\[\*\]\s*/, "");
+  if (/^AUDIO\b/i.test(text)) return "audio";
+  if (/\b(?:subtitles?|PGS|SDH|OCR(?:-ed)?|forced)\b/i.test(text)) return "subtitles";
+  if (/\b(?:video|bitrate|cropp?ed|resiz(?:e|ed)|deinterlac\w*|dirty lines?|Dolby Vision|HDR10\+?|custom filters?)\b/i.test(text)) {
+    return "video";
+  }
+  return "other";
+}
+
 /** The text `film describe` builds with the default template. */
-export function descriptionText({ sources = SOURCES, comps = COMPS, notes = NOTES } = {}): string {
+export function descriptionText({
+  sources = SOURCES,
+  comps = COMPS,
+  notes = NOTES,
+}: {
+  sources?: readonly string[];
+  comps?: readonly string[];
+  notes?: readonly (string | { text: string; section?: NoteSection })[];
+} = {}): string {
+  const noteGroups = NOTE_SECTIONS.flatMap((section) => {
+    const rows = notes
+      .map((note) => (typeof note === "string" ? { text: note, section: fixtureSection(note) } : note))
+      .filter((note) => (note.section ?? fixtureSection(note.text)) === section.id)
+      .map((note) => note.text);
+    return rows.length
+      ? [`[size=18][b][color=${section.color}]█ ${section.heading}[/color][/b][/size]\n[list]\n${rows.join("\n")}\n[/list]`]
+      : [];
+  });
   return `${[
     HEAD,
     FILE,
     sources.length ? `[quote][size=12]${sources.join("\n")}\n[/size][/quote]` : "",
     comps.length ? `[b][color=#e74c3c]COMPS[/color][/b]\n${comps.join("\n")}` : "",
-    notes.length ? `[b][color=#e74c3c]NOTES[/color][/b]\n[list]\n${notes.join("\n")}\n\n[/list]` : "",
+    ...noteGroups,
     LOGS,
     FOOT,
   ]
@@ -41,7 +69,14 @@ export function describeResult({
   const other = { name: "Film.1990.x264-GRP", provides: "Comparisons", credit: "GRP" };
   const plain = { title: "Source vs Encode", url: "https://slow.pics/c/one" };
   const second = { title: "Source vs Encode vs GRP", url: secondLink };
-  const note = (key: string, value: string) => ({ key, origin: "auto" as const, auto: value, text: value, hidden: false });
+  const note = (key: string, value: string) => ({
+    key,
+    origin: "auto" as const,
+    auto: value,
+    text: value,
+    section: noteSectionFor(key),
+    hidden: false,
+  });
   return {
     schema: 1,
     dir: "",
@@ -58,9 +93,9 @@ export function describeResult({
         { id: "comp-2", origin: "auto", auto: second, ...second, hidden: false },
       ],
       notes: [
+        note("audio-1", "AUDIO 1 stayed untouched (lossy source)."),
         note("chapters", "Chapters included from source."),
         note("qpfile", "Set IDR frames on chapters with QP file."),
-        note("audio-1", "AUDIO 1 stayed untouched (lossy source)."),
       ],
       series: null,
     },

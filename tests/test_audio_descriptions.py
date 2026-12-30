@@ -1,4 +1,4 @@
-"""Regression matrix for the auto-generated NOTES audio lines.
+"""Regression matrix for the auto-generated AUDIO section lines.
 
 Run from the engine checkout:
     python -m unittest discover -s tests -p "test_*.py" -v
