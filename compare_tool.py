@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cross-platform port of compare-tool.ps1 for VSView comparisons.
+"""Writes the script of a VSView comparison.
 
 Creates ``compare.vpy`` with one tab per input plus an optional interleaved
 COMPARE tab. It uses only the Python standard library. VapourSynth work
@@ -11,8 +11,7 @@ CLI (used by film.py):
         --input "path|Label|+N" [--input ...] [--width N] [--no-labels] \
         [--no-tonemap] [--interleave] [--no-open]
 
-``--crop`` is top,bottom,left,right, matching compare-tool.ps1 -Crop and
-film.py's saved video.crop mapping ``ct,cb,cl,cr``.
+``--crop`` is top,bottom,left,right, in film.json's video.crop terms ``ct,cb,cl,cr``.
 """
 
 from __future__ import annotations
@@ -35,7 +34,7 @@ from typing import Any, Callable, Iterable, Mapping, Sequence
 DEFAULT_FPS = (24000, 1001)
 VIDEO_EXTENSIONS = {".mkv", ".mp4", ".m2ts", ".ts", ".mov", ".webm"}
 
-# Label defaults copied from compare-tool.ps1. Sizes are relative to image height.
+# The label. Sizes are relative to image height.
 LABEL_SIZE = 30
 LABEL_SMALL = 0.50
 LABEL_PAD = 0.45
@@ -75,7 +74,7 @@ class CompareError(RuntimeError):
 
 @dataclass(frozen=True)
 class Crop:
-    """Crop in top,bottom,left,right order (the compare-tool.ps1 -Crop order)."""
+    """Crop in top,bottom,left,right order."""
 
     top: int = 0
     bottom: int = 0
@@ -167,7 +166,9 @@ def parse_crop(text: str | None) -> Crop:
 
 
 def parse_input_arg(value: str) -> InputSpec:
-    """Parse PS1-style ``path|Label|+N`` input (label and offset are optional).
+    """Parse ``path|Label|+N`` input (label and offset are optional).
+
+    A number without a sign right after the path is a label (``path|1080``); after a label it is the offset.
 
     ``Label @46000=46120``: from frame 46000 on, show the picture seen at 46120 in this file's tab.
     """
@@ -180,7 +181,7 @@ def parse_input_arg(value: str) -> InputSpec:
         raise ValueError(f"Input has no file path before '|': {value!r}")
     rest = parts[1:]
     offset = 0
-    if rest and re.fullmatch(r"[+-]?\d+", rest[-1].strip()):
+    if rest and re.fullmatch(r"[+-]?\d+" if len(rest) > 1 else r"[+-]\d+", rest[-1].strip()):
         offset = int(rest.pop().strip())
     label = "|".join(rest).strip()
     moves: tuple[tuple[int, int], ...] = ()
@@ -191,12 +192,15 @@ def parse_input_arg(value: str) -> InputSpec:
     return InputSpec(path_text=path_text, label=label, offset=offset, moves=moves)
 
 
-def collect_inputs(values: Sequence[str]) -> list[InputSpec]:
-    """Resolve input files/folders, validate them, and remove duplicates."""
+def collect_inputs(values: Sequence[str], needed: int = 0) -> list[InputSpec]:
+    """Resolve input files/folders, validate them, and remove duplicates.
+
+    A file that is gone is left out with a warning, but not one of the first ``needed`` ones.
+    """
 
     specs: list[InputSpec] = []
     seen: set[str] = set()
-    for raw in values:
+    for number, raw in enumerate(values):
         parsed = parse_input_arg(raw)
         candidate = Path(parsed.path_text).expanduser()
         if candidate.is_dir():
@@ -216,7 +220,10 @@ def collect_inputs(values: Sequence[str]) -> list[InputSpec]:
                     specs.append(InputSpec(path_text=str(resolved)))
             continue
         if not candidate.is_file():
-            raise CompareError(f"Input does not exist: {parsed.path_text}")
+            if number < needed:
+                raise CompareError(f"Input does not exist: {parsed.path_text}")
+            print(f"  WARNING: does not exist, left out: {parsed.path_text}")
+            continue
         resolved = candidate.resolve()
         key = os.path.normcase(str(resolved))
         if key in seen:
@@ -235,7 +242,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="compare_tool.py",
         description=(
-            "Create a VSView comparison script (cross-platform port of compare-tool.ps1). "
+            "Create a VSView comparison script. "
             "Crop order is top,bottom,left,right."
         ),
     )
@@ -248,7 +255,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--crop-first",
         action="store_true",
-        help="The crop is in the first input's pixels (default: the largest input's)",
+        help="The inputs are a film's source and its encode, then others: the crop is in the source's pixels, "
+        "the picture is shown at the scale of the encode, and only the others may be missing",
     )
     parser.add_argument(
         "--input",
@@ -282,7 +290,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def short_name(path: Path | str) -> str:
-    """Short tab/label name, matching compare-tool.ps1 ShortName."""
+    """Short tab/label name."""
 
     stem = Path(path).stem
     match = re.fullmatch(r"(crf|abr)[_-]?(\d+(?:[.,]\d+)?)", stem, re.IGNORECASE)
@@ -299,7 +307,7 @@ def short_name(path: Path | str) -> str:
 
 
 def clean_tab_name(name: str) -> str:
-    """VSView treats braces specially; PS1 strips them from tab names."""
+    """VSView treats braces specially."""
 
     return name.replace("{", "").replace("}", "")
 
@@ -629,7 +637,7 @@ def load_tool_paths(engine_root: Path) -> dict[str, str]:
     """Read engine-root tool_paths.json; malformed/missing files mean no overrides."""
 
     try:
-        raw = (Path(engine_root) / "tool_paths.json").read_text(encoding="utf-8")
+        raw = (Path(engine_root) / "tool_paths.json").read_text(encoding="utf-8-sig")
         data = json.loads(raw)
     except (OSError, ValueError):
         return {}
@@ -767,6 +775,9 @@ def discover_tools(
     config = load_tool_paths(engine_root)
     explicit = {key: value for key, value in (explicit or {}).items() if value}
     tools_root = _config_path(config.get("tools_dir"), engine_root) or engine_root
+    live = engine_root.parent / "_tools"        # a dev checkout uses the tools of the live folder next to it
+    if not (tools_root / "vsplugins").is_dir() and (live / "vsplugins").is_dir():
+        tools_root = live
     plugins_dir = (
         _cli_path(explicit.get("vsplugins_dir"))
         or _config_path(config.get("vsplugins_dir"), tools_root)
@@ -863,6 +874,7 @@ def discover_tools(
                 ffprobe_candidates.append(Path(found))
         ffprobe_candidates.extend(
             [
+                tools_root / "audio" / ("ffprobe.exe" if os.name == "nt" else "ffprobe"),
                 tools_root / "bin" / ("ffprobe.exe" if os.name == "nt" else "ffprobe"),
                 tools_root / ("ffprobe.exe" if os.name == "nt" else "ffprobe"),
             ]
@@ -1150,7 +1162,7 @@ def _clean(value):
     return str(value).replace("\t", " ").replace("\r", " ").replace("\n", " ")[:700]
 
 # BestSource indexing can decode the whole source. Keep it in the background
-# priority class like the PS1 helper did, but use APIs available on each OS.
+# priority class, with the API of each OS.
 try:
     if os.name == "nt":
         import ctypes
@@ -1217,14 +1229,14 @@ def bestsource_preindex_frames(vspy: Path, bestsource: Path, path: Path) -> tupl
     return _helper_frames(vspy, _BESTSOURCE_PREINDEX_CODE, [path, bestsource])
 
 
-def _run_ffmsindex(ffmsindex: Path, path: Path, index: Path) -> tuple[bool, str]:
+def _run_ffmsindex(ffmsindex: Path, path: Path, index: Path) -> None:
+    """Make the index. Its percentage goes straight to our output, where the app reads it; the caller checks the index."""
+
+    sys.stdout.flush()
     try:
-        proc = _run_process([str(ffmsindex), "-f", str(path), str(index)], timeout=7200)
-    except CompareError as exc:
-        return False, str(exc)
-    if proc.returncode != 0:
-        return False, _process_detail(proc)
-    return True, ""
+        subprocess.run([str(ffmsindex), "-f", str(path), str(index)], stderr=subprocess.STDOUT, timeout=7200, check=False)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        print(f"  ffmsindex: {exc}")
 
 
 def prepare_sources(
@@ -1233,7 +1245,7 @@ def prepare_sources(
     *,
     echo: Callable[[str], None] = print,
 ) -> list[bool]:
-    """Pre-index media with FFMS2, falling back to BestSource like the PS1 tool.
+    """Pre-index media with FFMS2, falling back to BestSource.
 
     Returns one boolean per input: True means the generated script should open
     that input with ``core.bs.VideoSource``; False (for media) means FFMS2.
@@ -1522,7 +1534,7 @@ def build_compare_script(
     need_bs = any(not info.is_vpy and use_bestsource[index] for index, info in enumerate(infos))
     bold_font, regular_font = fonts
     lines: list[str] = [
-        '"""Generated by compare_tool.py (cross-platform compare-tool.ps1 port)."""',
+        '"""Generated by compare_tool.py."""',
         "from pathlib import Path",
         "import vapoursynth as vs",
         "",
@@ -1724,7 +1736,8 @@ def launch_vsview(vsview: Path | None, vpy: Path) -> bool:
         "stderr": subprocess.DEVNULL,
     }
     if os.name == "nt":
-        kwargs["creationflags"] = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(
+        # vsview.exe is a console program: a detached one opens a black window for its Python.
+        kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(
             subprocess, "CREATE_NEW_PROCESS_GROUP", 0
         )
     else:
@@ -1746,7 +1759,6 @@ def _probe_inputs(specs: Sequence[InputSpec], tools: ToolPaths) -> list[MediaInf
         try:
             if path.suffix.lower() == ".vpy":
                 width, height, frames = probe_vpy(path, tools.vspy)
-                # PS1's vspipe probe assumed 24000/1001 for .vpy sources.
                 fps_text = "24000/1001"
                 duration = frames * 1001 / 24000.0
                 is_vpy = True
@@ -1776,19 +1788,25 @@ def _write_script(path: Path, script: str) -> None:
         handle.write(script)
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def prepare_output() -> None:
+    """UTF-8, and every line at once: the app follows the log while a file is indexed."""
+
     for stream in (sys.stdout, sys.stderr):
         try:
-            stream.reconfigure(encoding="utf-8", errors="replace")
+            stream.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
         except (AttributeError, OSError):
             pass
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    prepare_output()
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
         crop = parse_crop(args.crop)
         if args.width < 0:
             raise CompareError("--width must be zero or a positive integer.")
-        specs = collect_inputs(args.inputs)
+        specs = collect_inputs(args.inputs, 2 if args.crop_first else 0)
         engine_root = Path(__file__).resolve().parent
         explicit = {
             "vspy": args.vspy,

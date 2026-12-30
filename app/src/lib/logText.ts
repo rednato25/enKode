@@ -97,7 +97,7 @@ export function actionProgress(text: string): ActionProgress | null {
 }
 
 /**
- * A live action can be between numeric progress lines. compare-tool.ps1 prints
+ * A live action can be between numeric progress lines. compare_tool.py prints
  * FFMS2/BestSource indexing steps without a percentage, and run_prog-based
  * helpers (audio conversion, RPU extraction) only print `label  elapsed m:ss`.
  * Return that phase when it is the latest signal, without inventing a percentage.

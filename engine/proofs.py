@@ -350,6 +350,24 @@ def cmd_proof_add(a):
     print("slow.pics proof saved (%s): %s" % (a.kind, url))
 
 
+def compare_command(a, outdir, crop, inputs, *more):
+    """compare_tool.py for a film: the source, its encode, then the others ("path|Label|+N"); crop is top,bottom,left,right."""
+    tool = paths.ENGINE_DIR / "compare_tool.py"
+    if not tool.is_file():
+        die("compare tool is missing: %s" % tool)
+    cmd = [sys.executable, str(tool), "--out-dir", str(outdir), "--crop", crop, "--crop-first", *more]
+    for item in inputs:
+        cmd += ["--input", item]
+    for option, program in (("--vspy", paths.VSPY), ("--ffprobe", paths.FFPROBE), ("--vsview", paths.VSVIEW)):
+        if program.is_file():
+            cmd += [option, str(program)]
+    if getattr(a, "no_tonemap", False):
+        cmd.append("--no-tonemap")
+    if getattr(a, "no_labels", False):
+        cmd.append("--no-labels")       # clean image, no name/frame in the top-left corner
+    return cmd
+
+
 def cmd_reupscaled(a):
     """Open a separate VSView comparison: the source against its smaller encode upscaled back to it."""
     cfg, d = load_film(a.dir)
@@ -374,33 +392,6 @@ def cmd_reupscaled(a):
     outdir = d / "reupscaled"
     outdir.mkdir(exist_ok=True)
     inputs = [str(source) + "|Source", str(final) + "|Encode (reupscaled)"]
-    crop_arg = "%d,%d,%d,%d" % (ct, cb, cl, cr)
-    ps_tool = paths.ENGINE_DIR / "compare-tool.ps1"
-    py_tool = paths.ENGINE_DIR / "compare_tool.py"
-    if paths.IS_WINDOWS and ps_tool.is_file():
-        cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ps_tool),
-               "-Files", *inputs, "-OutDir", str(outdir), "-Width", str(active_w),
-               "-Crop", crop_arg, "-CropFirst"]
-        if getattr(a, "no_tonemap", False):
-            cmd += ["-NoTonemap"]
-        if getattr(a, "no_labels", False):
-            cmd += ["-NoLabels"]
-    elif py_tool.is_file():
-        cmd = [sys.executable, str(py_tool), "--out-dir", str(outdir), "--crop", crop_arg,
-               "--crop-first", "--width", str(active_w)]
-        for item in inputs:
-            cmd += ["--input", item]
-        if paths.VSPY.is_file():
-            cmd += ["--vspy", str(paths.VSPY)]
-        if paths.FFPROBE.is_file():
-            cmd += ["--ffprobe", str(paths.FFPROBE)]
-        if paths.VSVIEW.is_file():
-            cmd += ["--vsview", str(paths.VSVIEW)]
-        if getattr(a, "no_tonemap", False):
-            cmd += ["--no-tonemap"]
-        if getattr(a, "no_labels", False):
-            cmd += ["--no-labels"]
-    else:
-        die("compare tool is missing: %s" % (ps_tool if paths.IS_WINDOWS else py_tool))
+    cmd = compare_command(a, outdir, "%d,%d,%d,%d" % (ct, cb, cl, cr), inputs, "--width", str(active_w))
     print("reupscaled proof: %dx%d encode upscaled to %dx%d source; upload from VSView" % (ow, oh, active_w, active_h))
-    run(cmd, capture=False)
+    run(cmd, capture=False, check=True)

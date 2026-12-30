@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import io
 import json
 import os
 import subprocess
@@ -382,10 +383,40 @@ class CliAndInputTests(unittest.TestCase):
             specs = ct.collect_inputs([str(root), f"{first}|First|+3"])
             self.assertEqual([Path(spec.path_text).name for spec in specs], ["A.mkv", "B.mp4"])
             self.assertEqual(specs[0].label, "")
-            with self.assertRaises(ct.CompareError):
+            with self.assertRaises(ct.CompareError), contextlib.redirect_stdout(io.StringIO()):
                 ct.collect_inputs([str(first), str(root / "missing.mkv")])
             with self.assertRaises(ct.CompareError):
                 ct.collect_inputs([str(first)])
+
+    def test_a_missing_extra_file_is_skipped_while_two_are_left(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source, mine, gone = touch(root / "source.mkv"), touch(root / "mine.mkv"), root / "gone.mkv"
+            said = io.StringIO()
+            with contextlib.redirect_stdout(said):
+                specs = ct.collect_inputs([str(source), str(mine), f"{gone}|Other|+3"], needed=2)
+            self.assertEqual([Path(spec.path_text).name for spec in specs], ["source.mkv", "mine.mkv"])
+            self.assertIn("WARNING", said.getvalue())
+            self.assertIn("gone.mkv", said.getvalue())
+            # the source and the encode of a film cannot be left out: the crop and the scale are theirs
+            for inputs in ([gone, source, mine], [source, gone, mine]):
+                with self.assertRaises(ct.CompareError) as caught, contextlib.redirect_stdout(io.StringIO()):
+                    ct.collect_inputs([str(path) for path in inputs], needed=2)
+                self.assertIn("gone.mkv", str(caught.exception))
+
+    def test_a_number_alone_is_a_label_and_an_offset_has_a_sign_or_a_label(self) -> None:
+        for text, label, offset in (
+            ("a.mkv|1080p", "1080p", 0),
+            ("a.mkv|1080", "1080", 0),
+            ("a.mkv|1080|+0", "1080", 0),
+            ("a.mkv|+7|-3", "+7", -3),
+            ("a.mkv|+7", "", 7),
+            ("a.mkv|DON | 313", "DON", 313),
+            ("a.mkv|4K Remux|0", "4K Remux", 0),
+        ):
+            with self.subTest(text=text):
+                spec = ct.parse_input_arg(text)
+                self.assertEqual((spec.label, spec.offset), (label, offset))
 
     def test_short_names_match_ps1_rules(self) -> None:
         cases = {
@@ -806,6 +837,27 @@ class ToolDiscoveryTests(unittest.TestCase):
                 self.assertEqual(tools.ffmsindex.name, "ffmsindex")
                 self.assertNotIn(".dll", str(tools.bestsource))
 
+    def test_tool_paths_json_with_a_bom_and_other_letters(self) -> None:
+        for encoding in ("utf-8", "utf-8-sig"):
+            with tempfile.TemporaryDirectory(prefix="enkode-Unelte-ăîșț-") as tmp:
+                root = Path(tmp).resolve()
+                vsview = touch(root / "火柴" / "vsview.exe")
+                (root / "tool_paths.json").write_text(
+                    json.dumps({"vsview": str(vsview)}, ensure_ascii=False), encoding=encoding)
+                self.assertEqual(ct.discover_tools(root, {}, which=lambda _name: None).vsview, vsview)
+
+    def test_a_dev_checkout_uses_the_plugins_and_ffprobe_of_the_live_folder(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            dev, live = root / "_tools_dev", root / "_tools"
+            touch(dev / "film.py")
+            plugin = touch(live / "vsplugins" / ct.plugin_names("placebo")[0])
+            ffprobe = touch(live / "audio" / ("ffprobe.exe" if os.name == "nt" else "ffprobe"))
+            tools = ct.discover_tools(dev, {}, which=lambda _name: None)
+            self.assertEqual((tools.placebo, tools.ffprobe), (plugin, ffprobe))
+            own = touch(dev / "vsplugins" / ct.plugin_names("placebo")[0])
+            self.assertEqual(ct.discover_tools(dev, {}, which=lambda _name: None).placebo, own)
+
     def test_missing_tool_paths_json_is_ignored(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -929,6 +981,36 @@ class ProbeTests(unittest.TestCase):
         self.assertEqual(detail, "source failed")
         self.assertEqual(ct.ffms2_expected_frames("24000/1001", 100.0), 2397)
         self.assertEqual(ct.ffms2_expected_frames("variable", 100.0), 0)
+
+
+class OutputTests(unittest.TestCase):
+    """What the app reads while the tool runs, and how VSView is started."""
+
+    def test_the_progress_of_ffmsindex_reaches_the_log(self) -> None:
+        code = ("import sys; sys.path.insert(0, sys.argv[1]); import compare_tool as ct; from pathlib import Path\n"
+                "ct._run_ffmsindex(Path(sys.argv[2]), Path('a.mkv'), Path('a.ffindex'))")
+        with tempfile.TemporaryDirectory() as tmp:
+            if os.name == "nt":
+                tool = touch(Path(tmp) / "ffmsindex.cmd", "@echo Indexing, please wait... 40%%\r\n")
+            else:
+                tool = touch(Path(tmp) / "ffmsindex", "#!/bin/sh\necho 'Indexing, please wait... 40%'\n")
+                tool.chmod(0o755)
+            done = subprocess.run([sys.executable, "-B", "-c", code, str(ROOT), str(tool)], capture_output=True, text=True)
+        self.assertIn("Indexing, please wait... 40%", done.stdout, done.stderr)
+
+    def test_every_line_is_written_at_once(self) -> None:
+        # The app follows the log; Python keeps up to 8 KB back when it does not write to a console.
+        code = ("import os, sys; sys.path.insert(0, sys.argv[1]); import compare_tool as ct\n"
+                "ct.prepare_output(); print('  preparing BestSource index (may take a while): a.mkv'); os._exit(0)")
+        done = subprocess.run([sys.executable, "-B", "-c", code, str(ROOT)], capture_output=True, text=True)
+        self.assertIn("preparing BestSource index", done.stdout)
+
+    @unittest.skipUnless(os.name == "nt", "Windows console")
+    def test_vsview_starts_without_a_black_window(self) -> None:
+        with mock.patch.object(ct.subprocess, "Popen") as popen, contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(ct.launch_vsview(Path("vsview.exe"), Path("compare.vpy")))
+        self.assertEqual(popen.call_args.kwargs["creationflags"],
+                         subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP)
 
 
 class SourcePreparationTests(unittest.TestCase):

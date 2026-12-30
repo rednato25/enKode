@@ -82,9 +82,7 @@ Windows-specific behaviour of the PS1 script is retained on Windows.
 
 ### 5. Compare tool without PowerShell
 
-`compare_tool.py` is the cross-platform replacement for `compare-tool.ps1`,
-used by `film.py compare` on non-Windows (and available as a fallback when the
-PS1 file is missing). Its CLI is:
+`film.py compare` runs `compare_tool.py` on every platform. Its CLI is:
 
 ```text
 python compare_tool.py --out-dir DIR --crop "T,B,L,R" \

@@ -87,7 +87,7 @@ export function parseSourceOffset(value: string): number | null {
   return Number.isSafeInteger(offset) && Math.abs(offset) <= 1_000_000 ? offset : null;
 }
 
-/** compare-tool.ps1 order: top,bottom,left,right. Empty means no crop. */
+/** compare_tool.py order: top,bottom,left,right. Empty means no crop. */
 export function normalizeSourceCrop(value: string): string | null {
   const trimmed = value.trim();
   if (!trimmed) return "0,0,0,0";
@@ -115,7 +115,7 @@ export function sourceCompareProblem(
   return null;
 }
 
-/** A short, readable tail of compare-tool.ps1 output for the dialog error state. */
+/** A short, readable tail of compare_tool.py output for the dialog error state. */
 export function sourceCompareFailure(
   stdout: string,
   stderr: string,
@@ -128,5 +128,5 @@ export function sourceCompareFailure(
     .map((line) => line.trim())
     .filter(Boolean);
   if (lines.length) return lines.slice(-10).join("\n");
-  return `compare-tool.ps1 exited with code ${code ?? "unknown"}.`;
+  return `compare_tool.py exited with code ${code ?? "unknown"}.`;
 }
