@@ -32,6 +32,11 @@ def uses_ffms2(cfg):
             and paths.FFMS2.is_file())
 
 
+def sees_whole_film(seen, frames, counted):
+    """Did FFMS2 find every frame? `counted`: the file says how many it has; else the number comes from its length."""
+    return abs(seen - frames) <= (2 if counted else max(2, frames // 1000))
+
+
 def prepare(source, report=None):
     """Make the index unless there is one newer than the source; False when that fails. report(percent)."""
     source, index = Path(source), index_path(source)

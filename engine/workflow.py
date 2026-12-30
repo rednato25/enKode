@@ -11,11 +11,12 @@ from pathlib import Path
 from . import paths
 from .core import _fmt_size, _read_json, _spawn_kwargs, die
 from .audio import dee_problems, extra_dubs, layout_problems, tool_problems
-from .indexing import prepare, uses_ffms2
+from .indexing import prepare, sees_whole_film, uses_ffms2
+from .probe import chapter_times, refresh_qpfile
 from .langs import known_language_tag, language_name
 from .subsync import language_code_problems
 from .config import (
-    DEINTERLACE, TIER_GROUP, cll_mode, deinterlace, film_rc, film_tier, film_tune, fps_float, fps_ratio, group_fits, group_names, load_film,
+    DEINTERLACE, MASTER_DISPLAY, TIER_GROUP, cll_mode, deinterlace, film_rc, film_tier, film_tune, fps_float, fps_ratio, group_fits, group_names, load_film,
     name_group, output_fps_float, rc_str, tune_str, update_film,
 )
 from .vpy import IndexProgress, bake_method, clip_info, ensure_vpy, is_uhd, script_hash, target_size, wants_bake
@@ -26,7 +27,7 @@ from .hdr import (
     apply_level6, cll_from_label, ensure_rpu_p81, extract_layers, inject_rpu, layer_files, measure_cll, refresh_max_cll,
     refresh_static_hdr, rpu_frames, static_hdr,
 )
-from .quality import crf_kbps_at
+from .quality import crf_kbps_at, encoded_at_limit
 from .mux import trial_mux
 
 
@@ -135,7 +136,7 @@ def space_error(cfg, d, **kw):
 
 
 # ---------------------------------------------------------------- checks before encoding
-def _check_colours(cfg, errs):
+def _check_colours(cfg, errs, warns):
     """Sources whose colours the encoder blocks cannot describe: refuse them instead of encoding wrong colours."""
     v, inf = cfg.get("video") or {}, cfg.get("info") or {}
     if inf.get("dv_profile") == 5:
@@ -153,6 +154,18 @@ def _check_colours(cfg, errs):
     elif not (v.get("hdr") or v.get("dv")) and (c["transfer"] == "smpte2084" or c["primaries"] == "bt2020"):
         errs.append("the source is %s but video.hdr is off: the encode would be tagged as BT.709 and show wrong colours" % (
             "HDR10 (PQ)" if c["transfer"] == "smpte2084" else "SDR in BT.2020, which is not supported"))
+    elif not (v.get("hdr") or v.get("dv")):
+        sd, said = 0 < int(inf.get("height") or 0) <= 576, c["matrix"] in ("smpte170m", "bt470bg", "fcc")
+        if sd and (said or not c["matrix"]):
+            errs.append("the source has SD colours (BT.601) and the encode would be tagged as BT.709: reds and greens "
+                        "would shift. SD sources are not supported")
+        elif said:
+            warns.append("the source says its colours are BT.601, which is odd for HD; the encode is tagged BT.709: "
+                         "compare skin tones with a player")
+    elif not c["master_display"] and v.get("master_display") in (None, "", MASTER_DISPLAY):
+        warns.append("the source has no mastering display metadata: %s" % (
+            "the encode gets a standard one (BT.2020, 1000 nits), which Dolby Vision needs" if v.get("dv") else
+            "the encode gets none either"))
 
 
 def film_check(cfg, d, resume=None):
@@ -186,7 +199,7 @@ def film_check(cfg, d, resume=None):
     except Exception as e:
         warns.append("couldn't verify the crop: %s" % e)
     # FEL, HDR, levels
-    _check_colours(cfg, errs)
+    _check_colours(cfg, errs, warns)
     if cfg.get("codec") == "x264" and v.get("width") and v.get("height"):
         blocks = -(-int(v["width"]) // 16) * -(-int(v["height"]) // 16)
         if blocks > 8192:
@@ -222,7 +235,7 @@ def film_check(cfg, d, resume=None):
         elif cm == "off" and v.get("max_cll_from") not in ("masurat", "measured"):
             warns.append('HDR without CLL/FALL measurement (cll_mode=off, max_cll from %s): L1 may underestimate MaxFALL; set "cll_mode": "full" or film encode --measure-cll' % cll_from_label(v))
         if not v.get("max_cll"):
-            warns.append('HDR without video.max_cll: x265 gets fallback 1000,400')
+            warns.append('HDR without video.max_cll: the encode carries no MaxCLL/MaxFALL')
     full = space_error(cfg, d, resume=resume)
     if full:
         errs.append(full)
@@ -246,6 +259,10 @@ def film_check(cfg, d, resume=None):
     warns += tool_problems(cfg)
     if not cfg.get("tags"):
         warns.append('no IMDb/TMDb tags (film tags tt... movie/...) - applied at mux')
+    times, length = chapter_times(d / "chapters.xml"), int(inf.get("frames") or 0) / fps_float(cfg)
+    if cfg.get("chapters", True) and len(times) > 1 and length and max(times) > length - 2:
+        warns.append("the last chapter starts %.1f s before the end: a leftover of the disc, delete it on the Mux page" % (
+            max(0.0, length - max(times))))
     # name already used by a release in _releases.csv
     csvp = paths.WORKROOT / "_releases.csv"
     try:
@@ -316,6 +333,20 @@ def _clip_or_die(cfg, d, script):
     return clip
 
 
+def _whole_film(cfg, d, clip):
+    """FFMS2 can miss frames of some streams without an error, and sound and picture drift apart. Then the film is
+    read with BestSource, which decodes everything. Returns the clip to use."""
+    inf = cfg.get("info") or {}
+    frames = int(inf.get("frames") or 0)
+    if not uses_ffms2(cfg) or not frames or sees_whole_film(clip["frames"], frames, inf.get("frames_counted")):
+        return clip
+    print("FFMS2 sees %d of the %d frames of the source: reading the film with BestSource instead" % (clip["frames"], frames))
+    cfg["video"].pop("indexer", None)
+    update_film(d, lambda current: current["video"].pop("indexer", None) and None)
+    ensure_vpy(cfg, d)
+    return _clip_or_die(cfg, d, "video.vpy")
+
+
 def _use_measured_frames(cfg, d, frames):
     """info.frames may come from the container's tags; from here on the measured count is the reference."""
     if fps_ratio(cfg) != 1:     # info.frames counts the frames of the source, the clip has another number
@@ -377,13 +408,17 @@ def _finish_bake(cfg, d, keep=False):
 
 
 def cmd_encode(a):
-    """Encode the video, then audio and mux. A finished encode with the same settings is reused (--force: not)."""
+    """Encode the video, then audio and mux. A finished encode with the same settings is reused (--force: not;
+    --reuse-only: or nothing happens). --limit only makes a test file and leaves the film as it is."""
     cfg, d = load_film(a.dir)
     v, codec, limit = cfg["video"], cfg.get("codec", "x265"), a.limit
     bitrate = getattr(a, "bitrate", None)
     resume = None
     if not limit and not getattr(a, "force", False):
         resume = encode_can_resume(cfg, d, crf=a.crf, bitrate=bitrate, preset=a.preset, no_bake=a.no_bake)
+    if getattr(a, "reuse_only", False) and not resume:
+        die("the finished video does not fit the settings of the film any more (crop, CRF, tune, filters...), so it was "
+            "not used and nothing was encoded. Put the settings back, or start the encode again")
     if os.environ.get("FILM_SKIP_CHECK") != "1":
         errs, warns = film_check(cfg, d, resume=resume)
         if not errs and not limit and not getattr(a, "no_mux", False):
@@ -419,14 +454,20 @@ def cmd_encode(a):
     ensure_vpy(cfg, d)
     clip = _clip_or_die(cfg, d, "video.vpy")
     if not limit:
+        clip = _whole_film(cfg, d, clip)
         _use_measured_frames(cfg, d, clip["frames"])
     print("tier: %s | %s | tune: %s" % (film_tier(cfg), rc_str(rcs), tune_str(cfg)))
+    if not limit:
+        said = refresh_qpfile(d, output_fps_float(cfg))
+        if said:
+            print(said)
     qp = d / "qpfile.txt" if (d / "qpfile.txt").is_file() and not limit else None
-    write_encode_state(d, codec=codec, tier=film_tier(cfg), rc=rcs[0],
-                       crf=(rcs[1] if rcs[0] == "crf" else None), bitrate=(rcs[1] if rcs[0] == "2pass" else None),
-                       preset=preset, tune=film_tune(cfg), extra=v.get("x265_extra") or "", limit=limit,
-                       started=now_text(), finished=None, stats=None, build_key=None, script_key=None, frames=None,
-                       encoded=None, output=None, error=None)
+    if not limit:
+        write_encode_state(d, codec=codec, tier=film_tier(cfg), rc=rcs[0],
+                           crf=(rcs[1] if rcs[0] == "crf" else None), bitrate=(rcs[1] if rcs[0] == "2pass" else None),
+                           preset=preset, tune=film_tune(cfg), extra=v.get("x265_extra") or "", limit=None,
+                           started=now_text(), finished=None, stats=None, build_key=None, script_key=None, frames=None,
+                           encoded=None, output=None, error=None)
 
     script, rpu, what = "video.vpy", None, "encode %s" % codec
     if bake:
@@ -446,6 +487,8 @@ def cmd_encode(a):
 
     out = d / ("video.264" if codec == "x264" else "out.hevc" if bake else "video.hevc")
     log = d / ("%s.log" % codec)
+    if limit:       # a finished video, its log and encode.json stay what they are
+        out, log = d / ("limit_test" + out.suffix), d / "limit_test.log"
     frames = min(limit, clip["frames"]) if limit else clip["frames"]
     script_key = script_hash((d / script).read_text(encoding="utf-8", errors="replace"))
     print("%s %s %s%s -> %s" % ("FEL bake" if bake else codec, rc_str(rcs), preset,
@@ -453,12 +496,16 @@ def cmd_encode(a):
     if not encode_rc(cfg, d / script, out, log, crf, preset, rcs, qpfile=qp, dv_rpu=None if bake else rpu, limit=limit,
                      total=frames, label=what, est_extra=audio_bytes(d), chromaloc=clip.get("chromaloc")):
         die("%s stopped with an error; see %s" % (codec, log.name))
+    if limit:
+        print_stats(x265_stats(log))
+        print("test of %d frames: %s (%s). Not muxed; the film was not changed" % (frames, out, _fmt_size(out.stat().st_size)))
+        return
     finish_encode(cfg, d, out, log, expected=frames, output=not bake)
     write_encode_state(d, script_key=script_key)
     print('done: %s (%.2f GB)' % (out, out.stat().st_size / 1e9))
     if bake:
         _finish_bake(cfg, d, keep=a.keep)
-    print_stats(x265_stats(log))
+    print_stats(x265_stats(log), limited=rcs[0] == "crf" and encoded_at_limit(d, rcs[1]))
     _auto_after_encode(cfg, d, a)
 
 
