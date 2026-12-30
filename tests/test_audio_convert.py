@@ -200,6 +200,13 @@ class AudioRun(unittest.TestCase):
         self.assertEqual(self.run_audio(), 0, self.out)
         self.assertEqual(self.tracks()[0]["file"], "audio/01.mka")
 
+    def test_a_wav_over_4_gib_gets_a_64_bit_header(self):
+        self.probed = {"codec_name": "flac", "channels": 6}
+        self.save(track(0, "flac", fmt="flac", bitrate=0))
+        self.assertEqual(self.run_audio(), 0, self.out)
+        wav = self.commands[0]
+        self.assertEqual(wav[wav.index("-rf64") + 1], "auto")
+
     def test_an_added_track_reads_its_own_file_and_stream_but_keeps_its_slot(self):
         other = self.d / "Shanghai.Blues.CHN.mkv"
         other.write_bytes(b"not really a video")

@@ -217,10 +217,8 @@ def cmd_selftest(a):
           audio_note_lines({"audio": [note_dpcm]}) == ["AUDIO 1 was converted and dithered to FLAC 1.0 16-bit from DTS-HD MA 1.0."])
     check("audio description: copied lossless FLAC is not labelled lossy",
           audio_note_lines({"audio": [note_copy]}) == ["AUDIO 1 stayed untouched (16-bit FLAC 2.0)."])
-    check("audio plan commentary: lossy 2.0 AAC 128, mono DD+ 128, 5.1 DD+ 1024, lossless 2.0 AAC 128",
-          pcom2["engine"] == "deew" and pcom2["fmt"] == "aac" and pcom2["bitrate"] == 128
-          and pcom1["engine"] == "deew" and pcom1["fmt"] == "ddp" and pcom1["bitrate"] == 128
-          and pcom5["engine"] == "deew" and pcom5["fmt"] == "ddp" and pcom5["bitrate"] == 1024
+    check("audio plan commentary: lossy copy, lossless 2.0 AAC 128",
+          [x["engine"] for x in (pcom2, pcom1, pcom5)] == ["copy"] * 3
           and pcomflac["engine"] == "deew" and pcomflac["fmt"] == "aac"
           and pcomflac["bitrate"] == 128)
     check("subs language: nob NOB -> Norwegian Bokmål, nno NN -> Norwegian Nynorsk",
