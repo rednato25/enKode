@@ -1,9 +1,10 @@
 import type { EngineFilmState } from "../src/lib/bridge";
-import { noteSectionFor, type DescribeResult } from "../src/lib/description";
+import { draftFromResult, noteSectionFor, type DescribeResult } from "../src/lib/description";
+import { composeText } from "../src/lib/descriptionText";
 import { REQUIRED_FEATURES } from "../src/lib/engine";
 import { EMPTY_PARTS, joinReleaseName } from "../src/lib/releaseName";
 import type { SyncReport } from "../src/lib/subtitleSync";
-import { describeResult } from "../src/test/describeFixture";
+import { describeResult, FRAME } from "../src/test/describeFixture";
 import { fake } from "../src/test/fakeBridge";
 import { engineJob, filmPath, queueRunnerJob, type FakeFilm } from "../src/test/fixtures";
 import { makeFilmWith } from "../src/test/testFilm";
@@ -498,19 +499,15 @@ function describe(dir: string): DescribeResult {
     section: noteSectionFor(key),
     hidden: false,
   });
-  const text = [
-    "[center][b][color=#6aaccf]His Girl Friday (1940) — 1080p BluRay FLAC1.0 x264-Clear[/color][/b][/center]",
-    `[quote][b][color=#6aaccf]FILE NAME:[/color][/b] ${FRIDAY} // [b][color=#6aaccf]BITRATE:[/color][/b] 20842 kbps[/quote]`,
-    `[quote][size=12][*][b]Source 1:[/b] [color=#B4C0CC]${remux.name}[/color] (${remux.provides}) - thanks ${remux.credit}!\n[*][b]Source 2:[/b] [color=#B4C0CC]${other.name}[/color] (${other.provides}) - thanks ${other.credit}!\n[/size][/quote]`,
-    `[b][color=#e74c3c]COMPS[/color][/b]\n[color=#e74c3c]▼[/color] [url=${comp.url}]${comp.title}[/url] [color=#e74c3c]▼[/color]`,
-    "[size=18][b][color=#e74c3c]█ VIDEO[/color][/b][/size]\n[list]\n[*]Encoded video bitrate is 65% of the source video bitrate.\n[/list]",
-    "[size=18][b][color=#1abc9c]█ AUDIO[/color][/b][/size]\n[list]\n[*]AUDIO 1 was converted to FLAC 1.0 16-bit from LPCM 1.0.\n[/list]",
-    "[size=18][b][color=#f1c40f]█ SUBTITLES[/color][/b][/size]\n[list]\n[*]English subtitles OCR-ed from Source 1.\n[/list]",
-    "[size=18][b][color=#9b59b6]█ OTHER NOTES[/color][/b][/size]\n[list]\n[*]Chapters included from source.\n[*]Set IDR frames on chapters with QP file.\n[/list]",
-    "[b][color=#e74c3c]x264 LOGS[/color][/b]\n[spoiler][code]\nencoded 132170 frames, 18.60 fps, 20842.00 kb/s\n[/code][/spoiler]",
-    "[center][color=#e74c3c]▼[/color] Thank you all for the sources. Enjoy! [color=#e74c3c]▼[/color][/center]\n",
-  ].join("\n\n");
-  return describeResult({
+  const swap = (part: string) =>
+    part
+      .replace("Film (1990)", "His Girl Friday (1940)")
+      .replace("1080p • BluRay • FLAC2.0 • x264-Clear", "1080p • BluRay • FLAC1.0 • x264-Clear")
+      .replace("Film.1990.1080p.x264-Clear", FRIDAY)
+      .replace("21626 kbps", "20842 kbps")
+      .replace("encoded 100 frames, 10.00 fps, 21626.91 kb/s", "encoded 132170 frames, 18.60 fps, 20842.00 kb/s");
+  const frame = swap(FRAME);
+  const result = describeResult({
     dir,
     name: FRIDAY,
     films: [{ dir, name: FRIDAY, episode: null, bitrate: 20842, size_percent: 62, final: true, source_online: true, log: true }],
@@ -536,10 +533,11 @@ function describe(dir: string): DescribeResult {
       ],
       series: null,
     },
-    text,
-    current: text,
+    frame,
     memory: { names: [], provides: [], credits: [], notes: [] },
   });
+  const text = composeText(result, draftFromResult(result));
+  return { ...result, text, current: text };
 }
 
 const item = (path: string, size: number, kind: string) => ({ path, size: size * GB, kind, mtime: 1 });

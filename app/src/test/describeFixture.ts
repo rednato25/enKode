@@ -1,60 +1,35 @@
-import { NOTE_SECTIONS, noteSectionFor, type DescribeResult, type NoteSection } from "../lib/description";
+import { inferNoteSection, NOTE_TOPICS, noteSectionFor, type DescribeResult } from "../lib/description";
 
-const HEAD = "[center][b][color=#6aaccf]Film (1990) — 1080p x264-Clear[/color][/b][/center]";
-const FILE = "[quote][b][color=#6aaccf]FILE NAME:[/color][/b] Film.1990.1080p.x264-Clear // [b][color=#6aaccf]BITRATE:[/color][/b] 21626 kbps[/quote]";
-const LOGS = "[b][color=#e74c3c]x264 LOGS[/color][/b]\n[spoiler][code]\nencoded 100 frames, 10.00 fps, 21626.91 kb/s\n[/code][/spoiler]";
-const FOOT = "[center][color=#e74c3c]▼[/color] Thank you all for the sources. Enjoy! [color=#e74c3c]▼[/color][/center]";
+import golden from "./descriptionGolden.json";
+
+/** The layout of the shipped template; the engine test keeps it up to date. */
+export const FRAME = golden.frame;
 
 const SOURCES = [
-  "[*][b]Source 1:[/b] [color=#B4C0CC]Film.1990.REMUX-LHD[/color] (Video, audio, subtitles and chapters) - thanks LHD!",
-  "[*][b]Source 2:[/b] [color=#B4C0CC]Film.1990.x264-GRP[/color] (Comparisons) - thanks GRP!",
+  "[b]Source 1:[/b] [color=#B4C0CC]Film.1990.REMUX-LHD[/color] • Video, audio, subtitles and chapters • thanks LHD!",
+  "[b]Source 2:[/b] [color=#B4C0CC]Film.1990.x264-GRP[/color] • Comparisons • thanks GRP!",
 ];
 const COMPS = ["[color=#e74c3c]▼[/color] [url=https://slow.pics/c/one]Source vs Encode[/url] [color=#e74c3c]▼[/color]"];
-const NOTES: { section: NoteSection; text: string }[] = [
-  { section: "audio", text: "[*]AUDIO 1 stayed untouched (lossy source)." },
-  { section: "other", text: "[*]Chapters included from source." },
-  { section: "other", text: "[*]Set IDR frames on chapters with QP file." },
+const NOTES = [
+  "AUDIO 1 stayed untouched (lossy source).",
+  "Chapters included from source.",
+  "Set IDR frames on chapters with QP file.",
 ];
 
-/** The shape a note has when a test passes only its BBCode. */
-function fixtureSection(raw: string): NoteSection {
-  const text = raw.replace(/^\[\*\]\s*/, "");
-  if (/^AUDIO\b/i.test(text)) return "audio";
-  if (/\b(?:subtitles?|PGS|SDH|OCR(?:-ed)?|forced)\b/i.test(text)) return "subtitles";
-  if (/\b(?:video|bitrate|cropp?ed|resiz(?:e|ed)|deinterlac\w*|dirty lines?|Dolby Vision|HDR10\+?|custom filters?)\b/i.test(text)) {
-    return "video";
-  }
-  return "other";
-}
-
-/** The text `film describe` builds with the default template. */
+/** The text `film describe` builds with the shipped template. */
 export function descriptionText({
   sources = SOURCES,
   comps = COMPS,
   notes = NOTES,
-}: {
-  sources?: readonly string[];
-  comps?: readonly string[];
-  notes?: readonly (string | { text: string; section?: NoteSection })[];
-} = {}): string {
-  const noteGroups = NOTE_SECTIONS.flatMap((section) => {
-    const rows = notes
-      .map((note) => (typeof note === "string" ? { text: note, section: fixtureSection(note) } : note))
-      .filter((note) => (note.section ?? fixtureSection(note.text)) === section.id)
-      .map((note) => note.text);
-    return rows.length
-      ? [`[size=18][b][color=${section.color}]█ ${section.heading}[/color][/b][/size]\n[list]\n${rows.join("\n")}\n[/list]`]
-      : [];
+}: { sources?: readonly string[]; comps?: readonly string[]; notes?: readonly string[] } = {}): string {
+  const heading = (name: string, rows: string) => (rows ? `[size=18][b][color=#6aaccf]█ ${name}[/color][/b][/size]\n${rows}` : "");
+  const topics = NOTE_TOPICS.flatMap(({ id, heading: label, color }) => {
+    const rows = notes.filter((note) => (note.startsWith("Set IDR") ? "chapters" : inferNoteSection(note)) === id);
+    return rows.length ? [`[b][color=${color}]// ${label} //[/color][/b]\n[list]\n${rows.map((row) => `[*]${row}`).join("\n")}\n[/list]`] : [];
   });
-  return `${[
-    HEAD,
-    FILE,
-    sources.length ? `[quote][size=12]${sources.join("\n")}\n[/size][/quote]` : "",
-    comps.length ? `[b][color=#e74c3c]COMPS[/color][/b]\n${comps.join("\n")}` : "",
-    ...noteGroups,
-    LOGS,
-    FOOT,
-  ]
+  const [head, file] = FRAME.split("{% if ")[0].trim().split("\n\n").concat(FRAME.match(/\[quote\].*\[\/quote\]/)![0]);
+  const logs = FRAME.slice(FRAME.indexOf("[size=18][b][color=#6aaccf]█ TECHNICAL LOGS")).trim();
+  return `${[head, file, heading("SOURCES USED", sources.join("\n")), heading("RELEASE NOTES", topics.join("\n")), heading("COMPARISONS", comps.join("\n")), logs]
     .filter(Boolean)
     .join("\n\n")}\n`;
 }
@@ -100,6 +75,8 @@ export function describeResult({
       series: null,
     },
     text,
+    frame: FRAME,
+    proofs: [],
     current: text,
     edited_by_hand: false,
     stale: false,

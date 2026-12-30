@@ -63,7 +63,7 @@ export function useDescription(film: Film, tools: DescriptionTools): Description
   const { result, base, draft, mode } = state;
   const text = useMemo(() => {
     if (mode === "text") return state.text;
-    return result && base && draft ? composeText(normalText(result.text), base, draft) : normalText(diskText);
+    return result && base && draft ? composeText(result, draft) : normalText(diskText);
   }, [base, diskText, draft, mode, result, state.text]);
 
   const warnings = useMemo(

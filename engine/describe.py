@@ -38,7 +38,7 @@ from .compare import (
 from .description import (
     NOTE_SECTIONS, SIZE_NOTE, VIDEO_SHARE_NOTE, _summary_line, episode_number, film_facts, film_head, format_note,
     generated_notes, infer_note_section, is_placeholder, load_template, note_key, note_section, note_style_warnings,
-    parse_description, render_description, resolution_tail, template_credits,
+    description_frame, parse_description, render_description, resolution_tail, template_credits,
 )
 
 SOURCE_FIELDS = ("name", "provides", "credit")
@@ -304,11 +304,11 @@ def merge_notes(saved, autos):
         value = edited.get(key) or auto
         rows[key] = {"key": key, "origin": "auto", "auto": auto, "text": value,
                      "edited": bool(edited.get(key)) and value != auto, "hidden": key in hidden,
-                     "section": note_section(key)}
+                     "section": note_section(key, auto)}
     for key, text in edited.items():
         if key not in rows and text:           # the film no longer generates it; the user's text stays
             rows[key] = {"key": key, "origin": "auto", "auto": None, "text": text, "edited": True,
-                         "hidden": key in hidden, "section": note_section(key)}
+                         "hidden": key in hidden, "section": note_section(key, text)}
     video_share = {key for key, _text in autos if key.startswith("video-share")}
     own = 0
     for position, text in enumerate(_strings(saved.get("custom"))):
@@ -322,9 +322,7 @@ def merge_notes(saved, autos):
             section = infer_note_section(text)
         rows[key] = {"key": key, "origin": "custom", "auto": None, "text": format_note(text),
                      "edited": False, "hidden": key in hidden, "section": section}
-    # Sections always read VIDEO, AUDIO, SUBTITLES, OTHER NOTES; the saved order only refines the order
-    # inside a section. A legacy custom note without a saved section is placed by its topic, or stays
-    # in OTHER NOTES when it has no single clear topic.
+    # The sections always follow each other in the same order; the saved order counts inside a section.
     rank = {section: n for n, section in enumerate(NOTE_SECTIONS)}
     default = sorted(rows, key=lambda key: rank[rows[key]["section"]])
     order = [k for k in dict.fromkeys(_strings(saved.get("order"))) if k in rows]
@@ -394,7 +392,8 @@ def shown(model):
             [r for r in model["notes"] if not r["hidden"] and r["text"] and not is_placeholder(r["text"])])
 
 
-def build_text(release, model):
+def text_parts(release, model):
+    """(head, logs, dovi): the parts of the text that the form does not change."""
     first = release.films[0]
     head = film_head(first.cfg, first.d, first.facts)
     if release.series:
@@ -403,9 +402,14 @@ def build_text(release, model):
         head.update(title=m.group(1), year=m.group(2) or "", basename_no_ext=model["series"]["name"],
                     tail=resolution_tail(model["series"]["name"]),
                     video_bitrate="-".join(str(x) for x in dict.fromkeys((rates[0], rates[-1]))) if rates else "")
-    sources, comps, notes = shown(model)
     logs = [(f.facts["codec"], f.episode, f.facts["log"]) for f in release.films if f.facts["log"]]
     dovi = [(f.episode, f.facts["dovi"]) for f in release.films if f.facts.get("dovi")]
+    return head, logs, dovi
+
+
+def build_text(release, model):
+    head, logs, dovi = text_parts(release, model)
+    sources, comps, notes = shown(model)
     grouped = {section: [r["text"] for r in notes if r.get("section") == section] for section in NOTE_SECTIONS}
     return render_description(load_template(), head, sources, comps, grouped, logs, dovi=dovi,
                               extra_comps=proof_lines(release))
@@ -746,8 +750,7 @@ def save_notes(rows, current):
                     out["edited_auto"][row["key"]] = row.get("edited_auto") or row["auto"]
     # With no own rows the generated order is the section order. Own rows keep an explicit order so
     # the form can place them among generated rows inside a section.
-    ref = sorted((r["key"] for r in current if r["origin"] == "auto"),
-                 key=lambda k: NOTE_SECTIONS.index(note_section(k)))
+    ref = [r["key"] for r in sorted((r for r in current if r["origin"] == "auto"), key=lambda r: NOTE_SECTIONS.index(r["section"]))]
     if not out["custom"] and out["order"] == [k for k in ref if k in out["order"]]:
         out["order"] = []
     if not out["custom_sections"]:
@@ -999,6 +1002,7 @@ def describe_json(release, report=None):
                    "final": f.facts["final"], "source_online": f.facts["source_online"],
                    "log": bool(f.facts["log"])} for f in release.films],
         "model": model, "text": text, "current": release.main.text,
+        "frame": description_frame(load_template(), *text_parts(release, model)), "proofs": proof_lines(release),
         "edited_by_hand": edited_by_hand(release, text), "stale": bool(changes), "changes": changes,
         "warnings": description_warnings(release, model), "memory": description_memory(release),
         "plots_to_upload": [dict({"dir": str(f.d)}, **x) for f in release.films for x in plots_to_upload(f.cfg, f.d)],

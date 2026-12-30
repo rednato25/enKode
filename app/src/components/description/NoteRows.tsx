@@ -10,6 +10,7 @@ import {
 import {
   clean,
   editedFields,
+  inferNoteSection,
   insertRow,
   isOwn,
   moveNoteToSection,
@@ -18,7 +19,7 @@ import {
   noteInsertIndex,
   removeRow,
   updateRow,
-  NOTE_SECTIONS,
+  NOTE_TOPICS,
   type DescriptionMemory,
   type NoteRow,
   type NoteSection,
@@ -32,7 +33,7 @@ import { SuggestInput, type Suggestion } from "./SuggestInput";
 import { useRowOrder } from "./useRowOrder";
 import { resetRow } from "../../lib/description";
 
-type NoteStyle = (typeof NOTE_SECTIONS)[number];
+type NoteStyle = (typeof NOTE_TOPICS)[number];
 
 interface NoteRowsProps {
   rows: NoteRow[];
@@ -46,7 +47,8 @@ interface NoteRowsProps {
 
 export function NoteRows({ rows, warnings, memory, quick, session, onRemove }: NoteRowsProps) {
   const [query, setQuery] = useState("");
-  const [target, setTarget] = useState<NoteSection>("other");
+  /** Empty: by what the note says. */
+  const [target, setTarget] = useState<NoteSection | "">("");
   const rootRef = useRef<HTMLDivElement>(null);
   const focusUid = useRef<string | null>(null);
 
@@ -67,34 +69,31 @@ export function NoteRows({ rows, warnings, memory, quick, session, onRemove }: N
       .map((item) => ({ value: item.value }));
   }, [memory, rows]);
 
-  const add = (text: string, section: NoteSection) => {
+  const add = (text: string, section: NoteSection = target || inferNoteSection(text)) => {
     const note = newNote(clean(text), section);
     session.edit((draft) => insertRow(draft, "notes", note, noteInsertIndex(draft.notes, section)));
     setQuery("");
   };
 
-  const addQuick = (text: string) => {
-    const note = newNote(clean(text), "subtitles");
-    session.edit((draft) => insertRow(draft, "notes", note, noteInsertIndex(draft.notes, "subtitles")));
-  };
+  const groups = NOTE_TOPICS.map((style) => ({
+    style,
+    rows: rows.filter((row) => row.section === style.id),
+    quick: style.id === "subtitles" ? quick : [],
+  })).filter((group) => group.rows.length || group.quick.length);
 
   return (
     <>
-      <p className="dnotehelp">
-        Notes read as a release summary in four parts. Add a bullet to a section, or move one of your own notes
-        with its section picker.
-      </p>
       <div className="dnotegroups" ref={rootRef}>
-        {NOTE_SECTIONS.map((style) => (
+        {groups.map(({ style, rows, quick }) => (
           <NoteGroup
             key={style.id}
             style={style}
-            rows={rows.filter((row) => row.section === style.id)}
+            rows={rows}
             warnings={warnings}
-            quick={style.id === "subtitles" ? quick : []}
+            quick={quick}
             session={session}
             onRemove={onRemove}
-            onAddQuick={addQuick}
+            onAddQuick={(text) => add(text, "subtitles")}
             focusUid={focusUid}
           />
         ))}
@@ -107,18 +106,20 @@ export function NoteRows({ rows, warnings, memory, quick, session, onRemove }: N
           value={query}
           onChange={setQuery}
           options={snippets}
-          onPick={(option) => add(option.value, target)}
-          onSubmit={(text) => add(text, target)}
+          onPick={(option) => add(option.value)}
+          onSubmit={(text) => add(text)}
         />
         <label className="daddsection">
-          <span>Section</span>
+          <span>under</span>
           <select
             className="dinput"
             aria-label="Section for the new note"
+            title="Auto files the note by what it says"
             value={target}
-            onChange={(event) => setTarget(event.target.value as NoteSection)}
+            onChange={(event) => setTarget(event.target.value as NoteSection | "")}
           >
-            {NOTE_SECTIONS.map((style) => (
+            <option value="">Auto</option>
+            {NOTE_TOPICS.map((style) => (
               <option key={style.id} value={style.id}>
                 {style.label}
               </option>
@@ -213,7 +214,7 @@ function NoteGroup({
                         )
                       }
                     >
-                      {NOTE_SECTIONS.map((choice) => (
+                      {NOTE_TOPICS.map((choice) => (
                         <option key={choice.id} value={choice.id}>
                           {choice.label}
                         </option>
@@ -236,13 +237,11 @@ function NoteGroup({
             );
           })}
         </div>
-      ) : (
-        <p className="dnote-empty">No {style.label.toLowerCase()} notes yet.</p>
-      )}
+      ) : null}
       {quick.length ? (
         <div className="dquick" role="group" aria-label="Suggested notes from this film's subtitles">
           {quick.map((text) => (
-            <button key={text} type="button" title="Add this note under SUBTITLES" onClick={() => onAddQuick(text)}>
+            <button key={text} type="button" title="Add this note" onClick={() => onAddQuick(text)}>
               <Icon name="plus" size={11} />
               {text}
             </button>

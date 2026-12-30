@@ -6,15 +6,22 @@
 
 export type RowKind = "sources" | "comps" | "notes";
 
-/** The reading order of the release notes. Keep in sync with `engine/description.py`. */
-export const NOTE_SECTIONS = [
+/** The reading order of the release notes. Keep in sync with NOTE_TOPICS in `engine/description.py`. */
+export const NOTE_TOPICS = [
+  { id: "tools", label: "Tools", heading: "TOOLS", color: "#95a5a6" },
   { id: "video", label: "Video", heading: "VIDEO", color: "#e74c3c" },
   { id: "audio", label: "Audio", heading: "AUDIO", color: "#1abc9c" },
-  { id: "subtitles", label: "Subtitles", heading: "SUBTITLES", color: "#f1c40f" },
-  { id: "other", label: "Other notes", heading: "OTHER NOTES", color: "#9b59b6" },
+  { id: "commentary", label: "Commentary", heading: "COMMENTARY", color: "#3498db" },
+  { id: "subtitles", label: "Subtitles", heading: "SUBS", color: "#f1c40f" },
+  { id: "chapters", label: "Chapters", heading: "CHAPTERS", color: "#9b59b6" },
+  { id: "other", label: "Other", heading: "OTHER", color: "#B4C0CC" },
 ] as const;
 
-export type NoteSection = (typeof NOTE_SECTIONS)[number]["id"];
+export type NoteTopic = (typeof NOTE_TOPICS)[number]["id"];
+/** The reason of a repack is a note too; it has its own field and stands above everything else. */
+export type NoteSection = "repack" | NoteTopic;
+
+const SECTION_ORDER: readonly NoteSection[] = ["repack", ...NOTE_TOPICS.map((topic) => topic.id)];
 
 const VIDEO_NOTE_KEYS = new Set([
   "size", "video-share", "deinterlace", "crop", "resize", "filters-pre", "filters-post",
@@ -22,31 +29,35 @@ const VIDEO_NOTE_KEYS = new Set([
 ]);
 
 export function isNoteSection(value: unknown): value is NoteSection {
-  return NOTE_SECTIONS.some((section) => section.id === value);
+  return SECTION_ORDER.includes(value as NoteSection);
 }
 
-/** The section of a generated note, as the engine assigns it. Own notes keep the section saved with them. */
-export function noteSectionFor(key: string): NoteSection {
+/** The section of a generated note, for an engine that does not say it. */
+export function noteSectionFor(key: string): NoteTopic {
+  const base = key.replace(/-(?:ep-.*|e\d+)$/, "");
   if (key.startsWith("audio-")) return "audio";
-  return VIDEO_NOTE_KEYS.has(key.replace(/-(?:ep-.*|e\d+)$/, "")) ? "video" : "other";
+  return VIDEO_NOTE_KEYS.has(base) ? "video" : base === "chapters" || base === "qpfile" ? "chapters" : "other";
 }
 
-const SUBTITLE_NOTE = /\b(?:subtitles?|subs?|subtitr\w*|ocr(?:-ed)?|pgs|srt|sdh|forced)\b/i;
-const AUDIO_NOTE =
-  /\b(?:audio|commentar(?:y|ies)|dts(?:-hd)?|truehd|atmos|lpcm|flac|aac|dd\+|e-?ac-?3|opus|downmix\w*|dither\w*|mix(?:es|ed)?|soundtrack|tracks?)\b/i;
-const VIDEO_NOTE =
-  /\b(?:crop(?:ped|ping)?|resiz(?:e|ed|ing)|deinterlac\w*|qtgmc|tivtc|dirty lines?|dolby vision|hdr(?:10\+?)?|video bitrate|(?:deband|denois|sharpen|grain|filter)\w*)\b/i;
+export const REPACK_NOTE = /^\s*(?:repack|proper)\d*\b(?:\s+reason)?\s*[:–—-]*\s*/i;
+const TOOL_NAMES =
+  /\b(?:eac3to|dgdemux|dgindex\w*|makemkv|mkvtoolnix|bdinfo|bitrate viewer|ffsubsync|subtitle edit|supmover|staxrip|vapoursynth)\b/gi;
+const OWN_NOTES: readonly [NoteTopic, RegExp][] = [
+  ["subtitles", /\b(?:subtitles?|subs?|subtitr\w*|ocr(?:-ed)?|pgs|srt|sdh|forced)\b/i],
+  ["commentary", /\bcommentar(?:y|ies)\b/i],
+  ["audio", /\b(?:audio|dts(?:-hd)?|truehd|atmos|lpcm|flac|aac|dd\+|e-?ac-?3|opus|downmix\w*|dither\w*|mix(?:es|ed)?|soundtrack|tracks?)\b/i],
+  ["video", /\b(?:crop(?:ped|ping)?|resiz(?:e|ed|ing)|deinterlac\w*|qtgmc|tivtc|dirty lines?|dolby vision|hdr(?:10\+?)?|video bitrate|(?:deband|denois|sharpen|grain|filter)\w*)\b/i],
+  ["chapters", /\bchapters?\b/i],
+];
 
-/** The same conservative topic guess as the engine makes for an own note saved before sections existed. */
+/** Where an own note belongs, by its text: the same careful guess as infer_note_section in the engine. */
 export function inferNoteSection(text: string): NoteSection {
-  const hits = (
-    [
-      ["subtitles", SUBTITLE_NOTE],
-      ["audio", AUDIO_NOTE],
-      ["video", VIDEO_NOTE],
-    ] as const
-  ).filter(([, pattern]) => pattern.test(text));
-  return hits.length === 1 ? hits[0][0] : "other";
+  if (REPACK_NOTE.test(text)) return "repack";
+  const hits = OWN_NOTES.filter(([, pattern]) => pattern.test(text)).map(([topic]) => topic);
+  const tools = new Set(text.match(TOOL_NAMES)?.map((name) => name.toLowerCase()));
+  if (tools.size > 1 || (tools.size && !hits.length)) return "tools";
+  if (hits.length === 2 && hits.includes("commentary") && hits.includes("audio")) return "commentary";
+  return hits.length === 1 ? hits[0] : "other";
 }
 
 interface RowBase {
@@ -164,6 +175,10 @@ export interface DescribeResult {
     series: SeriesInfo | null;
   };
   text: string;
+  /** The layout with everything filled in but the rows of the form; an older engine does not send it. */
+  frame?: string;
+  /** Links the engine adds below the comparisons: plots, bitrate and other proofs. */
+  proofs?: string[];
   current: string | null;
   edited_by_hand: boolean;
   stale: boolean;
@@ -363,9 +378,8 @@ export function newNote(text = "", section: NoteSection = "other"): NoteRow {
 export function noteInsertIndex(notes: NoteRow[], section: NoteSection = "other"): number {
   const last = notes.map((row) => row.section).lastIndexOf(section);
   if (last >= 0) return last + 1;
-  const order = NOTE_SECTIONS.map((item) => item.id);
-  const rank = order.indexOf(section);
-  const next = notes.findIndex((row) => order.indexOf(row.section) > rank);
+  const rank = SECTION_ORDER.indexOf(section);
+  const next = notes.findIndex((row) => SECTION_ORDER.indexOf(row.section) > rank);
   return next < 0 ? notes.length : next;
 }
 

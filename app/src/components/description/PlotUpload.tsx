@@ -9,7 +9,7 @@ export function PlotUpload({ session, state }: { session: DescriptionSession; st
     return (
       <div className="dbanner" role="status">
         <span>
-          Plots uploaded. This text was edited by hand, so add the links under COMPS yourself.
+          Plots uploaded. This text was edited by hand, so add the links under COMPARISONS yourself.
           {missing.map((line) => (
             <small key={line}>
               <code>{line}</code>

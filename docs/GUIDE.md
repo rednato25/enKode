@@ -168,13 +168,16 @@ Use `"any"` for one group in both tiers. Without the file, the groups are `Clear
 
 **For one film:** use the form on **Final**. It saves by itself. **Edit the BBCode by hand** opens the raw text.
 
-The notes read in a fixed order: **VIDEO**, **AUDIO**, **SUBTITLES**, **OTHER NOTES**. The picture processing goes under VIDEO: deinterlacing/IVTC, crop and resize with the kernel and dither, custom filters before and after resizing (debanding, denoising, grain, sharpening when recognized), Dolby Vision/HDR10/HDR10+ handling, dirty lines, measured HDR metadata and the encoded video bitrate share. The audio track notes go under AUDIO. Add subtitle notes under SUBTITLES; the suggestions built from the film's subtitle tracks already go there. Chapters and the QP file, plus your own general notes, go under OTHER NOTES.
+The text reads from top to bottom like this: title and specs, the reason of a repack, **SOURCES USED**, **RELEASE NOTES**, **COMPARISONS** and **TECHNICAL LOGS**. A part without content is left out with its heading.
 
-Choose the section beside **Add note** when adding a bullet. One of your own notes can be moved with the section picker on its row; generated notes always stay in their topic. Notes saved before sections existed are placed by their subject when it is clear (for example subtitles), and otherwise stay in OTHER NOTES. Edit or hide any generated note in the form; it stays edited and the app warns when the film changes underneath it.
+The notes stand under small labels: `// TOOLS //`, `// VIDEO //`, `// AUDIO //`, `// COMMENTARY //`, `// SUBS //`, `// CHAPTERS //` and `// OTHER //`. enKode writes the notes about what it did itself: crop and resize, deinterlacing, filters, dirty lines, Dolby Vision and HDR10, the video bitrate share, every audio track, chapters. Edit or hide any of them; the app warns when the film changes underneath an edit.
 
-**For every film:** copy [`description_template.txt`](../description_template.txt) to `description_template.local.txt` in the same folder and edit the copy. An update never touches it. The shipped template has the four grouped sections. If your local copy still has the old single `NOTES` list, replace it with the new template (or merge its four `{% if notes_… %}` blocks) to get the same layout. It is plain BBCode:
+- **Your own note:** type it in **Add note** and press Enter. **Auto** files it by what it says; choose a label yourself beside the field, or move the note later with the picker on its row.
+- **A repack:** when the release name says `REPACK` or `PROPER`, the form asks for the reason. It becomes the banner under the title.
 
-- `{{ title }}`, `{{ sources }}`, `{{ comps }}`, `{{ notes_video }}`, `{{ notes_audio }}`, `{{ notes_subtitles }}`, `{{ notes_other }}` and `{{ logs }}` are filled in for you. Keep the ones you want. `{{ notes }}` still prints every note as one flat list for older custom templates.
+**For every film:** copy [`description_template.txt`](../description_template.txt) to `description_template.local.txt` in the same folder and edit the copy. An update never touches it, and the preview in the app follows it. It is plain BBCode:
+
+- `{{ title }}`, `{{ year }}`, `{{ specs }}`, `{{ repack }}`, `{{ sources }}`, `{{ notes_by_topic }}`, `{{ comps }}` and `{{ logs }}` are filled in for you. Keep the ones you want. `{{ notes }}` gives all notes as one list without labels.
 - Text between `{% if … %}` and `{% endif %}` appears only when there is something to show.
 - Colors such as `#6aaccf`, the headings and the closing line are yours to change.
 

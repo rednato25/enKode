@@ -12,6 +12,7 @@ import { CompRows } from "./CompRows";
 import { ImportReview } from "./ImportReview";
 import { NoteRows } from "./NoteRows";
 import { PlotUpload } from "./PlotUpload";
+import { RepackReason } from "./RepackReason";
 import { RowWarnings, type RemoveRow } from "./RowParts";
 import { GroupStrip, SeriesPanel } from "./SeriesBar";
 import { SourceRows } from "./SourceRows";
@@ -152,16 +153,11 @@ function Form({
       ) : null}
       <SeriesPanel film={film} group={group} series={draft.series} busy={state.save === "saving"} session={session} />
       <RowWarnings items={warnings?.series} />
+      <RepackReason name={state.result?.name ?? ""} notes={draft.notes} session={session} />
       <section className="dpart" aria-labelledby="description-sources">
         <h3 id="description-sources">Sources</h3>
         <SourceRows rows={draft.sources} warnings={rowWarnings} memory={memory} session={session} onRemove={onRemove} />
         {undoLine("sources")}
-      </section>
-      <section className="dpart" aria-labelledby="description-comps">
-        <h3 id="description-comps">Comparisons</h3>
-        <RowWarnings items={warnings?.comps} />
-        <CompRows rows={draft.comps} warnings={rowWarnings} session={session} onRemove={onRemove} />
-        {undoLine("comps")}
       </section>
       <section className="dpart" aria-labelledby="description-notes">
         <h3 id="description-notes">Release notes</h3>
@@ -175,6 +171,12 @@ function Form({
           onRemove={onRemove}
         />
         {undoLine("notes")}
+      </section>
+      <section className="dpart" aria-labelledby="description-comps">
+        <h3 id="description-comps">Comparisons</h3>
+        <RowWarnings items={warnings?.comps} />
+        <CompRows rows={draft.comps} warnings={rowWarnings} session={session} onRemove={onRemove} />
+        {undoLine("comps")}
       </section>
       <EditAsText session={session} />
     </>

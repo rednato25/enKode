@@ -1,46 +1,31 @@
-[center][b][color=#6aaccf]{{ title }}{% if year %} ({{ year }}){% endif %}{% if tail %} — {{ tail }}{% endif %}[/color][/b][/center]
+[center][size=22][b][color=#6aaccf]{{ title }}{% if year %} ({{ year }}){% endif %}[/color][/b][/size]
+[color=#B4C0CC]{{ specs }}[/color]
+[color=#6aaccf]────────────────────────[/color][/center]
+
+{% if repack %}
+[center][b][color=#f1c40f]█ REPACK REASON - {{ repack }} █[/color][/b][/center]
+{% endif %}
 
 [quote][b][color=#6aaccf]FILE NAME:[/color][/b] {{ basename_no_ext }} // [b][color=#6aaccf]BITRATE:[/color][/b] {{ video_bitrate }} kbps[/quote]
 
-
 {% if sources %}
-[quote][size=12]{{ sources }}
-[/size][/quote]
+[size=18][b][color=#6aaccf]█ SOURCES USED[/color][/b][/size]
+{{ sources }}
+{% endif %}
+
+{% if notes_by_topic %}
+[size=18][b][color=#6aaccf]█ RELEASE NOTES[/color][/b][/size]
+{{ notes_by_topic }}
 {% endif %}
 
 {% if comps %}
-[b][color=#e74c3c]COMPS[/color][/b]
+[size=18][b][color=#6aaccf]█ COMPARISONS[/color][/b][/size]
 {{ comps }}
 {% endif %}
 
-{% if notes_video %}
-[size=18][b][color=#e74c3c]█ VIDEO[/color][/b][/size]
-[list]
-{{ notes_video }}
-[/list]
-{% endif %}
-
-{% if notes_audio %}
-[size=18][b][color=#1abc9c]█ AUDIO[/color][/b][/size]
-[list]
-{{ notes_audio }}
-[/list]
-{% endif %}
-
-{% if notes_subtitles %}
-[size=18][b][color=#f1c40f]█ SUBTITLES[/color][/b][/size]
-[list]
-{{ notes_subtitles }}
-[/list]
-{% endif %}
-
-{% if notes_other %}
-[size=18][b][color=#9b59b6]█ OTHER NOTES[/color][/b][/size]
-[list]
-{{ notes_other }}
-[/list]
-{% endif %}
-
+{% if logs %}
+[size=18][b][color=#6aaccf]█ TECHNICAL LOGS[/color][/b][/size]
 {{ logs }}
+{% endif %}
 
 [center][color=#e74c3c]▼[/color] Thank you all for the sources. Enjoy! [color=#e74c3c]▼[/color][/center]
