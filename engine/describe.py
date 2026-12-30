@@ -19,6 +19,8 @@ import hashlib
 import json
 import re
 import shutil
+import subprocess
+import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -27,7 +29,8 @@ from . import paths
 from .core import atomic_write_text, die
 from .config import film_dir, load_film, name_group, read_film, update_film
 from .hdr import hdr_plots
-from .proofs import ensure_proof_links, proof_lines
+from .charts import bitrate_plots
+from .proofs import plots_to_upload, proof_lines, upload_proofs
 from .compare import (
     _RELEASE, _name_key, compare_config_for_state, compare_history_for_state, compare_items, is_own_release,
     release_credit, release_group, release_name,
@@ -312,11 +315,11 @@ def merge_notes(saved, autos):
         if key not in rows and text:           # the film no longer generates it; the user's text stays
             rows[key] = {"key": key, "origin": "auto", "auto": None, "text": text, "edited": True,
                          "hidden": key in hidden}
-    video_share = {format_note(text) for key, text in autos if key.startswith("video-share")}
+    video_share = {key for key, _text in autos if key.startswith("video-share")}
     own = 0
     for text in _strings(saved.get("custom")):
         # A note added by hand before the automatic source-video bitrate existed is replaced by the generated one.
-        if format_note(text) in video_share:
+        if note_key(format_note(text)) in video_share:
             continue
         own += 1
         key = "custom-%d" % own
@@ -450,7 +453,7 @@ def stale_changes(release):
         for note in parsed["notes"]:
             m = VIDEO_SHARE_NOTE.match(note["text"])
             share = film.facts.get("video_percent")
-            if m and share is not None and m.group(1) == (str(number) if several else None) \
+            if m and m.group(1) == (str(number) if several else None) and share is not None \
                     and int(m.group(2)) != share:
                 change("video bitrate", film, m.group(2) + "%", "%d%%" % share)
     return out
@@ -516,6 +519,9 @@ def description_warnings(release, model):
         if row["url"] and row["origin"] == "auto" and "title" not in row["edited"] and titles.count(row["title"]) > 1:
             warn("comp_title_repeated", "Two links have the title %s; rename or hide one" % row["title"], "comps", row["id"])
 
+    if any(f.facts["source_unmeasured"] for f in release.films):
+        warn("source_bitrate_unknown", "The bitrate of the source video was not measured on the whole file, so its note is "
+             "left out. Build charts (film plot) measures it", "notes")
     edited_auto = (release.desc.get("notes") or {}).get("edited_auto") if isinstance(release.desc.get("notes"), dict) else None
     visible_sources = shown(model)[0]
     visible = len(visible_sources)
@@ -838,10 +844,8 @@ def leave_series(d):
 
 
 def refresh_description(d):
-    """After a mux: rebuild descriere.txt, unless the user edited it by hand. Prints one line."""
+    """After a mux and its plots: rebuild descriere.txt, unless the user edited it by hand. Prints one line, uploads nothing."""
     release = load_release(str(d))
-    for problem in ensure_proof_links(release):
-        print("proof upload: %s" % problem)
     model = build_model(release)
     text = build_text(release, model)
     if edited_by_hand(release, text):
@@ -990,6 +994,7 @@ def describe_json(release, report=None):
         "model": model, "text": text, "current": release.main.text,
         "edited_by_hand": edited_by_hand(release, text), "stale": bool(changes), "changes": changes,
         "warnings": description_warnings(release, model), "memory": description_memory(release),
+        "plots_to_upload": [dict({"dir": str(f.d)}, **x) for f in release.films for x in plots_to_upload(f.cfg, f.d)],
     }
     if report is not None:
         out["import"] = report
@@ -1006,13 +1011,26 @@ def _argument_text(value):
     return text
 
 
+def upload_plots(release):
+    """Upload the plots without a link and put the new links in descriere.txt, unless the user edited it or its numbers
+    wait for an update. Returns the problems."""
+    text = build_text(release, build_model(release))
+    follows = release.main.text is not None and not edited_by_hand(release, text) and not stale_changes(release)
+    errors = upload_proofs(release)
+    if follows:
+        write_description(release, build_text(release, build_model(release)))
+    return errors
+
+
 def cmd_describe(a):
     if a.raw is not None and (a.save is not None or a.import_):
         die("--raw can't be combined with --save or --import")
     if a.series and a.no_series:
         die("--series and --no-series exclude each other")
+    if a.upload_plots and (a.raw is not None or a.save is not None or a.import_):
+        die("--upload-plots can't be combined with --raw, --save or --import")
     release = load_release(a.dir, series=a.series, single=a.no_series)
-    upload_errors = ensure_proof_links(release)
+    upload_errors = upload_plots(release) if a.upload_plots else []
     report = import_description(release) if a.import_ else None
     if a.raw is not None:
         text = _argument_text(a.raw).replace("\r\n", "\n")
@@ -1041,9 +1059,14 @@ def cmd_describe(a):
         write_description(release, text, model=model)
     if a.json:
         answer = describe_json(release, report)
-        if upload_errors:
+        if a.upload_plots:
             answer["proof_upload_errors"] = upload_errors
         print(json.dumps(answer, ensure_ascii=False, indent=1))
+    elif a.upload_plots:
+        for line in proof_lines(release):
+            print(line)
+        if upload_errors:
+            die("plots not uploaded: %s. The same command goes on from there" % "; ".join(upload_errors))
     elif a.raw is not None or a.save is not None:
         for film in release.films:
             print("description: %s" % (film.d / "descriere.txt"))
@@ -1062,8 +1085,6 @@ def cmd_descriere(a):
         die("descriere.txt was edited by hand and stays as it is; --force replaces it "
             "(film describe --import reads it into the model)", 4)
     plots = hdr_plots(release.main.cfg, release.main.d)
-    for problem in ensure_proof_links(release):
-        print("proof upload: %s" % problem)
     model = build_model(release)
     text = build_text(release, model)
     if release.series:
@@ -1078,5 +1099,29 @@ def cmd_descriere(a):
         print("  check: %s" % warning["message"])
     for x in plots:
         print("plot: %s (%d KB)" % (x, x.stat().st_size // 1024))
-    if plots:
-        print("plot proof links are added under COMPS in the description")
+    _say_upload(release.main.cfg, release.main.d)
+
+
+def _say_upload(cfg, d):
+    if plots_to_upload(cfg, d):
+        print("not on slow.pics yet; film describe --upload-plots uploads them and adds their links to the description")
+
+
+def cmd_plot(a):
+    """film plot: the bitrate of source and encode, and the charts of Dolby Vision and HDR10+ where there are any."""
+    try:
+        import PIL  # noqa: F401
+    except ImportError:         # Pillow comes with VSView, in the VapourSynth Python
+        if Path(sys.executable).resolve() != Path(paths.VSPY).resolve() and paths.VSPY.is_file():
+            sys.exit(subprocess.run([str(paths.VSPY), str(paths.ENTRY)] + sys.argv[1:]).returncode)
+    cfg, d = load_film(a.dir)
+    source = getattr(a, "source", True)
+    out = bitrate_plots(cfg, d, source)
+    video = cfg.get("video") or {}
+    if video.get("dv") or video.get("hdr") or video.get("hdr10plus"):
+        out += hdr_plots(cfg, d, source=source)
+    for x in out:
+        print("plot: %s (%d KB)" % (x, x.stat().st_size // 1024 if x.is_file() else 0))
+    _say_upload(cfg, d)
+    if (d / "descriere.txt").is_file():
+        refresh_description(d)          # the measured source bitrate is in it

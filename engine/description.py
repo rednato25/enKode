@@ -12,6 +12,7 @@ from .probe import source_video_kbps
 from .vpy import bake_method
 from .encoder import x265_stats
 from .hdr import dovi_summary
+from .charts import source_packet_kbps
 from .proofs import is_proof_title
 
 _FMT_OUT = {"ddp": "DD+", "flac": "FLAC", "aac": "AAC"}
@@ -227,15 +228,43 @@ def _summary_line(lines):
     return next((x.strip() for x in lines if x.strip().startswith("encoded ")), "")
 
 
-def _tested_source_kbps(d):
-    """Source video bitrate already measured by the tests when the container has no bitrate tag (e.g. a BDMV)."""
+def _tests_source(d):
+    """(kb/s, "track" | "sample" | "") that the tests stored for the source video; sample is the rate of their scenes."""
     data = _read_json(Path(d) / "tests" / "crf_points.json")
     try:
-        value = float(data.get("src_kbps")) if isinstance(data, dict) else 0.0
+        return (float(data.get("src_kbps") or 0), str(data.get("src_from") or "")) if isinstance(data, dict) else (0.0, "")
     except (TypeError, ValueError):
-        return None
-    return value if value > 0 else None
+        return 0.0, ""
 
+
+def _saved_source_kbps(saved, d):
+    """source_video_kbps of saved facts. Facts from before source_video_from can hold the rate of the test scenes, which
+    the tests rounded to a whole number."""
+    kbps = saved.get("source_video_kbps")
+    if not kbps or saved.get("source_video_from"):
+        return kbps
+    where = _tests_source(d)[1]
+    return None if where == "sample" or (where != "track" and float(kbps).is_integer()) else kbps
+
+
+def _source_kbps(cfg, d, online, saved):
+    """(kb/s of the whole source video, "track" | "packets" | "note") or (None, None)."""
+    if online:
+        try:
+            kbps = source_video_kbps(cfg.get("source"))
+        except Exception:
+            kbps = None
+        if kbps:
+            return kbps, "track"
+    else:
+        kbps = _saved_source_kbps(saved, d)
+        if kbps:
+            return kbps, saved.get("source_video_from") or "track"
+    kbps, where = _tests_source(d)
+    if kbps > 0 and where == "track":
+        return kbps, "track"
+    kbps = source_packet_kbps(cfg, d)
+    return (kbps, "packets") if kbps else (None, None)
 
 def film_facts(cfg, d, saved=None, text=""):
     """Bitrate, log lines and size of an encode, read from the files in the film folder.
@@ -281,10 +310,9 @@ def film_facts(cfg, d, saved=None, text=""):
     source = Path(cfg.get("source") or "")
     source_bytes = _file_size(source) if cfg.get("source") else 0
     online = bool(source_bytes)
-    source_kbps = None
+    source_kbps, source_from = _source_kbps(cfg, d, online, saved) if kbps else (None, None)
     if not online:
         source_bytes = saved.get("source_bytes") or 0
-        source_kbps = saved.get("source_video_kbps")
         same_encode = block and _summary_line(block["lines"]) and _summary_line(block["lines"]) == _summary_line(lines)
         if same_encode and not source_bytes and not source_kbps:
             for note in old["notes"]:
@@ -295,34 +323,18 @@ def film_facts(cfg, d, saved=None, text=""):
                 if m.group(2).lower() == "encode size" and final_bytes:
                     source_bytes = round(final_bytes / share)
                 elif m.group(2).lower() == "video bitrate" and kbps:
-                    source_kbps = round(kbps / share, 2)
+                    source_kbps, source_from = round(kbps / share, 2), "note"
                 break
     size = None
     if final_bytes and source_bytes:
         size = {"kind": "encode size", "percent": round(100.0 * final_bytes / source_bytes)}
-    elif kbps:
-        if online:
-            try:
-                source_kbps = source_video_kbps(cfg.get("source"))
-            except Exception:
-                source_kbps = None
-        if source_kbps:
-            size = {"kind": "video bitrate", "percent": round(100.0 * kbps / source_kbps)}
+    elif kbps and source_kbps:
+        size = {"kind": "video bitrate", "percent": round(100.0 * kbps / source_kbps)}
     if source_bytes:
         keep["source_bytes"] = source_bytes
-    video_percent = None
-    if kbps:
-        if not source_kbps and online:
-            try:
-                source_kbps = source_video_kbps(cfg.get("source"))
-            except Exception:
-                source_kbps = None
-        if not source_kbps:
-            source_kbps = _tested_source_kbps(d)
-        if source_kbps:
-            video_percent = round(100.0 * kbps / source_kbps)
+    video_percent = round(100.0 * kbps / source_kbps) if kbps and source_kbps else None
     if source_kbps:
-        keep["source_video_kbps"] = source_kbps
+        keep.update(source_video_kbps=source_kbps, source_video_from=source_from)
     dovi = None
     if codec == "x265" and (cfg.get("video") or {}).get("dv"):
         try:
@@ -330,6 +342,7 @@ def film_facts(cfg, d, saved=None, text=""):
         except Exception:
             dovi = None
     return {"kbps": kbps, "log": lines, "log_live": live, "codec": codec, "size": size, "video_percent": video_percent,
+            "source_unmeasured": bool(kbps) and not source_kbps and _tests_source(d)[1] == "sample",
             "source_online": online, "final": bool(final_bytes), "dovi": dovi,
             "keep": keep if len(keep) > 1 else {}}
 

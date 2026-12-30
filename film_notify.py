@@ -5,12 +5,15 @@ Does not touch the encode: it only reads the process list, x265.log / x264.log a
   pythonw film_notify.py --dir "D:\\films\\_work\\<film>" --pid <pid film.py> [--enc-pid <pid x265>]
   python  film_notify.py --test            # a test push
 
-Pushes: the encoder finished (with kb/s and Avg QP), the film.py chain finished (final .mkv found or not),
+Pushes: the encoder finished (with kb/s and Avg QP), the film.py chain finished (DONE, or FAILED with the reason),
 encode stalled (the log stops growing for --stall minutes), frames at 25/50/75/90%.
 The ntfy topic comes from the halloy-ntfy config (Documents\\halloy-ntfy\\config.json) or from --topic.
 """
 import argparse, ctypes, json, os, re, subprocess, sys, time, urllib.parse, urllib.request
 from pathlib import Path
+
+from engine.config import fps_ratio, read_film
+from engine.core import LAST_ERROR, _read_json, final_check_reason
 
 CFG_PATHS = [Path.home() / r"Documents\halloy-ntfy\config.json"]
 LOG = Path(__file__).with_name("film_notify.log")
@@ -98,7 +101,7 @@ def tail_text(p, n=4000):
 
 
 # x264: "x264 [10.8%] 11409/106026 frames @ 22.69 fps | 14829 kb/s | ..."; x265: "[..%] 500/106026 Frames @ 5.50 FPS | ..."
-PROG = re.compile(r"(\d+)(?:/\d+)?\s+Frames?\s+@\s+([\d.]+)\s+FPS\s*\|\s*([\d.]+)\s*kb/s", re.I)
+PROG = re.compile(r"(\d+)(?:/(\d+))?\s+Frames?\s+@\s+([\d.]+)\s+FPS\s*\|\s*([\d.]+)\s*kb/s", re.I)
 VSP = re.compile(r"Frame:\s*(\d+)/(\d+)(?:\s*\(([\d.]+) fps\))?")
 # The encoder's own log. The .vspipe.log files exist only when frames go through Python (no VSScript in the encoder);
 # the encoder log is written then too, so they are the last choice.
@@ -115,8 +118,8 @@ def written_since(p, since):
 
 
 def progress(d, since):
-    """(frames, fps, kbps or None, label) of the encode running now: from the newest encoder log that has a
-    progress line, ignoring logs last written before `since`. None = no progress yet."""
+    """(frames, fps, kbps or None, label, total frames or None) of the encode running now: from the newest encoder log
+    that has a progress line, ignoring logs last written before `since`. None = no progress yet."""
     logs = [(d / name, label) for name, label in PROGRESS_LOGS if written_since(d / name, since)]
     logs.sort(key=lambda x: ("vspipe" not in x[0].name, x[0].stat().st_mtime), reverse=True)
     for p, label in logs:
@@ -124,12 +127,48 @@ def progress(d, since):
         if "vspipe" in p.name:
             found = VSP.findall(text)
             if found:
-                return int(found[-1][0]), float(found[-1][2] or 0), None, label
+                return int(found[-1][0]), float(found[-1][2] or 0), None, label, int(found[-1][1]) or None
         else:
             found = PROG.findall(text)
             if found:
-                return int(found[-1][0]), float(found[-1][1]), float(found[-1][2]), label
+                frame, total, fps, kbps = found[-1]
+                return int(frame), float(fps), float(kbps), label, int(total or 0) or None
     return None
+
+
+def film_facts(d):
+    """(release name, frames the encode should have or None) from film.json. Deinterlacing changes the frame count."""
+    try:
+        cfg = read_film(d)
+        frames = int((cfg.get("info") or {}).get("frames") or 0)
+        return str(cfg.get("name") or d.name), int(frames * fps_ratio(cfg)) or None
+    except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
+        log("film.json could not be read: %s" % e)
+        return d.name, None
+
+
+def result(d, final, final_mtime0, since):
+    """What film.py left behind when it ended: ("done" | "video" | "failed", one line of text)."""
+    def new(name):
+        return _read_json(d / name) if written_since(d / name, since) else {}
+
+    if written_since(final, final_mtime0 + 0.001):
+        text = "%s (%.2f GB)" % (final.name, final.stat().st_size / 1e9)
+        verify = new("final_verify.json")
+        if verify.get("final") == final.name:
+            if not verify.get("ok"):
+                return "failed", "%s\n%s" % (final_check_reason(d), text)
+            return "done", "%s\nChecked: no errors, %d warnings." % (text, int(verify.get("warnings") or 0))
+        if not new(LAST_ERROR):
+            return "done", text + "\nNot checked."
+    error, encode = new(LAST_ERROR), new("encode.json")
+    if error.get("reason"):
+        return "failed", "film %s: %s" % (error.get("command") or "encode", " ".join(str(error["reason"]).split())[:300])
+    if encode.get("error"):
+        return "failed", str(encode["error"])
+    if encode.get("finished"):
+        return "video", "The video is written; run film mux when you want."
+    return "failed", ("film.py ended before the video was finished." if encode else "film.py ended without a new final .mkv.")
 
 
 def main():
@@ -152,14 +191,9 @@ def main():
         ap.error("--dir and --pid are required (or use --test)")
 
     d = Path(a.dir)
-    name = d.name
+    name, expected = film_facts(d)
     short = name.split(".1080p")[0].split(".2160p")[0].replace(".", " ")
     t_start = time.time() - (0 if not a.enc_pid else 10 ** 9)   # with --enc-pid (encode already running) the old log is included
-    total = a.total
-    fj = d / "film.json"
-    if not total and fj.is_file():
-        m = re.search(r'"frames":\s*(\d+)', fj.read_text(encoding="utf-8", errors="replace"))
-        total = int(m.group(1)) if m else None
     final = d / (name + ".mkv")
     final_mtime0 = final.stat().st_mtime if final.is_file() else 0
 
@@ -174,20 +208,23 @@ def main():
                     return m
         return None
 
-    log("started: %s pid=%s enc=%s total=%s" % (name, a.pid, a.enc_pid, total))
+    counted = a.total           # the total the encoder itself prints; film.json gives only an estimate
+    log("started: %s pid=%s enc=%s total=%s" % (name, a.pid, a.enc_pid, counted or expected))
     push("Encode started: %s" % short, "You will get pushes at 25/50/75/90%, when the encoder finishes and at the end.",
          prio="low", tags="eyes", topic=a.topic)
 
     marks = [25, 50, 75, 90]
     pr0 = progress(d, t_start)
-    if pr0 and total:  # thresholds already passed at startup are not sent again
-        marks = [m for m in marks if m > 100.0 * pr0[0] / total]
+    if pr0 and (counted or pr0[4] or expected):  # thresholds already passed at startup are not sent again
+        marks = [m for m in marks if m > 100.0 * pr0[0] / (counted or pr0[4] or expected)]
     last_key, last_change = None, time.time()
     enc_done_sent = stall_sent = False
     while True:
         pr = progress(d, t_start)
         if pr:
-            fr, fps, kbps, lb = pr
+            fr, fps, kbps, lb, seen = pr
+            counted = a.total or seen or counted
+            total = counted or expected
             if (lb, fr) != last_key:
                 last_key, last_change, stall_sent = (lb, fr), time.time(), False
             if total and "pass 1" not in lb:
@@ -203,8 +240,8 @@ def main():
             body = "%s frames, %s fps, %s kb/s" % done.groups()[:3]
             if done.group(4):
                 body += ", Avg QP %s" % done.group(4)
-            if total and int(done.group(1)) != total:
-                body += "\nWARNING: %s frames out of %d!" % (done.group(1), total)
+            if counted and int(done.group(1)) != counted:
+                body += "\nWARNING: %s frames out of %d!" % (done.group(1), counted)
             push("Encoder done: %s" % short, body + "\nNext: RPU/audio/mux/verify.", tags="checkered_flag",
                  topic=a.topic)
             enc_done_sent = True
@@ -214,18 +251,10 @@ def main():
             stall_sent = True
         if not alive(a.pid):
             time.sleep(5)
-            if final.is_file() and final.stat().st_mtime > final_mtime0:
-                push("DONE: %s" % short, "%s.mkv (%.2f GB). Check the report in the console."
-                     % (name, final.stat().st_size / 1e9), prio="high", tags="tada", topic=a.topic)
-                res = "final"
-            elif any(fresh(d / f) for f in ("video_dv.hevc", "video.hevc", "video.264")):
-                push("Encode done (no mux): %s" % short, "The video is written; run film mux when you want.",
-                     tags="checkered_flag", topic=a.topic)
-                res = "video"
-            else:
-                push("Stopped with no result: %s" % short, "film.py exited with no new video and no .mkv. Check the console.",
-                     prio="high", tags="rotating_light", topic=a.topic)
-                res = "none"
+            res, text = result(d, final, final_mtime0, t_start)
+            title, prio, tag = {"done": ("DONE", "high", "tada"), "video": ("Encode done (no mux)", "default", "checkered_flag"),
+                                "failed": ("FAILED", "high", "rotating_light")}[res]
+            push("%s: %s" % (title, short), text, prio=prio, tags=tag, topic=a.topic)
             log("done (%s)" % res)
             return
         time.sleep(a.every)

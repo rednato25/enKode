@@ -5,9 +5,11 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -223,7 +225,7 @@ class Runner(QueueCase):
             self.assertTrue(item["log"])
         # Nothing was left half-archived for the locked film.
         self.assertEqual(sorted(p.name for p in locked.iterdir()), ["Locked.mkv", "film.json"])
-        self.assertEqual([c[-1] for c in self.commands], [str(self.a), str(self.b)])
+        self.assertEqual([c[-1] for c in self.commands if c[2] == "encode"], [str(self.a), str(self.b)])
 
     def test_a_film_added_again_after_it_finished_runs_again(self) -> None:
         self.write(self.a, self.b)
@@ -248,7 +250,7 @@ class Runner(QueueCase):
         for resume, archived in (({"stage": "done"}, False), (None, True)):
             with self.subTest(resume=resume), mock.patch.object(jobs_queue, "encode_can_resume", return_value=resume):
                 self.queue("add", self.a)
-                self.assertEqual(any(self.a.glob("old_*")), archived)
+                self.assertEqual(list(self.a.glob("old_*")), [])
                 self.queue()
                 self.assertEqual(any(self.a.glob("old_*")), archived)
 
@@ -287,6 +289,33 @@ class Runner(QueueCase):
             text = self.queue(code=1)
         self.assertEqual(len(self.commands), 1)
         self.assertIn("queue.txt", text)
+
+    def test_a_queue_txt_that_cannot_be_read_for_a_moment_does_not_end_the_runner(self) -> None:
+        for error in (core.LockTimeout(".queue.txt.lock is in use"), PermissionError(13, "in use")):
+            with self.subTest(error=error):
+                self.write(self.a, self.b)
+                real, state_ = jobs_queue._queue_read, {"fail": 2}
+
+                def read():
+                    if self.commands and state_["fail"]:      # after the first film
+                        state_["fail"] -= 1
+                        raise error
+                    return real()
+
+                slept = []
+                with mock.patch.object(jobs_queue, "_queue_read", side_effect=read):
+                    text = self.queue(sleep=slept.append)
+                self.assertEqual([c[-1] for c in self.commands], [str(self.a), str(self.b)])
+                self.assertEqual(len(slept), 2)
+                self.assertEqual(text.count("can't read queue.txt"), 1)
+                self.assertEqual(self.lines(), [])
+
+    def test_a_runner_that_crashes_says_so_in_the_queue_log(self) -> None:
+        self.write(self.a)
+        with mock.patch.object(jobs_queue, "_queue_label", side_effect=RuntimeError("boom")):
+            with self.assertRaises(RuntimeError):
+                self.queue()
+        self.assertIn("RuntimeError: boom", (self.work / "queue.log").read_text(encoding="utf-8"))
 
 
 class RunnerLock(QueueCase):
@@ -370,7 +399,7 @@ class Mux(QueueCase):
             self.queue("addmux", self.a)
             self.assertEqual(self.lines(), ["%s\tmux" % self.a])
             self.queue("run")
-        self.assertEqual([c[2:] for c in self.commands], [["encode", "--dir", str(self.a)]])
+        self.assertEqual([c[2:] for c in self.commands], [["encode", "--dir", str(self.a), "--reuse-only"]])
         (self.a / "Demo.A.2020.mkv").write_bytes(b"x")
         self.queue("addmux", self.a)
         self.assertEqual(json.loads(self.queue("list", json=True))["items"][0]["kind"], "mux")
@@ -379,31 +408,89 @@ class Mux(QueueCase):
         self.assertTrue((self.a / "Demo.A.2020.mkv").is_file())      # not moved away as before an encode
 
 
-class DiskSpace(QueueCase):
-    def test_no_room_marks_the_entry_failed_without_starting(self) -> None:
+class EncodeAgain(QueueCase):
+    """A finished film in the queue again: its final leaves the folder only for an encode that really starts."""
+    FILES = {"Demo.A.2020.mkv": "final", "encode.json": '{"rc": "crf", "crf": 18}', "descriere.txt": "text", "x264.log": "log"}
+
+    def setUp(self) -> None:
+        super().setUp()
+        for name, text in self.FILES.items():
+            (self.a / name).write_text(text, encoding="utf-8")
+        old = time.time() - 3600
+        os.utime(self.a / "x264.log", (old, old))
+
+    def kept(self, folder=None) -> dict:
+        folder = folder or self.a
+        return {p.name: p.read_text(encoding="utf-8") for p in folder.iterdir() if p.name != "film.json" and p.is_file()}
+
+    def reason(self) -> str:
+        return json.loads(self.side.read_text(encoding="utf-8"))[0]["reason"]
+
+    def test_adding_it_with_another_crf_leaves_everything_in_place(self) -> None:
+        self.queue("add", self.a, crf=16)
+        self.assertEqual(self.lines(), [str(self.a)])
+        self.assertEqual(self.kept(), self.FILES)
+
+    def test_the_checks_come_before_the_old_final_is_moved(self) -> None:
         self.write(self.a)
-        with mock.patch.object(jobs_queue.shutil, "disk_usage", return_value=SimpleNamespace(free=10 ** 6)):
-            self.queue(code=1)
-        self.assertEqual(self.commands, [])
-        self.assertEqual(self.lines(), ["# FAILED %s" % self.a])
-        self.assertIn("not enough space", json.loads(self.side.read_text(encoding="utf-8"))[0]["reason"])
 
-    def test_estimate_uses_bitrate_then_tests_then_finished_films(self) -> None:
-        cfg = config.read_film(self.a)
-        seconds = 100
-        cfg["video"].update(rc="2pass", bitrate=12000)
-        self.assertAlmostEqual(jobs_queue.estimate_video_bytes(cfg, self.a), 12000 * 125 * seconds, delta=1e6)
+        def run(cmd, *a, **k):
+            self.assertEqual(cmd[2:], ["check", "--dir", str(self.a)])
+            self.assertEqual(self.kept(), self.FILES)
+            return SimpleNamespace(returncode=1, stdout="WARNING: no tags\nERROR: not enough space on E:: 1.0 GB free\n")
 
-        cfg["video"].update(rc="crf", crf=18)
-        (self.b / "encode.json").write_text(json.dumps({"finished": "x", "stats": {"kbps": 20000}}), encoding="utf-8")
-        self.assertAlmostEqual(jobs_queue.estimate_video_bytes(cfg, self.a), 20000 * 125 * seconds, delta=1e6)
+        out = self.queue(run=run, code=1)
+        self.assertEqual(len(self.commands), 1)
+        self.assertEqual(self.kept(), self.FILES)
+        self.assertEqual(self.reason(), "film check: not enough space on E:: 1.0 GB free")
+        self.assertIn("WARNING: no tags", out)
 
-        (self.a / "tests").mkdir()
-        (self.a / "tests" / "crf_points.json").write_text(json.dumps(
-            {"codec": "x264", "points": [[17, 10000, 15], [19, 8000, 17]]}), encoding="utf-8")
-        low = jobs_queue.estimate_video_bytes(cfg, self.a)
-        self.assertGreater(low, 8000 * 125 * seconds)
-        self.assertLess(low, 12000 * 125 * seconds)
+    def test_a_passed_check_moves_the_old_encode_away(self) -> None:
+        self.write(self.a)
+        seen = {}
+
+        def run(cmd, *a, **k):
+            if cmd[2] == "encode":
+                seen.update(self.kept(self.a / "old_crf18"))
+                self.assertEqual(self.kept(), {})
+            return done()
+
+        self.queue(run=run)
+        self.assertEqual([c[2] for c in self.commands], ["check", "encode"])
+        self.assertEqual(seen, self.FILES)
+
+    def test_an_encode_that_stops_before_the_encoder_starts_gives_the_old_final_back(self) -> None:
+        self.write(self.a)
+
+        def run(cmd, *a, **k):
+            if cmd[2] == "encode":      # the script does not run, or the Dolby Vision metadata has other frames
+                (self.a / "encode.json").write_text('{"started": "now"}', encoding="utf-8")
+                return done(1)
+            return done()
+
+        out = self.queue(run=run, code=1)
+        self.assertEqual(self.kept(), self.FILES)
+        self.assertEqual(list(self.a.glob("old_*")), [])
+        self.assertIn("put back", out)
+
+    def test_an_encoder_that_started_keeps_the_old_encode_apart(self) -> None:
+        self.write(self.a)
+
+        def run(cmd, *a, **k):
+            if cmd[2] == "encode":
+                (self.a / "encode.json").write_text('{"started": "now"}', encoding="utf-8")
+                (self.a / "x264.log").write_text("x264 [error]", encoding="utf-8")
+                return done(1)
+            return done()
+
+        self.queue(run=run, code=1)
+        self.assertEqual(self.kept(self.a / "old_crf18"), self.FILES)
+        self.assertEqual((self.a / "x264.log").read_text(encoding="utf-8"), "x264 [error]")
+
+    def test_a_film_without_a_final_is_checked_by_its_own_encode(self) -> None:
+        self.write(self.b)
+        self.queue()
+        self.assertEqual([c[2] for c in self.commands], ["encode"])
 
 
 class Json(QueueCase):

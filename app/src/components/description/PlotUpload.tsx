@@ -1,0 +1,38 @@
+import { plotsToUpload, type DescriptionSession, type DescriptionState } from "../../lib/descriptionSession";
+import { Button } from "../Button";
+
+/** The charts that are not on slow.pics yet. Nothing uploads them but this button. */
+export function PlotUpload({ session, state }: { session: DescriptionSession; state: DescriptionState }) {
+  const waiting = plotsToUpload(state.result);
+  const missing = state.linksToAdd.filter((line) => !state.text.includes(line));
+  if (missing.length) {
+    return (
+      <div className="dbanner" role="status">
+        <span>
+          Plots uploaded. This text was edited by hand, so add the links under COMPS yourself.
+          {missing.map((line) => (
+            <small key={line}>
+              <code>{line}</code>
+            </small>
+          ))}
+        </span>
+      </div>
+    );
+  }
+  if (!waiting.length) return null;
+  const names = [...new Set(waiting.map((item) => item.label))].join(", ");
+  return (
+    <div className="dbanner" role={state.uploadError ? "alert" : undefined}>
+      <span>
+        {state.uploadError ? "Plots not uploaded" : "Plots of this encode are not on slow.pics"}
+        <small>
+          {state.uploadError ??
+            (waiting.some((item) => item.started) ? `${names}. An upload was stopped; it goes on from there.` : names)}
+        </small>
+      </span>
+      <Button size="sm" disabled={state.uploading || state.save === "saving"} onClick={() => void session.uploadPlots()}>
+        {state.uploading ? "Uploading…" : "Upload plots"}
+      </Button>
+    </div>
+  );
+}
