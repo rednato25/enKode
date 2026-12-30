@@ -13,7 +13,7 @@ from pathlib import Path
 from . import paths
 from .core import _read_json, _retry_busy, atomic_write_text, die
 from .config import film_dir, film_lock, film_tier, group_fits, name_group, read_film, save_film
-from .mux import moved_final, mux_build_key
+from .mux import MUX_KEY_VERSION, moved_final, mux_build_key, mux_is_current
 from .describe import refresh_description
 from .cleanup import _blocking_job, _in_queue, _jobs_now
 
@@ -95,7 +95,7 @@ def rename_film(d, name=None):
                 die('%s already exists' % dst.name)
 
         mux = _read_json(d / "mux.json")
-        same_mux = bool(mux.get("key")) and mux["key"] == mux_build_key(cfg, d)
+        same_mux = bool(mux.get("key")) and mux_is_current(cfg, d, mux)
         try:
             _move_all(moves)
         except OSError as exc:
@@ -109,7 +109,7 @@ def rename_film(d, name=None):
         if mux:
             mux["final"] = new + ".mkv"
             if same_mux:            # only the name changed, so the final is still up to date
-                mux["key"] = mux_build_key(cfg, d)
+                mux.update(key=mux_build_key(cfg, d), key_version=MUX_KEY_VERSION)
             atomic_write_text(d / "mux.json", json.dumps(mux, indent=2, ensure_ascii=False))
 
     script = d / "compare.vpy"

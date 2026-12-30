@@ -123,6 +123,26 @@ class SubtitleLanguageDiscovery(unittest.TestCase):
         self.assertEqual(rows["Film.2020.en.ocr.srt"]["name"], "English")
         self.assertEqual(rows["Film.2020.fr-FR.sdh.forced.srt"]["name"], "French (France) SDH (Forced)")
 
+    def test_hi_after_a_language_means_hearing_impaired(self) -> None:
+        want = {
+            "Film.2020.en.hi.srt": ("eng", "English SDH"),
+            "Film.2020.eng.HI.srt": ("eng", "English SDH"),
+            "Other.2020.EN.HI.srt": ("eng", "English SDH"),
+            "Film.2020.en-US.hi.srt": ("en-US", "English (US) SDH"),
+            "Film.2020.en_hi.srt": ("eng", "English SDH"),
+            "Film.2020.fr.hi.forced.srt": ("fre", "French SDH (Forced)"),
+            "Film.2020.hi.srt": ("hin", "Hindi"),
+            "Film.2020.hin.srt": ("hin", "Hindi"),
+            "La.Hi.srt": ("hin", "Hindi"),
+            "Ve.hi.srt": ("hin", "Hindi"),              # a title, not a language
+            "Film.2020.hi.sdh.srt": ("hin", "Hindi SDH"),
+            "Film.2020.hi.en.srt": ("eng", "English"),
+        }
+        for name in want:
+            self.put(name)
+        rows = self.discovered()
+        self.assertEqual({k: (v["lang"], v["name"]) for k, v in rows.items()}, want)
+
     def test_unknown_tags_and_title_words_are_not_guessed_as_languages(self) -> None:
         for name in [
             "La.Voisine.1967.Remux.FLAC1.0-WELP.srt",

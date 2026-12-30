@@ -22,6 +22,7 @@ from . import paths
 from .core import _file_sig, atomic_write_text, die
 from .config import film_dir, fps_float, read_film
 from .langs import language_base_code, language_tag_from_label, normalize_lang
+from .audio import added_delay_ms, entry_source, file_audio_delays, file_start_ms, measure_delays
 
 KNOWN_FPS = ((24000 / 1001, "23.976"), (24.0, "24"), (25.0, "25"))
 ORIGINALS = "_orig_timing"     # folders starting with "_" are never muxed (subs.discover_subs)
@@ -158,34 +159,51 @@ def _sup_retimed(raw, move):
 
 
 # ---------------------------------------------------------------- sound
+def _track_start(cfg, e):
+    """Where a track starts in the final, in ms; measured now, without saving it, when mux has not done so yet."""
+    found = measure_delays(dict(cfg, audio=[e]))
+    if found:
+        return found[0][1]
+    if e.get("delay_ms") is None and not isinstance(e.get("added_from"), dict) and e.get("file"):
+        return file_start_ms(e, Path(e["file"]))
+    return added_delay_ms(e)
+
+
 def sound_file(cfg, d):
-    """(file, audio track in it) with the main sound: the converted track (small, near), the final, the source."""
+    """(file, audio track in it, ms after the picture at which it starts) with the main sound.
+
+    The converted track is small and near; then the final and the source. An added track that was never converted is
+    read from its own file: the film's source has another track at that number, or none."""
     entries = [e for e in cfg.get("audio") or [] if e.get("engine") != "skip" and not e.get("commentary")]
     main = next((e for e in entries if e.get("default")), entries[0] if entries else None)
     if main and main.get("file") and (d / main["file"]).is_file():
-        return d / main["file"], 0
+        return d / main["file"], 0, _track_start(cfg, dict(main, file=str(d / main["file"])))
+    source, track = entry_source(cfg, main or {})
     final = d / (cfg.get("name", "") + ".mkv")
-    if final.is_file():
-        return final, 0
-    source = Path(cfg.get("source") or "")
-    return (source, int(main.get("track") or 0) if main else 0) if source.is_file() else (None, 0)
+    new = bool(main) and isinstance(main.get("added_from"), dict) and not main.get("done") and source.is_file()
+    if final.is_file() and not new:
+        return final, 0, file_audio_delays(final, 1)[0]
+    return (source, track, _track_start(cfg, dict(main or {}, file=None))) if source.is_file() else (None, 0, 0)
 
 
-def sound_level(path, track):
-    """Running sum of the speech level, RATE per second, against its own surroundings. Kept in the temp folder."""
+def sound_level(path, track, start_ms=0):
+    """Running sum of the speech level, RATE per second from the first picture, against its own surroundings. Kept in the
+    temp folder. The decoder gives the samples from the first one on; start_ms puts them where the film has them."""
     import numpy as np
     store = Path(tempfile.gettempdir()) / "enkode-sound"
     store.mkdir(exist_ok=True)
-    kept = store / (hashlib.sha1(("2|%s|%s|%s" % (path, track, _file_sig(path))).encode()).hexdigest() + ".npy")
+    kept = store / (hashlib.sha1(("3|%s|%s|%s|%s" % (path, track, start_ms, _file_sig(path))).encode()).hexdigest() + ".npy")
     if kept.is_file():
         try:
             return np.load(kept)
         except (OSError, ValueError):
             pass
     p = subprocess.run([str(paths.FFMPEG), "-v", "error", "-i", str(path), "-map", "0:a:%d" % track, "-af",
-                        "highpass=f=200,lowpass=f=3400", "-ac", "1", "-ar", "8000", "-f", "s16le", "-"],
+                        "aresample=async=1,highpass=f=200,lowpass=f=3400", "-ac", "1", "-ar", "8000", "-f", "s16le", "-"],
                        capture_output=True)
     x = np.frombuffer(p.stdout[:len(p.stdout) // 2 * 2], dtype="<i2").astype(np.float32)
+    shift = start_ms * 8        # samples
+    x = np.r_[np.zeros(shift, np.float32), x] if shift > 0 else x[-shift:]
     step = 8000 // RATE
     n = len(x) // step
     if n < 60 * RATE:
@@ -461,8 +479,8 @@ def check_film(cfg, d, disc=False, only=None):
             row.update(cues=len(sub.cues), issues=_issues(s, sub), text=_text_change(d, s, sub))
             loaded.append((row, s, sub))
         report["tracks"].append(row)
-    sound, track = sound_file(cfg, d)
-    level = sound_level(sound, track) if sound and loaded else None
+    sound, track, start_ms = sound_file(cfg, d) if loaded else (None, 0, 0)
+    level = sound_level(sound, track, start_ms) if sound else None
     report["sound"] = sound.name if level is not None else None
 
     # The reference: the disc's own tracks first, else the file that follows the sound best.

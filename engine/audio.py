@@ -76,8 +76,15 @@ def is_lossless(a):
     return False
 
 
+def is_isolated(a):
+    """An isolated score or music track: neither the film's sound nor a commentary."""
+    return "isolated" in str(a_tags(a).get("title") or "").lower()
+
+
 def is_commentary(a):
-    return bool(re.search(r"commentary|interview|isolated|descriptive|audio description", str(a_tags(a).get("title") or ""), re.I))
+    if int((a.get("disposition") or {}).get("comment") or 0) == 1:
+        return True
+    return bool(re.search(r"commentary|interview|descriptive|audio description", str(a_tags(a).get("title") or ""), re.I))
 
 
 def commentary_name(a):
@@ -96,7 +103,7 @@ def mix_title_name(a):
 
 def audio_display_name(a, all_aud):
     """Default name of an audio track: the source title, else Original Mix / <layout> Mix."""
-    if is_commentary(a):
+    if is_commentary(a) or is_isolated(a):
         return commentary_name(a)
     t = mix_title_name(a)
     if t:
@@ -170,7 +177,8 @@ def file_audio_delays(path, count):
 
 
 def added_delay_ms(e):
-    """The delay of a track in milliseconds: the edited delay_ms, else the one measured from an added file."""
+    """Where a track starts in the final, in milliseconds after the picture: delay_ms (measured on the film's source,
+    or edited), else the one measured from an added file."""
     if not isinstance(e, dict):
         return 0
     if e.get("delay_ms") is not None:
@@ -187,42 +195,85 @@ def added_delay_ms(e):
         return 0
 
 
-def fill_added_delays(cfg, d):
-    """Record missing delays on tracks added before delay_ms existed; True when film.json must be saved.
+DELAY_NOISE_MS = 50     # a start this close to the picture is codec delay or rounding, not a late track
 
-    The converted audio is already on disk and starts at zero; mux adds this delay with --sync. Tracks
-    whose added file is gone are left alone."""
+
+def track_origin(e):
+    """What an entry is read from: (added file or "", audio stream in it)."""
+    added = e.get("added_from")
+    return (_path_key(added["file"]) if isinstance(added, dict) and added.get("file") else ""), source_index(e)
+
+
+def measure_delays(cfg):
+    """[(entry, delay in ms)] for the tracks whose start was never measured. Reads the files, changes nothing.
+
+    Every converter starts its result at zero, so a late start in the source has to be written down and put back by
+    mux. Tracks with an edited delay, tracks given by hand and tracks whose file is gone are left alone."""
     groups = {}
     for e in cfg.get("audio") or []:
         origin = e.get("added_from")
-        if not isinstance(origin, dict) or "delay_ms" in origin or not origin.get("file"):
+        if isinstance(origin, dict):
+            if "delay_ms" in origin or not origin.get("file"):
+                continue
+        elif e.get("delay_ms") is not None or e.get("engine") in ("skip", "manual"):
             continue
-        path = Path(str(origin["file"]))
-        if not path.is_file():
-            continue
-        key = os.path.normcase(os.path.abspath(str(path)))
-        groups.setdefault(key, [path, []])[1].append((e, int(origin.get("track") or 0)))
-    changed = False
+        path, index = entry_source(cfg, e)
+        if path.is_file():
+            groups.setdefault(_path_key(path), [path, []])[1].append((e, index))
+    found = []
     for path, items in groups.values():
-        delays = file_audio_delays(path, max(track for _, track in items) + 1)
-        for e, track in items:
-            delay = delays[track] if track < len(delays) else 0
-            e["added_from"]["delay_ms"] = delay
-            changed = True
-            if delay:
-                print("audio [%d]: source starts %+.3f s after the picture; the delay is kept for the mux" % (
-                    int(e.get("track") or 0) + 1, delay / 1000.0))
-    return changed
+        delays = file_audio_delays(path, max(index for _, index in items) + 1)
+        for e, index in items:
+            delay = delays[index] if index < len(delays) else 0
+            if not isinstance(e.get("added_from"), dict) and abs(delay) <= DELAY_NOISE_MS:
+                delay = 0
+            found.append((e, delay))
+    return found
+
+
+def fill_delays(cfg, d):
+    """measure_delays, stored in cfg and in film.json (added_from.delay_ms, or delay_ms for a track of the film's
+    source); True when something was measured."""
+    def store(e, delay):
+        (e["added_from"] if isinstance(e.get("added_from"), dict) else e)["delay_ms"] = delay
+
+    found = measure_delays(cfg)
+    for e, delay in found:
+        store(e, delay)
+        if delay:
+            print("audio [%d]: source starts %+.3f s after the picture; the delay is kept for the mux" % (
+                int(e.get("track") or 0) + 1, delay / 1000.0))
+
+    def change(current):
+        for e, delay in found:
+            for cur in current.get("audio") or []:
+                if cur.get("track") == e.get("track") and track_origin(cur) == track_origin(e):
+                    if (cur["added_from"] if isinstance(cur.get("added_from"), dict) else cur).get("delay_ms") is None:
+                        store(cur, delay)
+    if found:
+        update_film(d, change)
+    return bool(found)
+
+
+def file_start_ms(e, path):
+    """How late the first sample is inside a converted file. Only copies of older versions have such a start."""
+    if e.get("engine") != "copy" or Path(path).suffix.lower() != ".mka":
+        return 0
+    start = int(round((_first_packet_pts(path, "a:0") or 0) * 1000))
+    return start if start > DELAY_NOISE_MS else 0
+
+
+def mux_sync_ms(e, path):
+    """The --sync value that puts a converted file at the start of its track."""
+    if e.get("delay_ms") is None and not isinstance(e.get("added_from"), dict):
+        return 0        # never measured: a late start is only known by the file itself
+    return added_delay_ms(e) - file_start_ms(e, path)
 
 
 def primary_index(aud):
-    for i, a in enumerate(aud):
-        if int((a.get("disposition") or {}).get("default") or 0) == 1 and not is_commentary(a):
-            return i
-    for i, a in enumerate(aud):
-        if not is_commentary(a):
-            return i
-    return 0
+    spoken = [i for i, a in enumerate(aud) if not is_commentary(a)]
+    main = [i for i in spoken if not is_isolated(aud[i])]
+    return next((i for i in main if int((aud[i].get("disposition") or {}).get("default") or 0) == 1), (main or spoken or [0])[0])
 
 
 AUDIO_DEFAULTS_BUILTIN = {
@@ -266,6 +317,65 @@ def copy_audio_suffix(a):
     tag = COPY_AUDIO_TAGS.get(src, re.sub(r"[^A-Za-z0-9]", "", src).upper())
     label = ch_label(a)
     return "%s%s%s" % (tag, label, ".Atmos" if src == "TrueHD Atmos" else "")
+
+
+LOSSY_AUDIO_TAGS = {"DD+": "DDP"}       # the others are their own tag: DD, DTS, AAC, OPUS
+KNOWN_AUDIO = LOSSY | PCM | {"truehd", "mlp", "flac", "dts"}
+
+
+def _source_tags(src, label):
+    """Name tags for a track in its source format, the engine's own first."""
+    tags = [COPY_AUDIO_TAGS.get(src) or LOSSY_AUDIO_TAGS.get(src) or re.sub(r"[^A-Za-z0-9]", "", src).upper()]
+    if src.startswith("DTS") and src != "DTS":
+        tags.append("DTS")
+    return [tag + label for tag in tags]
+
+
+def audio_name_tags(track):
+    """The audio tags a release name may have for a track; [] when nothing is known about it.
+
+    track is an audio entry of film.json (what the engine will make of it) or a stream from ffprobe."""
+    if track.get("codec_name"):
+        if track["codec_name"] not in KNOWN_AUDIO:
+            return []
+        by_count = ch_label({"channels": track.get("channels")})
+        return list(dict.fromkeys(_source_tags(get_src_name(track), ch_label(track)) + _source_tags(get_src_name(track), by_count)))
+    engine, label, channels = track.get("engine"), str(track.get("label") or ""), int(track.get("channels") or 0)
+    if engine == "copy":
+        return _source_tags(str(track.get("src") or ""), label) if track.get("src") else []
+    if engine == "flac":
+        return ["FLAC" + label]
+    base = {"ddp": "DDP", "ddp-atmos": "DDP", "dd": "DD", "aac": "AAC"}.get(track.get("fmt"))
+    if engine not in ("deew", "shim") or not base:
+        return []
+    if track.get("layout"):
+        label = str(track["layout"]).split("-")[0]
+    limit = min(int(float(track.get("downmix") or 99)), 6 if base == "DD" else 99)
+    if channels > limit or channels == 6:
+        label = ch_label({"channels": min(channels, limit)})
+    return [base + label]
+
+
+def name_audio_problem(name, track):
+    """What is wrong with the audio tag of a release name, in the words of the final verifier, or None.
+
+    track: the first track that is not left out, as an audio entry of film.json before the encode, or as an ffprobe
+    stream (codec_name, profile, channels, channel_layout) of the finished file."""
+    track = track or {}
+    tags, codec = audio_name_tags(track), str(track.get("codec_name") or "")
+    if not tags:
+        return None
+    said = re.sub(r"dts-hd[. ]?(ma|hr)[. ]?", r"dtshd\1", str(name).lower())
+    if not any(tag.lower() in said for tag in tags):
+        return "name does not state audio (%s); expected something like %s" % (
+            codec + " from stream" if codec else "%s planned" % (track.get("fmt") or track.get("src")), tags[0])
+    if not re.search(r"(?<![a-z])atmos(?![a-z])", said):
+        return None
+    if codec:
+        has = "atmos" in str(track.get("profile") or "").lower()
+        return None if has else "name says Atmos, %s profile does not have Atmos" % {"eac3": "E-AC3"}.get(codec, codec.upper())
+    has = track.get("fmt") == "ddp-atmos" if track.get("engine") != "copy" else "Atmos" in str(track.get("src") or "")
+    return None if has else "name says Atmos, the planned track does not have Atmos"
 
 
 def audio_defaults_path():
@@ -406,7 +516,12 @@ def audio_plan(a, all_aud, tier="transparent", defaults=None):
                 "extra": extra or [], "downmix": downmix, "suffix": suffix,
                 "mkv_name": mkv_name, "desc": desc}
 
+    lossy = codec in LOSSY or (codec == "dts" and src == "DTS")
+    tag = {"ac3": "DD", "eac3": "DDP", "dts": "DTS", "aac": "AAC", "opus": "OPUS"}.get(codec, codec.upper())
     if is_commentary(a):
+        if lossy:               # a second lossy conversion only loses more
+            return plan("Lossy commentary: copy", "copy", suffix="%s%s" % (tag, label), mkv_name=commentary_name(a),
+                        desc="%s / %s %s / commentary" % (lang, src, label))
         if ch == 2:
             return plan('Commentary stereo: AAC 2.0 %d' % commentary_br, "deew", "aac", commentary_br,
                         mkv_name=commentary_name(a), desc="%s / AAC 2.0 / commentary" % lang)
@@ -420,13 +535,12 @@ def audio_plan(a, all_aud, tier="transparent", defaults=None):
                     mkv_name=commentary_name(a), desc="%s / DD+ %s / commentary" % (lang, ch_label(a)))
 
     # compatibility AC3 in the same language as a TrueHD -> not muxed
-    if codec == "ac3":
+    if codec == "ac3" and not is_isolated(a):
         tlang = a_tags(a).get("language")
         if any(x.get("codec_name") == "truehd" and (a_tags(x).get("language") == tlang) for x in all_aud):
             return plan('Compatibility track for TrueHD (%s): remove it' % lang, "skip")
 
-    if codec in LOSSY or (codec == "dts" and src == "DTS"):
-        tag = {"ac3": "DD", "eac3": "DDP", "dts": "DTS", "aac": "AAC", "opus": "OPUS"}.get(codec, codec.upper())
+    if lossy:
         name = audio_display_name(a, all_aud)
         return plan("Lossy: copy", "copy", suffix="%s%s" % (tag, label),
                     mkv_name=name, desc="%s / %s %s / %s" % (lang, src, label, name))
@@ -570,7 +684,8 @@ def extra_dubs(entries):
     """Tracks beyond the usual set: the original language (any number of mixes), one English dub, commentaries.
 
     The original is the language of the default track. Unknown and no-language tracks are not judged."""
-    kept = [e for e in entries or [] if e.get("engine") != "skip" and not e.get("commentary")]
+    kept = [e for e in entries or [] if e.get("engine") != "skip" and not e.get("commentary")
+            and "isolated" not in str(e.get("title") or "").lower()]
     if not kept:
         return []
     main = next((e for e in kept if e.get("default")), kept[0])
@@ -642,7 +757,7 @@ def _probe_media(path, stream_sel=None):
     cmd = [paths.FFPROBE, "-v", "error"]
     if stream_sel:
         cmd += ["-select_streams", stream_sel]
-    cmd += ["-show_entries", "stream=codec_name,profile,channels,channel_layout,bit_rate:format=duration,format_name",
+    cmd += ["-show_entries", "stream=codec_name,profile,channels,channel_layout,bit_rate:format=duration,format_name,start_time",
             "-of", "json", str(path)]
     r = run(cmd)
     try:
@@ -658,32 +773,39 @@ def _probe_media(path, stream_sel=None):
     if dur and "aac" in str(fmt.get("format_name") or "").split(","):
         # A 128 kb/s AAC has been reported as 5327.7 s by ffprobe while its packets last 5482.8 s.
         dur = _packet_end(path) or dur
+    elif "matroska" in str(fmt.get("format_name") or ""):       # there it is the end of the last packet
+        dur = max(0.0, dur - max(0.0, _seconds(fmt.get("start_time"))))
     return st, dur
 
 
 def _source_track(src, index):
     """(stream info, length in seconds) of one audio track of the source; a late start does not count.
 
-    Stream duration already is the length; only the DURATION tag and the format duration include the start time
-    (an m2ts from a Blu-ray playlist starts all its tracks at 600 s and still lasts 9437.5 s)."""
+    The DURATION tag is the length when mkvmerge wrote it and the end of the track when FFmpeg did. The duration of a
+    stream counts from its start_time (an m2ts from a Blu-ray playlist starts all its tracks at 600 s and still lasts
+    9437.5 s), but ffprobe stops looking after a few seconds and reports a wrong start_time for a later track, so the
+    first packet decides."""
     r = run([paths.FFPROBE, "-v", "error", "-select_streams", "a:%d" % index, "-show_entries",
-             "stream=codec_name,channels,channel_layout,start_time,duration:stream_tags:format=duration", "-of", "json",
-             str(src)])
+             "stream=codec_name,channels,channel_layout,start_time,duration:stream_tags:format=duration:format_tags=encoder",
+             "-of", "json", str(src)])
     try:
         j = json.loads(r.stdout or "{}")
     except ValueError:
         j = {}
-    st = (j.get("streams") or [{}])[0]
+    st, fmt = (j.get("streams") or [{}])[0], j.get("format") or {}
+    said = _seconds(st.get("start_time"))
+    first = _first_packet_pts(src, "a:%d" % index)
+    first = max(0.0, said if first is None else first)
     tags = {k.upper(): str(v) for k, v in (st.get("tags") or {}).items()}
     m = re.match(r"(\d+):(\d+):([\d.]+)", tags.get("DURATION") or tags.get("DURATION-ENG") or "")
     if m:
-        end = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
-        return st, max(0.0, end - max(0.0, _seconds(st.get("start_time"))))
+        seconds = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
+        writer = " ".join(str(v) for v in (fmt.get("tags") or {}).values())
+        return st, seconds if "libebml" in writer else max(0.0, seconds - first)
     length = _seconds(st.get("duration"))
     if length:
-        return st, length
-    end = _seconds((j.get("format") or {}).get("duration"))
-    return st, max(0.0, end - max(0.0, _seconds(st.get("start_time"))))
+        return st, max(0.0, length - max(0.0, first - said))
+    return st, max(0.0, _seconds(fmt.get("duration")) - first)
 
 
 def _seconds(value):
@@ -711,14 +833,15 @@ def _track_commands(e, src, tmp):
         out = tmp / (base + ".mka")
         return "copy " + out.name, [("copy", [
             paths.FFMPEG, "-v", "error", "-y", "-i", src, "-map", "0:a:%d" % ti, "-c", "copy", "-map_metadata", "-1",
-            "-map_chapters", "-1", out])], out
+            "-map_chapters", "-1", "-avoid_negative_ts", "make_zero", out])], out
     if eng == "flac":
         wav, out = tmp / (base + ".wav"), tmp / (base + ".flac")
         cmd = [paths.FFMPEG, "-hide_banner", "-loglevel", "error", "-stats", "-y", "-i", src, "-map", "0:a:%d" % ti,
                "-map_metadata", "-1"]
         if (e.get("bits") or 0) > 16:       # dither only above 16 bits
             cmd += ["-af", "aresample=osf=s16:dither_method=triangular"]
-        cmd += ["-c:a", "pcm_s16le", "-fflags", "+bitexact", wav]
+        # a WAV header ends at 4 GiB (1.5 hours of 7.1 at 48 kHz); flac reads RF64
+        cmd += ["-c:a", "pcm_s16le", "-fflags", "+bitexact", "-rf64", "auto", wav]
         return "FLAC 16 " + out.name, [("ffmpeg -> wav 16", cmd),
                                        ("flac -8", [paths.FLAC, "-8", "-V", "-f", "-o", out, wav])], out
     if eng == "deew":
@@ -811,14 +934,18 @@ def _convert_track(e, src, adir):
 CONVERSION_KEYS = ("engine", "fmt", "bitrate", "downmix", "extra", "layout")
 
 
-def _save_track(d, e, **values):
-    """Store a finished track in film.json as it is now. False when its settings changed meanwhile."""
+def _save_track(d, e, source=None, **values):
+    """Store a finished track in film.json as it is now. False when its settings or its origin changed meanwhile.
+
+    A slot number is used again after its track was removed, so the slot alone does not say which track it is."""
     saved = []
 
     def change(cfg):
         for cur in cfg.get("audio") or []:
             if cur.get("track") == e["track"]:
-                if any((cur.get(k) or None) != (e.get(k) or None) for k in CONVERSION_KEYS):
+                if any((cur.get(k) or None) != (e.get(k) or None) for k in CONVERSION_KEYS) or track_origin(cur) != track_origin(e):
+                    return False
+                if source is not None and _path_key(entry_source(cfg, cur)[0]) != _path_key(source):
                     return False
                 cur.update(values)
                 saved.append(cur)
@@ -847,8 +974,7 @@ def _ask_commentary_names(cfg, d):
 def cmd_audio(a):
     """Convert the audio tracks as planned. Each one is saved when it is ready; any failure is the exit code."""
     cfg, d = load_film(a.dir)
-    if fill_added_delays(cfg, d):
-        save_film(cfg, d)
+    fill_delays(cfg, d)
     adir = d / "audio"
     adir.mkdir(exist_ok=True)
     if not a.dry and not getattr(a, "no_ask", False) and (sys.stdin.isatty() or os.environ.get("FILM_ASK") == "1"):
@@ -884,7 +1010,7 @@ def cmd_audio(a):
             failed.append("%s: %s" % (tag, exc))
             continue
         e.update(file="audio/" + out.name, done=True)
-        if _save_track(d, e, file=e["file"], done=True):
+        if _save_track(d, e, source, file=e["file"], done=True):
             print("   -> %s" % out.name)
         else:
             e["done"] = False
@@ -898,30 +1024,43 @@ def _path_key(path):
     return os.path.normcase(os.path.abspath(str(path)))
 
 
+def _join_audio(cfg, entries):
+    """Append added tracks to film.json as it is now -> the ones that were not there yet, with their slot."""
+    audio = cfg.setdefault("audio", [])
+    slot = max([int(x.get("track") or 0) for x in audio], default=-1) + 1
+    seen = {track_origin(x) for x in audio if isinstance(x.get("added_from"), dict)}
+    joined = []
+    for e in entries:
+        if track_origin(e) in seen:
+            print("already added: %s audio track %d (%s %s)" % (
+                e["added_from"]["file"], e["added_from"]["track"] + 1, e.get("src"), e.get("label")))
+            continue
+        seen.add(track_origin(e))
+        joined.append(dict(e, track=slot + len(joined), default=False))
+    if all(isinstance(x.get("added_from"), dict) for x in audio) and not any(x.get("default") for x in audio):
+        main = next((e for e in joined if not e.get("commentary") and e.get("engine") != "skip"), None)
+        if main:                # the film's source has no audio of its own
+            main["default"] = True
+    audio.extend(joined)
+    return joined
+
+
 def cmd_audio_add(a):
     """Add the audio tracks of another version or cut; they are read from that file, not from the source."""
     cfg, d = load_film(a.dir)
-    audio = cfg.setdefault("audio", [])
     tier = cfg.get("tier") if cfg.get("tier") in ("compact", "transparent") else "transparent"
     defaults = load_audio_defaults()
-    slot = max([int(x.get("track") or 0) for x in audio], default=-1) + 1
-    seen = set()
-    for cur in audio:
-        origin = cur.get("added_from")
-        if isinstance(origin, dict) and origin.get("file"):
-            seen.add((_path_key(origin["file"]), int(origin.get("track") or 0)))
     main_key = _path_key(cfg.get("source") or "")
     requested = getattr(a, "file", None) or []
     if isinstance(requested, (str, bytes)):
         requested = [requested]
-    planned = []
+    found = []
     for raw in requested:
         path = Path(raw).expanduser()
         if not path.is_file():
             die("can't find the audio source file: %s" % path)
         path = path.resolve()
-        key = _path_key(path)
-        if key == main_key:
+        if _path_key(path) == main_key:
             print('%s is already the film source; its audio tracks are already listed.' % path)
             continue
         streams = [s for s in ffprobe_json(path).get("streams", []) if s.get("codec_type") == "audio"]
@@ -930,26 +1069,23 @@ def cmd_audio_add(a):
         delays = file_audio_delays(path, len(streams))
         entries, _primary = build_audio_entries(streams, tier, defaults)
         for i, e in enumerate(entries):
-            origin_key = (key, i)
-            if origin_key in seen:
-                print("already added: %s audio track %d (%s %s)" % (path, i + 1, e.get("src"), e.get("label")))
-                continue
-            e["track"] = slot
-            slot += 1
-            e["default"] = False
             if e.get("mkv_name") == "Original Mix":
                 # This is another version's main mix, not the film source's original mix.
                 name = "%s Mix" % e["label"] if e.get("label") not in (None, "", "?") else "Alternate Mix"
                 e["desc"] = (e.get("desc") or "").replace("Original Mix", name)
                 e["mkv_name"] = name
             e["added_from"] = {"file": str(path), "track": i, "name": path.stem, "delay_ms": delays[i]}
-            seen.add(origin_key)
-            planned.append(e)
+            found.append(e)
+    planned = []
+
+    def join(current):          # reading the files took a while: join film.json as it is now
+        planned.extend(_join_audio(current, found))
+        return bool(planned)
+    if found:
+        update_film(d, join)
     if not planned:
         print("no audio tracks added")
         return
-    audio.extend(planned)
-    save_film(cfg, d)
     print("added %d audio track%s to film.json:" % (len(planned), "" if len(planned) == 1 else "s"))
     for e in planned:
         origin = e["added_from"]
@@ -981,6 +1117,12 @@ def remove_added_audio(cfg, d, index):
             except OSError as exc:
                 print("warning: the row was removed but %s could not be deleted: %s" % (relative, exc))
     return entry, removed
+
+
+def measure_before_nudge(cfg, d, pairs):
+    """delay=+200 counts from the current delay, so a track that was never measured is measured first."""
+    if any(re.match(r"(?:audio\.\d+\.)?delay\s*=\s*[+-]", x) for x in pairs):
+        fill_delays(cfg, d)
 
 
 AUDIO_ENGINES = ("copy", "flac", "deew", "skip", "manual", "shim")
@@ -1072,6 +1214,7 @@ def cmd_audio_set(a):
     audio = cfg.get("audio") or []
     if a.index < 0 or a.index >= len(audio):
         die('audio index %d invalid (track 0..%d)' % (a.index, len(audio) - 1))
+    measure_before_nudge(cfg, d, a.set)
     e = audio[a.index]
     changed = []
     invalidate = False

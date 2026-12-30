@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Cross-platform port of _engines/08-verify.ps1.
+"""The final verifier, run by film mux and film verify on every system.
 
 Checks a final release before upload: video/name/audio/subtitle metadata,
 chapters, FLAC encoder signatures, film.py logs, the starved-bitrate rule,
 plan.txt CRF result, the releases.csv row, attachments and container tags.
 
-Only the Python 3 standard library is used. The script prints plain text with
-``ERROR`` / ``WARNING`` prefixes so film.py can count them, and does not write
-final_verify.json (film.py owns that file).
+It also runs on its own: python _engines/verify_final.py --file FILM.mkv [--read-only].
+Release groups, tools and the audio naming rules come from the engine package next
+to this folder. The script prints plain text with ``ERROR`` / ``WARNING`` prefixes
+so film.py can count them, and does not write final_verify.json (film.py owns that
+file). --read-only also leaves plan.txt and _releases.csv as they are.
 """
 
 from __future__ import annotations
@@ -16,13 +18,18 @@ import argparse
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 from typing import Any, Callable, Mapping, Optional, Sequence
+
+ENGINE_ROOT = Path(__file__).resolve().parent.parent
+if str(ENGINE_ROOT) not in sys.path:
+    sys.path.insert(0, str(ENGINE_ROOT))
+
+from engine import audio as audio_rules, config as film_config, paths  # noqa: E402
 
 
 CSV_HEADER = "film,tier,codec,audio,source,repack,crf,crf_rec,kbps,bqp,sursa_kbps,data"
@@ -42,15 +49,7 @@ CODEC_NAME_MAP = {
     "avc": "h264",
     "av1": "av1",
 }
-AUDIO_NAME_MAP = {
-    "ac3": "dd",
-    "eac3": "ddp",
-    "dts": "dts",
-    "flac": "flac",
-    "aac": "aac",
-    "truehd": "truehd",
-}
-CHANNEL_LABELS = {1: "1.0", 2: "2.0", 3: "3.0", 4: "4.0", 5: "5.0", 6: "5.1", 7: "6.1", 8: "7.1"}
+LENGTH_TOLERANCE = 30        # seconds an audio track may differ from the film without a warning
 
 ENCODE_SUMMARY_RE = re.compile(
     r"encoded (\d+) frames,? (?:in [\d.]+s,? )?\(?([\d.]+) fps\)?, ([\d.]+) kb/s"
@@ -64,20 +63,17 @@ STAT_LINE_RE = re.compile(
 )
 
 
-def own_groups(engine_root: Path) -> dict[str, str]:
-    """The user's release groups with their tier, as engine/config.py reads them."""
-    tools = Path(load_tool_paths(engine_root).get("tools_dir") or engine_root).expanduser()
-    try:
-        data = json.loads((tools / (os.environ.get("ENKODE_GROUPS") or "groups.json")).read_text(encoding="utf-8"))
-        found = {str(k): v for k, v in data.items() if v in ("compact", "transparent", "any")}
-    except (OSError, ValueError, AttributeError):
-        found = {}
-    return found or {"Small": "compact", "Clear": "transparent"}
-
-
 def release_name_re() -> re.Pattern[str]:
-    names = "|".join(re.escape(name) for name in own_groups(Path(__file__).resolve().parent.parent))
+    names = "|".join(re.escape(name) for name in film_config.TIER_GROUP)
     return re.compile(rf"-({names})(v?[2-9])?$", re.IGNORECASE)
+
+
+def group_tier(base: str) -> str:
+    """The tier of the release group a name ends with; "" for a group of both tiers or somebody else's."""
+    named = release_name_re().search(base)
+    tiers = {name.lower(): tier for name, tier in film_config.TIER_GROUP.items()}
+    tier = tiers.get(named.group(1).lower(), "") if named else ""
+    return "" if tier == "any" else tier
 
 
 DURATION_TAG_RE = re.compile(r"^(\d+):(\d+):([\d.]+)$")
@@ -278,13 +274,6 @@ def flac_encoder_verdict(text: str) -> tuple[str, Optional[str]]:
     return "unknown", None
 
 
-def audio_name_tag(codec: Optional[str], channels: Any) -> Optional[str]:
-    base = AUDIO_NAME_MAP.get((codec or "").lower())
-    if not base:
-        return None
-    return base + CHANNEL_LABELS.get(_safe_int(channels, 0), "")
-
-
 def extract_stat_lines(text: str) -> list[str]:
     if not text:
         return []
@@ -376,13 +365,15 @@ def build_crf_block(
     crf_used: str,
     bitrate_kbps: float,
     bqp: float,
-    target: float,
+    target: Optional[float],
     enc_mbps: Optional[float],
 ) -> list[str]:
     block = ["[CRF result]"]
     if crf_used:
         block.append(f"  CRF used: {crf_used}")
     block.append(f"  bitrate: {ps_int(bitrate_kbps)} kbps")
+    if target is None:      # the bitrate of the source is unknown
+        return block + [f"  B Avg QP: {bqp:.2f}"]
     block.append(f"  B Avg QP: {bqp:.2f}  ->  target {target:.1f} Mbps")
     if enc_mbps:
         block.append(f"  verdict: {enc_mbps:.1f} Mbps ({enc_mbps - target:.1f} vs target)")
@@ -451,16 +442,6 @@ def write_lines(path: Path, lines: Sequence[str]) -> None:
     with open(path, "w", encoding="utf-8", newline="") as handle:
         for line in lines:
             handle.write(str(line) + os.linesep)
-
-
-def default_work_root(engine_root: Path, windows: Optional[bool] = None) -> Path:
-    """Same rule as engine/paths.py: work_dir from tool_paths.json, else the platform default."""
-    if windows is None:
-        windows = os.name == "nt"
-    configured = load_tool_paths(engine_root)
-    if configured.get("work_dir"):
-        return Path(configured["work_dir"]).expanduser()
-    return Path(configured.get("tools_dir") or engine_root).expanduser().parent / ("_work" if windows else "work")
 
 
 def is_logged_film(final_path: Path, work_root: Path) -> bool:
@@ -539,93 +520,9 @@ def run_tool(args: Sequence[str]) -> ToolResult:
         return ToolResult(127, "", "", error=str(exc))
 
 
-def executable_name(executable: str, windows: Optional[bool] = None) -> str:
-    if windows is None:
-        windows = os.name == "nt"
-    if windows and not executable.lower().endswith(".exe"):
-        return executable + ".exe"
-    return executable
-
-
-def load_tool_paths(engine_root: Path) -> dict[str, str]:
-    payload = read_json_file(engine_root / "tool_paths.json")
-    if not isinstance(payload, dict):
-        return {}
-    cleaned: dict[str, str] = {}
-    for key, value in payload.items():
-        if isinstance(value, str) and value.strip():
-            cleaned[str(key)] = value.strip()
-    return cleaned
-
-
-def resolve_tool(
-    override: Optional[str],
-    configured_dir: Optional[str],
-    executable: str,
-    *,
-    windows: Optional[bool] = None,
-    which: Optional[Callable[[str], Optional[str]]] = None,
-) -> str:
-    if windows is None:
-        windows = os.name == "nt"
-    if which is None:
-        which = shutil.which
-
-    if override is not None and str(override).strip():
-        value = os.path.expandvars(os.path.expanduser(str(override).strip()))
-        has_separator = os.sep in value or (os.altsep is not None and os.altsep in value)
-        if has_separator:
-            return value
-        return which(value) or value
-
-    exe_name = executable_name(executable, windows)
-    if configured_dir is not None and str(configured_dir).strip():
-        directory = os.path.expandvars(os.path.expanduser(str(configured_dir).strip()))
-        candidate = Path(directory) / exe_name
-        if candidate.is_file():
-            return str(candidate)
-
-    resolved = which(exe_name)
-    if resolved:
-        return resolved
-    if exe_name != executable:
-        resolved = which(executable)
-        if resolved:
-            return resolved
-    return exe_name
-
-
-def resolve_tools(
-    args: argparse.Namespace,
-    engine_root: Path,
-    *,
-    windows: Optional[bool] = None,
-    which: Optional[Callable[[str], Optional[str]]] = None,
-) -> Tools:
-    directories = load_tool_paths(engine_root)
-    ffmpeg_bin = directories.get("ffmpeg_bin")
-    mkvtoolnix_bin = directories.get("mkvtoolnix_bin")
-
-    def pick(override_name: str, base: str, configured_dir: Optional[str]) -> str:
-        return resolve_tool(
-            getattr(args, override_name, None),
-            configured_dir,
-            base,
-            windows=windows,
-            which=which,
-        )
-
-    return Tools(
-        ffprobe=pick("ffprobe", "ffprobe", ffmpeg_bin),
-        mkvmerge=pick("mkvmerge", "mkvmerge", mkvtoolnix_bin),
-        mkvextract=pick("mkvextract", "mkvextract", mkvtoolnix_bin),
-        mkvpropedit=pick("mkvpropedit", "mkvpropedit", mkvtoolnix_bin),
-    )
-
-
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Verify an enKode final MKV (cross-platform port of 08-verify.ps1)."
+        description="Verify an enKode final MKV."
     )
     parser.add_argument("--file", required=True, help="final .mkv file to verify")
     parser.add_argument(
@@ -636,12 +533,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--no-prompt",
         action="store_true",
-        help="never modify attachments; matches PS1 -NoPrompt",
+        help="never modify attachments",
     )
     parser.add_argument(
-        "--quiet",
+        "--read-only",
         action="store_true",
-        help="accepted for PS1 compatibility; the original -Quiet switch had no effect",
+        help="only check: write neither plan.txt nor _releases.csv, and do not touch attachments",
     )
     parser.add_argument(
         "--work-root",
@@ -664,6 +561,7 @@ class Verifier:
         *,
         group: str = "",
         no_prompt: bool = False,
+        read_only: bool = False,
         work_root: Optional[Path] = None,
         stdin: Any = None,
         today: Optional[Callable[[], date]] = None,
@@ -672,7 +570,8 @@ class Verifier:
         self.tools = tools
         self.reporter = reporter
         self.group = group.strip()
-        self.no_prompt = no_prompt
+        self.no_prompt = no_prompt or read_only
+        self.read_only = read_only
         self.work_root = work_root
         self.stdin = sys.stdin if stdin is None else stdin
         self.today = today or date.today
@@ -702,7 +601,10 @@ class Verifier:
         self.log_codec = ""
         self.txt = ""
         self.raw_film_json = ""
-        self.film_config: Any = None
+        try:
+            self.film_config: Any = film_config.read_film(file.parent)
+        except (OSError, ValueError):
+            self.film_config = None
         self.stats: list[str] = []
         self.src_vid: Optional[float] = None
         self.enc_kbps_real: Optional[float] = None
@@ -720,8 +622,9 @@ class Verifier:
         self._check_subtitles_and_chapters()
         self._check_log()
         self._check_starved_and_stats()
-        self._update_plan()
-        self._update_releases_csv()
+        if not self.read_only:
+            self._update_plan()
+            self._update_releases_csv()
         self._check_attachments()
         self._check_tags()
         return self._finish()
@@ -951,7 +854,7 @@ class Verifier:
                 "-select_streams",
                 "a",
                 "-show_entries",
-                "stream=codec_name,profile,channels,bit_rate:stream_tags=language,title:stream_disposition=default",
+                "stream=codec_name,profile,channels,channel_layout,bit_rate:stream_tags=language,title:stream_disposition=default",
                 "-of",
                 "json",
                 str(self.file),
@@ -1005,6 +908,54 @@ class Verifier:
             self.reporter.warn(f"default tracks: {defaults} (normally exactly 1)")
         self.first_audio = self.audio[0] if self.audio else None
 
+    def _tier(self) -> str:
+        """compact or transparent: what the release group stands for, else the tier of the film."""
+        tier = group_tier(self.base) or _ci_get(self.film_config, "tier")
+        return tier if tier in ("compact", "transparent") else ""
+
+    def _planned_audio(self) -> list[Mapping[str, Any]]:
+        """The film.json entry of each audio track of the final, or [] when they do not match."""
+        left_out = _ci_get(read_json_file(self.file.parent / "mux.json"), "missing_audio") or []
+        entries = [
+            entry for entry in _ci_get(self.film_config, "audio") or []
+            if isinstance(entry, Mapping) and entry.get("engine") != "skip" and entry.get("track") not in left_out
+        ]
+        return entries if len(entries) == len(self.audio) else []
+
+    def _source_length_note(self, number: int, seconds: float) -> str:
+        """What the source says about a track that is much shorter or longer than the film."""
+        planned = self._planned_audio()
+        if number >= len(planned):
+            return ""
+        path, index = audio_rules.entry_source(self.film_config, planned[number])
+        if not path.is_file():
+            return ""
+        length = audio_rules._source_track(path, index)[1]
+        if not length:
+            return ""
+        if abs(length - seconds) <= 5:
+            return f"; the source track is equally {'short' if seconds < self.vdur else 'long'}"
+        return f"; the source track lasts {format_clock(length)}"
+
+    def _check_audio_name(self) -> None:
+        first = self.first_audio
+        if first is None:
+            return
+        problem = audio_rules.name_audio_problem(self.base, first)
+        planned = (self._planned_audio() or [None])[0]
+        # ffprobe may report the 5.1 core of a 7.1 track, and a 5.0 source may come back as 5.1
+        if (
+            problem
+            and planned
+            and (_safe_int(planned.get("channels")), _safe_int(first.get("channels"))) in ((5, 6), (8, 6))
+            and audio_rules.FMT_CODEC.get(planned.get("fmt") or "") == first.get("codec_name")
+        ):
+            problem = audio_rules.name_audio_problem(self.base, planned)
+        if problem:
+            self.reporter.bad(problem)
+        elif audio_rules.audio_name_tags(first):
+            self.reporter.ok(f"audio from name: {audio_rules.audio_name_tags(first)[0].upper()}")
+
     def _check_track_durations(self) -> None:
         result = run_tool(
             [
@@ -1028,12 +979,14 @@ class Verifier:
             if not isinstance(streams, list):
                 self.reporter.warn("could not read per-track durations (invalid ffprobe JSON)")
             else:
+                number = -1
                 for stream in streams:
                     if not isinstance(stream, Mapping):
                         continue
                     stream_type = _display(_ci_get(stream, "codec_type", "")).lower()
                     if stream_type not in {"audio", "subtitle"}:
                         continue
+                    number += stream_type == "audio"
                     duration = parse_duration_tag(_tag(stream, "DURATION"))
                     if duration is None:
                         continue
@@ -1046,7 +999,12 @@ class Verifier:
                     film_shown = format_clock(self.vdur)
                     if stream_type == "audio":
                         diff = duration - self.vdur
-                        if diff > 2:
+                        if abs(diff) > LENGTH_TOLERANCE:
+                            self.reporter.warn(
+                                f"{what} is {abs(diff):.0f} s {'shorter' if diff < 0 else 'longer'} than the film: "
+                                f"{shown}, the film {film_shown}{self._source_length_note(number, duration)}"
+                            )
+                        elif diff > 2:
                             print(
                                 f"  ok    {what}: {shown} ({diff:.1f}s over the film of "
                                 f"{film_shown} - padding/commentary, normal)"
@@ -1095,25 +1053,7 @@ class Verifier:
                             "redo it with flac.exe"
                         )
 
-        first = self.first_audio
-        if first is not None:
-            first_codec = _display(_ci_get(first, "codec_name", ""))
-            first_tag = audio_name_tag(first_codec, _ci_get(first, "channels"))
-            if first_tag:
-                if first_tag in self.nlow:
-                    self.reporter.ok(f"audio from name: {first_tag.upper()}")
-                else:
-                    self.reporter.bad(
-                        f"name does not state audio ({first_codec} from stream); "
-                        f"expected something like {first_tag.upper()}"
-                    )
-                profile = _display(_ci_get(first, "profile", ""))
-                if (
-                    first_codec.lower() == "eac3"
-                    and "atmos" in self.nlow
-                    and "atmos" not in profile.lower()
-                ):
-                    self.reporter.bad("name says Atmos, E-AC3 profile does not have Atmos")
+        self._check_audio_name()
 
     def _check_subtitles_and_chapters(self) -> None:
         subtitle_result = run_tool(
@@ -1197,8 +1137,6 @@ class Verifier:
                 self.reporter.warn("could not read film.json")
             else:
                 self.raw_film_json = raw
-                parsed = parse_json_text(raw)
-                self.film_config = parsed if isinstance(parsed, Mapping) else None
                 match = re.search(r'"crf":\s*([\d.]+)', raw, re.IGNORECASE)
                 if match:
                     self.crf_film = match.group(1)
@@ -1269,9 +1207,9 @@ class Verifier:
             frames, fps, kbps = summary
             self.enc_kbps_real = kbps
             print(f"  final: {frames} frames, {kbps / 1000:.1f} Mbps video, {fps:.1f} fps")
-            if "small" in self.nlow and kbps > 12000:
+            if self._tier() == "compact" and kbps > 12000:
                 self.reporter.bad(f"Compact but {kbps:.0f} kbps > 12000")
-            if "clear" in self.nlow and kbps < 12000:
+            if self._tier() == "transparent" and kbps < 12000:
                 self.reporter.warn(
                     f"Transparent but {kbps:.0f} kbps < 12000 (read as Compact)"
                 )
@@ -1298,7 +1236,7 @@ class Verifier:
                 if verdict == "close":
                     self.reporter.ok("close to target")
                 elif verdict == "under":
-                    if "small" in self.nlow and target > 12:
+                    if self._tier() == "compact" and target > 12:
                         self.reporter.warn(
                             "under target: it does not fit in Compact (12 Mbps); staff may ask "
                             f"for Transparent up to {target:.1f} Mbps"
@@ -1326,7 +1264,6 @@ class Verifier:
             plan_path.is_file()
             and self.bqp
             and self.enc_kbps_real
-            and self.target is not None
         ):
             return
         text = read_text_file(plan_path)
@@ -1363,11 +1300,7 @@ class Verifier:
             )
             return
 
-        groups = {name.lower(): tier for name, tier in own_groups(Path(__file__).resolve().parent.parent).items()}
-        named = release_name_re().search(self.base)
-        tier = groups.get(named.group(1).lower(), "") if named else ""
-        if tier == "any":
-            tier = ""
+        tier = group_tier(self.base)
         codec = "x265" if self.codec_name == "hevc" else "x264"
         crf = release_crf_value(self.txt, self.crf_film)
         kb_val = str(ps_int(self.enc_kbps_real)) if self.enc_kbps_real else ""
@@ -1382,15 +1315,8 @@ class Verifier:
         idx, matched_base = find_release_row(rows, self.base)
         base_to_write = matched_base if idx >= 0 else self.base
 
-        first = self.first_audio
-        if first is not None:
-            first_tag = audio_name_tag(
-                _display(_ci_get(first, "codec_name", "")),
-                _ci_get(first, "channels"),
-            )
-            audio_tag = first_tag.upper() if first_tag else ""
-        else:
-            audio_tag = ""
+        tags = audio_rules.audio_name_tags(self.first_audio) if self.first_audio is not None else []
+        audio_tag = tags[0].upper() if tags else ""
         src_tag = source_tag(self.name)
         rp_tag = "REPACK" if "repack" in self.nlow else ""
         rec = ""
@@ -1567,8 +1493,12 @@ def _configure_stdio() -> None:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     _configure_stdio()
     args = build_parser().parse_args(argv)
-    engine_root = Path(__file__).resolve().parent.parent
-    tools = resolve_tools(args, engine_root)
+    tools = Tools(
+        ffprobe=args.ffprobe or str(paths.FFPROBE),
+        mkvmerge=args.mkvmerge or str(paths.MKVMERGE),
+        mkvextract=args.mkvextract or str(paths.MKVEXTRACT),
+        mkvpropedit=args.mkvpropedit or str(paths.MKVPROPEDIT),
+    )
     reporter = Reporter()
 
     candidate = Path(os.path.expanduser(args.file))
@@ -1585,7 +1515,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         reporter,
         group=args.group,
         no_prompt=args.no_prompt,
-        work_root=Path(args.work_root).expanduser() if args.work_root else default_work_root(engine_root),
+        read_only=args.read_only,
+        work_root=Path(args.work_root).expanduser() if args.work_root else paths.WORKROOT,
         stdin=sys.stdin,
     )
     return verifier.run()

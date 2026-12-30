@@ -66,12 +66,10 @@ x264/x265 builds, which lack VSScript support.
 
 ### 4. Final verification without PowerShell
 
-`_engines/verify_final.py` is a Python 3 stdlib port of `_engines/08-verify.ps1`.
-On non-Windows (or when the PS1 helper is absent) `run_final_verify()` calls it
-with `--file <final.mkv> --no-prompt`; Windows keeps the existing PS1 path for
-parity. The helper prints the same `OK` / `ERROR` / `WARNING` lines, returns
-0 when there are no errors, and writes the same text/JSON summary through
-`film.py` (`final_verify.json` is still owned by `film.py`).
+`_engines/verify_final.py` is the verifier on every system. `run_final_verify()` calls
+it with `--file <final.mkv> --no-prompt`. It takes the release groups, the tools and the
+audio naming rules from `engine/`, prints `OK` / `ERROR` / `WARNING` lines, returns 0 when
+there are no errors, and `film.py` writes the text/JSON summary (`final_verify.json`).
 
 Covered checks: video/name/codec/resolution/DV/HDR10/group, audio tracks,
 defaults, durations and FLAC encoder signatures, subtitles/chapters, film.json

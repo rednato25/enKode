@@ -30,6 +30,21 @@ def subtitle_sort_key(sub):
             str(sub.get("file") or "").casefold())
 
 
+def _hearing_impaired(words, toks, plain):
+    """The language before a closing "hi" ("en.hi", "en-hi"): there it means hearing impaired. "" when hi is Hindi.
+
+    A word of a title ("Ve.hi") can look like a language code too, but is written with a capital."""
+    last = toks[plain[-1]] if plain else ""
+    if last.endswith("-hi"):
+        language = last[:-3]
+    elif last == "hi" and len(plain) > 1 and not words[plain[-2]].istitle():
+        language = toks[plain[-2]]
+    else:
+        return ""
+    regional = re.fullmatch(r"[a-z]{2,3}(-[a-z0-9]{2,8})+", language) and known_language_tag(language)
+    return language if language in SUB_LANG_ALIASES or regional else ""
+
+
 def discover_subs(d):
     """Files in subs\\ (subfolders included) -> list of tracks for mux, sorted by the displayed name."""
     sd = d / "subs"
@@ -43,13 +58,18 @@ def discover_subs(d):
         # subfolders starting with "_" hold copies/backups (e.g. _orig_timing): never muxed
         if any(part.startswith("_") for part in p.relative_to(sd).parts[:-1]):
             continue
-        toks = [t for t in re.split(r"[^a-z0-9-]+", p.stem.lower().replace("_", "-")) if t]
+        words = [t for t in re.split(r"[^A-Za-z0-9-]+", p.stem.replace("_", "-")) if t]
+        toks = [t.lower() for t in words]
         lang = None
         # The house convention puts the language at the end, optionally followed by
         # sdh/forced markers. Do not search the whole title: "La ... .srt" must not
         # become Latin just because "la" is an ISO 639-1 code.
         markers = {"sdh", "deaf", "forced", "cc", "default", "ocr"}
-        candidate = next((t for t in reversed(toks) if t not in markers), "")
+        plain = [i for i, t in enumerate(toks) if t not in markers]
+        candidate = toks[plain[-1]] if plain else ""
+        hearing = _hearing_impaired(words, toks, plain)
+        if hearing:
+            candidate = hearing
         if candidate in SUB_LANG_ALIASES:
             lang = SUB_LANG_ALIASES[candidate]
         elif re.fullmatch(r"[a-z]{2,3}(?:-[a-z0-9]{2,8})+", candidate):
@@ -64,7 +84,7 @@ def discover_subs(d):
                 toks += candidate.split("-")[1:]
         if lang is None:
             lang = "und"
-        sdh = any(t in ("sdh", "deaf") or "sdh" in t for t in toks)
+        sdh = bool(hearing) or any(t in ("sdh", "deaf") or "sdh" in t for t in toks)
         forced = "forced" in toks
         nm = language_name(lang)
         if sdh:
@@ -296,6 +316,7 @@ def cmd_subs_source(a):
     old = cfg.get("subs") or []
     files_old = [x for x in old if not x.get("src_id")]
     src_new = merge_src_subs(meta, bool(getattr(a, "pgs", False)), old)
+    cfg.pop("subs_removed", None)
     cfg["subs"] = src_new + files_old
     cfg["subs"].sort(key=subtitle_sort_key)
     save_film(cfg, d)
@@ -332,6 +353,7 @@ def cmd_subs_discover(a):
     old = cfg.get("subs") or []
     keep = [x for x in old if x.get("src_id")]
     files = discover_subs(d)
+    cfg.pop("subs_removed", None)
     cfg["subs"] = keep + files
     cfg["subs"].sort(key=subtitle_sort_key)
     save_film(cfg, d)
@@ -404,6 +426,7 @@ def cmd_subs_remove(a):
             return
         removed_count = len(subs)
         cfg["subs"] = []
+        cfg["subs_removed"] = True      # an empty list alone means: discover them at mux
         save_film(cfg, d)
         print('subs deleted: %d tracks (files stay on disk)' % removed_count)
         print('run film mux --no-ask to remove the tracks from the final')
@@ -417,6 +440,8 @@ def cmd_subs_remove(a):
     removed = [subs[index] for index in indexes]
     remove_set = set(indexes)
     cfg["subs"] = [item for index, item in enumerate(subs) if index not in remove_set]
+    if not cfg["subs"]:
+        cfg["subs_removed"] = True
     save_film(cfg, d)
     labels = [item.get("name") or item.get("file") or (
         "source #%s" % item.get("src_id") if item.get("src_id") is not None else 'track') for item in removed]
