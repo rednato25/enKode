@@ -22,6 +22,11 @@ export function runTestsArgs(
   ];
 }
 
+/** Settings against each other at the same bitrate; no CRF comes out of it. */
+export function quickCompareArgs(filmDir: string, variants: readonly string[]): string[] {
+  return ["test", "--quick", ...variants.flatMap((variant) => ["--variant", variant]), "--dir", filmDir];
+}
+
 export interface EncodeOptions {
   crf: string | null;
   noMux: boolean;

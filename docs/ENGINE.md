@@ -54,3 +54,5 @@ Audio DESCRIPTION notes follow the same decision as the encoder: `cmd_audio` add
 Deploy: `deploy.cmd` from `_tools_dev` (refuses if an encode is running, runs `film selftest`, then `master` = `dev` and push). Back to the previous version: `git -C <tools folder> reset --hard HEAD@{1}`.
 
 Linux: path resolution, process discovery, final verification, VSView comparisons and a Python Y4M encode fallback are cross-platform. The installer and what is missing there: [linux/README.md](../linux/README.md). How the port works: [docs/linux.md](linux.md).
+
+Quick comparison: `film test --quick --variant "aq:aq-strength=0.7"` encodes each variant next to the film settings at the same bitrate, on six hard scenes of the sample. It writes only `tests/quick` and `tests/quick.json` (`engine/quick.py`). `film encoder-defaults --json [--set-json JSON]` reads and saves `encoder_defaults.json`, the settings new Transparent films start with.

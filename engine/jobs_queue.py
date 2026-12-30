@@ -93,6 +93,8 @@ def _queue_parse(raw):
         found["chunks"] = spec["chunks"]
     if spec.get("resample"):
         found["resample"] = True
+    if spec.get("quick"):
+        found["quick"] = True
     return path, found, None
 
 
@@ -121,6 +123,8 @@ def _queue_names_dir(raw, folder):
 def _queue_test_summary(spec):
     label = ("CRF " + spec["value"]) if spec["mode"] == "crf" else (spec["value"] + " kb/s")
     variants = spec.get("variants") or []
+    if spec.get("quick"):
+        label = "quick comparison"
     if variants:
         names = [v.split(":", 1)[0].strip() or v.strip() for v in variants]
         label += " · variants: " + ", ".join(names)
@@ -401,7 +405,7 @@ def _encoder_started(d, since):
     return False
 
 # ---------------------------------------------------------------- commands that edit the queue
-def queue_test_line(d, mode, value, variants=(), chunks=None, resample=False):
+def queue_test_line(d, mode, value, variants=(), chunks=None, resample=False, quick=False):
     """The queue line for `film test` on a film folder; dies on values film test would refuse."""
     if mode not in ("crf", "bitrate"):
         die('queue addtest needs --test-mode crf|bitrate and --test-value')
@@ -420,13 +424,16 @@ def queue_test_line(d, mode, value, variants=(), chunks=None, resample=False):
         if mode == "bitrate" and (len(nums) != 1 or nums[0] < 100 or nums[0] > 100000):
             die('queue addtest: --test-mode bitrate wants one kb/s value (100-100000)')
     variants = [str(v).strip() for v in variants or [] if str(v).strip()]
-    if len(variants) > 3:
-        die('queue addtest: at most 3 variants per test')
+    most = 6 if quick else 3
+    if len(variants) > most:
+        die('queue addtest: at most %d variants per test' % most)
     if any("\t" in x or "\n" in x for x in [value] + variants):
         die('queue addtest: tabs and newlines are not allowed in test arguments')
     if chunks is not None and not 5 <= chunks <= 200:
         die('queue addtest: --chunks must be between 5 and 200')
     sample = dict({"chunks": chunks} if chunks else {}, **({"resample": True} if resample else {}))
+    if quick:
+        sample = {"quick": True}
     return str(d) + "\ttest " + json.dumps(dict({"mode": mode, "value": value, "variants": variants}, **sample),
                                            ensure_ascii=False, separators=(",", ":"))
 
@@ -629,7 +636,8 @@ def cmd_queue(a):
 def _queue_add(a, args, act):
     """Add every folder it can; exit 1 when none was added, 2 when only some were."""
     if act == "addtest":   # wrong test arguments are wrong for every folder
-        queue_test_line("", getattr(a, "test_mode", None), getattr(a, "test_value", None), getattr(a, "variant", None))
+        queue_test_line("", getattr(a, "test_mode", None), getattr(a, "test_value", None), getattr(a, "variant", None),
+                        quick=getattr(a, "quick", False))
     failed = 0
     for x in args:
         try:
@@ -639,7 +647,7 @@ def _queue_add(a, args, act):
                 _queue_add_mux(x)
             else:
                 queue_add(queue_test_line(_queue_resolve(x), a.test_mode, a.test_value, a.variant,
-                                  getattr(a, "chunks", None), getattr(a, "resample", False)))
+                                  getattr(a, "chunks", None), getattr(a, "resample", False), getattr(a, "quick", False)))
         except SystemExit:
             failed += 1
         except LockTimeout:
@@ -841,6 +849,8 @@ def _queue_entry(a, steps, raw, log):
             cmd += ["--chunks", str(spec["chunks"])]
         if spec.get("resample"):
             cmd.append("--resample")
+        if spec.get("quick"):
+            cmd.append("--quick")
         log('  tests: %s' % _queue_test_summary(spec))
         return name + " [tests]", _queue_child("test", cmd, dd, log)
 

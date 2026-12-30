@@ -7,6 +7,7 @@ import { Modal } from "../components/Modal";
 import { AboutTab } from "../components/settings/AboutTab";
 import { ApiKeysTab } from "../components/settings/ApiKeysTab";
 import { AudioDefaultsTab } from "../components/settings/AudioDefaultsTab";
+import { EncoderDefaultsTab } from "../components/settings/EncoderDefaultsTab";
 import { PathsTab } from "../components/settings/PathsTab";
 import {
   formFromAudioDefaults,
@@ -17,6 +18,14 @@ import {
 } from "../lib/audioDefaults";
 import { IS_DESKTOP, writeToolPaths } from "../lib/bridge";
 import { loadAudioDefaults, saveAudioDefaults, type EngineStatus } from "../lib/engine";
+import {
+  encoderForm,
+  loadEncoderDefaults,
+  sameForm,
+  saveEncoderDefaults,
+  type EncoderDefaults,
+  type EncoderDefaultsForm,
+} from "../lib/encoderDefaults";
 import { errorText } from "../lib/errors";
 import { PATH_FIELDS } from "../lib/pathCheck";
 import type { RuntimePlatform } from "../lib/platform";
@@ -28,12 +37,13 @@ import {
   type ToolPathOverrides,
 } from "../lib/toolPaths";
 
-export type SettingsTab = "paths" | "dependencies" | "apikeys" | "audio" | "about";
+export type SettingsTab = "paths" | "dependencies" | "apikeys" | "encoder" | "audio" | "about";
 
 const TABS: { key: SettingsTab; label: string }[] = [
   { key: "paths", label: "Paths & engine" },
   { key: "dependencies", label: "Dependencies" },
   { key: "apikeys", label: "API keys" },
+  { key: "encoder", label: "Encoder defaults" },
   { key: "audio", label: "Audio defaults" },
   { key: "about", label: "About" },
 ];
@@ -93,6 +103,12 @@ export function SettingsDialog({
   const [audioLoading, setAudioLoading] = useState(false);
   const [audioError, setAudioError] = useState<string | null>(null);
 
+  const [encoder, setEncoder] = useState<EncoderDefaults | null>(null);
+  const [encoderDraft, setEncoderDraft] = useState<EncoderDefaultsForm | null>(null);
+  const [encoderError, setEncoderError] = useState<string | null>(null);
+  const encoderSupported = Boolean(engine.info?.features.includes("encoder_defaults"));
+  const tabs = encoderSupported ? TABS : TABS.filter(({ key }) => key !== "encoder");
+
   const [overrides, setOverrides] = useState<ToolPathOverrides>(() => loadToolPathOverrides());
   const [savedOverrides, setSavedOverrides] = useState(overrides);
   const [toolError, setToolError] = useState<string | null>(null);
@@ -119,12 +135,30 @@ export function SettingsDialog({
     };
   }, [engine.ready, settings.filmPy, settings.python]);
 
+  useEffect(() => {
+    if (!engine.ready || !encoderSupported) return;
+    let cancelled = false;
+    loadEncoderDefaults(settings.python, settings.filmPy)
+      .then((data) => {
+        if (cancelled) return;
+        setEncoder(data);
+        setEncoderDraft(encoderForm(data));
+      })
+      .catch((caught: unknown) => {
+        if (!cancelled) setEncoderError(errorText(caught));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [encoderSupported, engine.ready, settings.filmPy, settings.python]);
+
+  const encoderDirty = Boolean(encoder && encoderDraft && !sameForm(encoderDraft, encoderForm(encoder)));
   const parsedAudio = audioForm ? valuesFromAudioDefaultsForm(audioForm) : null;
   const audioDirty = Boolean(audio && parsedAudio && (!parsedAudio.values || !sameAudioDefaults(parsedAudio.values, audio)));
   const next = trimmed(draft);
   const settingsDirty = (Object.keys(next) as (keyof BridgeSettings)[]).some((key) => next[key] !== settings[key]);
   const pathsDirty = PATH_FIELDS.some(({ key }) => next[key] !== settings[key]);
-  const dirty = settingsDirty || audioDirty || JSON.stringify(overrides) !== JSON.stringify(savedOverrides);
+  const dirty = settingsDirty || audioDirty || encoderDirty || JSON.stringify(overrides) !== JSON.stringify(savedOverrides);
 
   const save = async () => {
     if (saving) return;
@@ -143,6 +177,18 @@ export function SettingsDialog({
         } catch (caught) {
           setTab("audio");
           setAudioError(`The audio defaults were not saved: ${errorText(caught)}`);
+          return;
+        }
+      }
+      if (encoderDirty && encoderDraft) {
+        setEncoderError(null);
+        try {
+          const data = await saveEncoderDefaults(next.python, next.filmPy, encoderDraft);
+          setEncoder(data);
+          setEncoderDraft(encoderForm(data));
+        } catch (caught) {
+          setTab("encoder");
+          setEncoderError(`The encoder defaults were not saved: ${errorText(caught)}`);
           return;
         }
       }
@@ -165,16 +211,16 @@ export function SettingsDialog({
   const requestClose = () => (dirty ? setConfirmClose(true) : onClose());
 
   const onTabKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const at = TABS.findIndex((item) => item.key === tab);
+    const at = tabs.findIndex((item) => item.key === tab);
     const target: Record<string, number> = {
-      ArrowLeft: (at + TABS.length - 1) % TABS.length,
-      ArrowRight: (at + 1) % TABS.length,
+      ArrowLeft: (at + tabs.length - 1) % tabs.length,
+      ArrowRight: (at + 1) % tabs.length,
       Home: 0,
-      End: TABS.length - 1,
+      End: tabs.length - 1,
     };
     if (!(event.key in target)) return;
     event.preventDefault();
-    const { key } = TABS[target[event.key]];
+    const { key } = tabs[target[event.key]];
     setTab(key);
     document.getElementById(`settings-tab-${key}`)?.focus();
   };
@@ -191,7 +237,7 @@ export function SettingsDialog({
         </div>
         <div className="mbody">
           <div className="settings-tabs" role="tablist" aria-label="Settings sections" onKeyDown={onTabKeyDown}>
-            {TABS.map(({ key, label }) => (
+            {tabs.map(({ key, label }) => (
               <button
                 key={key}
                 type="button"
@@ -245,6 +291,9 @@ export function SettingsDialog({
               />
             ) : null}
             {tab === "apikeys" ? <ApiKeysTab draft={draft} onChange={change} /> : null}
+            {tab === "encoder" ? (
+              <EncoderDefaultsTab data={encoder} form={encoderDraft} error={encoderError} disabled={saving} onChange={setEncoderDraft} />
+            ) : null}
             {tab === "audio" ? (
               <AudioDefaultsTab
                 form={audioForm}

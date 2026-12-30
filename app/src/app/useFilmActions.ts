@@ -9,6 +9,7 @@ import { deinterlaceArgs } from "../lib/deinterlace";
 import { normalizePath } from "../lib/engine";
 import { errorText } from "../lib/errors";
 import { joinPath } from "../lib/platform";
+import type { QuickRow } from "../lib/quickCompare";
 import type { SampleRequest } from "../lib/queue";
 import type { BridgeSettings } from "../lib/settings";
 import { testSettingsForEncode } from "../lib/testSettings";
@@ -28,6 +29,7 @@ import {
   muxArgs,
   removeSubtitlesArgs,
   renameArgs,
+  quickCompareArgs,
   runTestsArgs,
   setArgs,
   setVideoArgs,
@@ -161,6 +163,20 @@ export function useFilmActions({
       // Tests
       runTests: (value: string, variants: string[], mode: "crf" | "bitrate" = "crf", sample?: SampleRequest) =>
         start("Run tests", "test", (path) => runTestsArgs(path, value, variants, mode, sample), { log: true }),
+      runQuickCompare: (variants: string[]) =>
+        start("Compare settings", "test", (path) => quickCompareArgs(path, variants), { log: true }),
+      openQuickCompare: () => openScript("tests", "quick", "compare_files.vpy"),
+      /** The CRF stays: it is chosen from the tests of the new settings. */
+      applyQuickSettings: (row: QuickRow) =>
+        save("Use these settings", (path) =>
+          setVideoArgs(path, testSettingsForEncode(row.changes, null, null, undefined, film?.videoConfig?.x265_extra)),
+        ),
+      makeEncoderDefault: async (row: QuickRow): Promise<boolean> => {
+        const codec = film?.codec ?? "x264";
+        const saved = await save("Save encoder defaults", () => ["encoder-defaults", "--set-json", JSON.stringify({ [codec]: row.tune })]);
+        if (saved) pushToast(`New ${codec} films start with ${row.changes.join(", ")}.`);
+        return saved;
+      },
       applyCrf: (crf: string) => save(`Use CRF ${crf}`, (path) => setArgs(path, [`crf=${crf}`])),
       applyTestSettings: (row: TestRowData): Promise<boolean> => {
         if (!film?.videoConfig) return Promise.resolve(false);

@@ -15,6 +15,7 @@ import { errorText } from "../lib/errors";
 import {
   buildQueueAddArgs,
   buildQueueAddMuxArgs,
+  buildQueueAddQuickArgs,
   buildQueueAddTestArgs,
   buildQueueRunArgs,
   isQueueRunnerForEngine,
@@ -302,6 +303,17 @@ export function useQueueController({
     [autoStart, runCommand, selectedFilm?.path],
   );
 
+  const addQuickCompare = useCallback(
+    (variants: string[]) => {
+      if (!selectedFilm?.path) return;
+      runCommand("Queue comparison", buildQueueAddQuickArgs(selectedFilm.path, variants), {
+        done: "The comparison is in the queue.",
+        after: autoStart,
+      });
+    },
+    [autoStart, runCommand, selectedFilm?.path],
+  );
+
   const remove = useCallback(
     (index: number) => {
       runCommand("Remove from queue", [
@@ -402,6 +414,7 @@ export function useQueueController({
       addMux,
       addEncode,
       addTests,
+      addQuickCompare,
       remove,
       move,
       pause,
@@ -419,6 +432,7 @@ export function useQueueController({
       addFilm,
       addMux,
       addTests,
+      addQuickCompare,
       autoStart,
       dismiss,
       engineReady,

@@ -51,6 +51,13 @@ fn size_class(parts: &[String], finals: &[String]) -> SizeClass {
         [dir, name] if dir == "tests" && TEST_MEDIA.iter().any(|end| name.ends_with(end)) => {
             SizeClass::Test
         }
+        [dir, quick, name]
+            if dir == "tests"
+                && quick == "quick"
+                && TEST_MEDIA.iter().any(|end| name.ends_with(end)) =>
+        {
+            SizeClass::Test
+        }
         [dir, _, ..] if dir == "audio" => SizeClass::Audio,
         [dir, _, ..] if dir.starts_with("old_") => SizeClass::Old,
         _ => SizeClass::Other,

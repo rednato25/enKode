@@ -44,7 +44,9 @@ Changing one of these after the encode means the film has to be encoded again. *
 
 **How tests measure.** A test encodes short scenes instead of the whole film: 30 scenes of 250 frames, about 5 minutes. 26 are spread evenly over the film; the others are its darkest, its brightest, the one with the most grain, and the flattest. Choose another size in **Tests → Sample**: more scenes predict the whole film better and take longer. Tests on different samples cannot be compared, so the old ones stop counting.
 
-**Not sure about a setting?** On **Tests**, press **Add variant** and test it next to the normal settings. **Use settings** keeps the better one.
+**Not sure about a setting?** Use **Tests → Compare settings** before you look for the CRF. Press **Add the usual three**, or add your own, then **Compare**. Each one is encoded at the same bitrate as the film settings, on about a minute of the hardest scenes, so the difference you see comes from the setting. **Use for this film** keeps it for this film; **Make default** also starts new films with it.
+
+**Defaults for new films** are in **Settings → Encoder defaults**, separately for x264 and x265.
 
 **B-frames and old tests.** On x264, every test row shows the last bucket of its `consecutive B-frames` histogram (`9.3% at 8`). Above 5% the app suggests raising B-frames by 2–4 (maximum 16). A test made with another tune, preset or extra flags than the film has now is marked **old settings** and no longer enters the CRF recommendation; run the tests again to measure the current settings. Existing tests show these values after **Final → Checks and tools → Rebuild test table** (or any new test run).
 

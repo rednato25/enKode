@@ -103,9 +103,9 @@ def _candidates(d):
             yield p, "video"
         elif name.startswith("old_") and p.is_dir():
             yield from ((q, "old") for q in sorted(p.iterdir()) if q.suffix.lower() in MEDIA_EXT)
-    tests = d / "tests"
-    if tests.is_dir():
-        yield from ((q, "test") for q in sorted(tests.iterdir()) if q.suffix.lower() in MEDIA_EXT)
+    for tests in (d / "tests", d / "tests" / "quick"):
+        if tests.is_dir():
+            yield from ((q, "test") for q in sorted(tests.iterdir()) if q.suffix.lower() in MEDIA_EXT)
 
 
 def _film_items(cfg, d, final):

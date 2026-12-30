@@ -133,6 +133,21 @@ const SUBS = [
 ];
 const subFiles = SUBS.flatMap((track) => ("file" in track ? [track.file.replace("subs/", "")] : []));
 
+const QUICK_TUNE = { "aq-mode": 3, "aq-strength": 0.8, "psy-rd": "1.0:0.0", ipratio: 1.3, pbratio: 1.2, bframes: 8, ref: 4 };
+const QUICK = {
+  crf: 18.3,
+  seconds: 63,
+  at: null,
+  base: { crf: 18.3, kbps: 21_640, vmaf: 95.02, detail: 93.4 },
+  rows: [
+    { name: "aq0.7", file: "v_aq0.7.mkv", changes: ["aq-strength=0.7"], crf: 18.1, kbps: 21_500, vmaf: 95.2, detail: 93.5, tune: { ...QUICK_TUNE, "aq-strength": 0.7 }, against: { bits: -4.2, vmaf: 0.19, detail: 0.1 } },
+    { name: "psy1.1", file: "v_psy1.1.mkv", changes: ["psy-rd=1.1:0.0"], crf: 18.4, kbps: 21_700, vmaf: 94.86, detail: 94.2, tune: { ...QUICK_TUNE, "psy-rd": "1.1:0.0" }, against: { bits: 2.1, vmaf: -0.16, detail: 0.8 } },
+    { name: "ip1.25", file: "v_ip1.25.mkv", changes: ["ipratio=1.25", "pbratio=1.15"], crf: 18.6, kbps: 21_600, vmaf: 95.05, detail: 93.3, tune: { ...QUICK_TUNE, ipratio: 1.25, pbratio: 1.15 }, against: { bits: 6.3, vmaf: 0.03, detail: -0.1 } },
+  ],
+  scenes: [],
+  current: true,
+  vsview: true,
+};
 const SAMPLE = {
   scenes: 30,
   asked: 30,
@@ -176,7 +191,7 @@ function film({ folder, modified, next, crf, frames, json, bundle, state }: Opti
         crop: [0, 0, 0, 0],
         info: info(frames),
         audio: { total: tracks, needed: tracks, done: before("audio") ? tracks : 0 },
-        tests: { logs: ["crf_18.log", "crf_19.log", "crf_20.log"], vmaf: ["crf_18.vmaf.json"], has_results: true, at: `${TODAY} 16:10:00`, sample: SAMPLE },
+        tests: { logs: ["crf_18.log", "crf_19.log", "crf_20.log"], vmaf: ["crf_18.vmaf.json"], has_results: true, at: `${TODAY} 16:10:00`, sample: SAMPLE, quick: QUICK },
         rate_set: before("test") ? `${TODAY} 17:00:00` : null,
         ...upTo(next),
         ...state,
@@ -451,6 +466,8 @@ fake.engineFeatures = [
   "suggest_names",
   "newbatch_plan",
   "queue_tests_on_create",
+  "quick_compare",
+  "encoder_defaults",
   "copy_settings",
   "describe",
   "describe_meta",
@@ -559,6 +576,10 @@ fake.sizes = Object.fromEntries(
 
 fake.answer = (args) => {
   switch (args[0]) {
+    case "encoder-defaults": {
+      const x265 = { "aq-mode": 5, "aq-strength": 0.9, "psy-rd": 1.4, "psy-rdoq": 1.2, ipratio: 1.4, pbratio: 1.3, bframes: 12, ref: 5 };
+      return { x264: { values: { ...QUICK_TUNE, "aq-strength": 0.7 }, built_in: QUICK_TUNE }, x265: { values: x265, built_in: x265 } };
+    }
     case "describe":
       return describe(args[args.indexOf("--dir") + 1]);
     case "subs-check":

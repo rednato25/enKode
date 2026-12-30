@@ -17,12 +17,13 @@ export const MAX_VARIANTS = 3;
 interface VariantEditorProps {
   film: Film;
   variants: readonly string[];
+  max?: number;
   onAdd: (spec: string) => void;
   onClose: () => void;
 }
 
 /** A test with other settings than the film, next to the plain CRF tests. */
-export function VariantEditor({ film, variants, onAdd, onClose }: VariantEditorProps) {
+export function VariantEditor({ film, variants, max = MAX_VARIANTS, onAdd, onClose }: VariantEditorProps) {
   const id = useId();
   const { codec, tier } = film;
   const tune = film.videoConfig?.tune;
@@ -51,8 +52,8 @@ export function VariantEditor({ film, variants, onAdd, onClose }: VariantEditorP
           ? "Write the settings as key=value; key=value."
           : variants.some((item) => item.split(":")[0] === specName)
             ? `There is already a variant "${specName}".`
-            : variants.length >= MAX_VARIANTS
-              ? `At most ${MAX_VARIANTS} variants per run.`
+            : variants.length >= max
+              ? `At most ${max} variants per run.`
               : null));
     setError(problem);
     if (problem || !spec) return;

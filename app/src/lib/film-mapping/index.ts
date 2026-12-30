@@ -278,6 +278,7 @@ export function mapLiveFilm(
     indexProgress: activePhase === "encode" ? parseIndexProgress(bundle.prepareJson) : undefined,
     testProgress: activePhase === "test" ? parseTestProgress(bundle.testsProgressJson) : undefined,
     testSample: filmState.tests.sample ?? undefined,
+    quickCompare: filmState.tests.quick ?? undefined,
     crfModel: crfModelFor(bundle, filmState, config, tests),
     rateSet: filmState.rate_set ?? null,
     testsAt: filmState.tests.at ?? null,

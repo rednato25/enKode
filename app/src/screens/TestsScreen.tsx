@@ -5,6 +5,7 @@ import { EncodeActions, type EncodeQueueState } from "../components/encode/Encod
 import { RatePanel } from "../components/encode/RatePanel";
 import { Icon } from "../components/Icon";
 import { LimitChoice } from "../components/tests/LimitChoice";
+import { QuickComparePanel, type QuickCompareActions } from "../components/tests/QuickComparePanel";
 import { TestRunBar, type TestMode } from "../components/tests/TestRunBar";
 import { TestsTable } from "../components/tests/TestsTable";
 import { isBitrateFilm, parseRate, rateDoubt, ratioAlwaysAbove, savedRate } from "../lib/batch";
@@ -30,6 +31,8 @@ interface TestsScreenProps {
   testLog?: { live: boolean; onOpen: () => void };
   onRunTests: (value: string, variants: string[], mode: TestMode, sample?: SampleRequest) => void;
   onQueueTests: (value: string, variants: string[], mode: TestMode, sample?: SampleRequest) => void;
+  /** Missing when the engine cannot compare settings on their own. */
+  quick?: QuickCompareActions;
   onBuildTable: () => void;
   onOpenVsView: () => void;
   onUseCrf: (crf: string) => Promise<boolean>;
@@ -57,6 +60,7 @@ export function TestsScreen({
   testLog,
   onRunTests,
   onQueueTests,
+  quick,
   onBuildTable,
   onOpenVsView,
   onUseCrf,
@@ -261,6 +265,16 @@ export function TestsScreen({
           </p>
         </div>
       )}
+      {quick ? (
+        <QuickComparePanel
+          key={film.id}
+          film={film}
+          disabled={locked}
+          blockedReason={blockedReason ?? (queue.running ? "The queue is running." : undefined)}
+          queueWorking={queue.working}
+          {...quick}
+        />
+      ) : null}
     </div>
   );
 }

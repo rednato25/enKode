@@ -12,14 +12,16 @@ from . import paths
 from .core import LAST_ERROR, LockTimeout, atomic_write_text, crash, die
 from .config import film_dir
 from .audio import cmd_audio, cmd_audio_add, cmd_audio_defaults, cmd_audio_set
+from .encoder_defaults import cmd_encoder_defaults
 from .subs import cmd_subs_discover, cmd_subs_normalize, cmd_subs_remove, cmd_subs_set, cmd_subs_source
 from .subsync import cmd_subs_brief, cmd_subs_check, cmd_subs_fix
-from .vpy import cmd_vpy, vdump_cli
+from .vpy import cmd_vpy, vdetail_cli, vdump_cli
 from .edges import cmd_autocrop, cmd_edges
 from .hdr import cmd_cll
 from .compare import cmd_compare, cmd_cropview, cmd_link_add, cmd_view
 from .proofs import cmd_proof_add, cmd_reupscaled
-from .quality import cmd_test, cmd_teste, cmd_vmaf, cmd_worst
+from .quality import cmd_teste, cmd_vmaf, cmd_worst
+from .quick import cmd_test_or_quick
 from .describe import cmd_descriere, cmd_describe, cmd_plot
 from .mux import cmd_mux, cmd_tags, cmd_verify
 from .state import JobScanError, cmd_jobs, cmd_next, cmd_state
@@ -80,6 +82,9 @@ def run_command(a):
 
 def main():
     argv = sys.argv[1:]
+    if argv and argv[0] == "_vdetail":
+        vdetail_cli(argv[1:])
+        return
     if argv and argv[0] == "_vdump":
         vdump_cli(argv[1:])
         return
@@ -167,10 +172,13 @@ def main():
     t.add_argument("--abr", nargs="?", const="auto", default=None,
                    help='variants at the SAME bitrate (2-pass): --abr = base bitrate at the first CRF; --abr 18000 = fixed target')
     t.add_argument("--resample", action="store_true")
+    t.add_argument("--quick", action="store_true",
+                   help='only compare settings: each --variant (up to 6) next to the film settings at the same bitrate, on a '
+                        'minute of the hardest scenes; the CRF tests stay as they are')
     t.add_argument("--smoke", action="store_true", help="1 sample x 24 frames, ultrafast")
     t.add_argument("--no-probe", action="store_true", help='sample at equal intervals only (without the dark/bright/grain/flat probes)')
     t.add_argument("--no-metric", "--no-ssim", dest="no_metric", action="store_true", help="don't measure VMAF on variants (libvmaf from ffmpeg)")
-    t.set_defaults(func=cmd_test)
+    t.set_defaults(func=cmd_test_or_quick)
 
     e = sub.add_parser("encode", parents=[common], help='full encode (FEL bake if applicable)')
     e.add_argument("--measure-cll", action="store_true", help='measure CLL/FALL on the baked clip before x265 (awsmfunc) -> video.max_cll + L6')
@@ -289,6 +297,7 @@ def main():
     q.add_argument("--test-value", default=None, help='queue addtest: CRF list, auto, or bitrate kb/s')
     q.add_argument("--chunks", type=int, default=None, help='queue addtest: scenes in the sample (see film test --chunks)')
     q.add_argument("--resample", action="store_true", help='queue addtest: cut a new sample first')
+    q.add_argument("--quick", action="store_true", help='queue addtest: only compare settings (see film test --quick)')
     q.add_argument("--variant", action="append", default=None,
                    help='queue addtest: variant spec NAME[:key=val;...] (repeat for up to 3)')
     q.add_argument("--expect", default=None, metavar="FOLDER",
@@ -450,6 +459,11 @@ def main():
     adp.add_argument("--json", action="store_true", help="output JSON")
     adp.add_argument("--set-json", default=None, metavar="JSON", help='save the values and keep the rest')
     adp.set_defaults(func=cmd_audio_defaults)
+    edp = sub.add_parser("encoder-defaults", help='encoder settings new Transparent movies start with, per codec')
+    edp.add_argument("--json", action="store_true", help="output JSON")
+    edp.add_argument("--set-json", default=None, metavar="JSON",
+                     help='{"x264": {"aq-strength": 0.75}}: save these and keep the rest; {"x264": null} goes back to the built-in ones')
+    edp.set_defaults(func=cmd_encoder_defaults)
     stt = sub.add_parser("selftest", help='full test on the clips in _tests/filmdev (~5 min)')
     stt.set_defaults(func=cmd_selftest)
     dp = sub.add_parser("deploy", help='_tools_dev -> _tools (only if nothing is running and selftest passes)')

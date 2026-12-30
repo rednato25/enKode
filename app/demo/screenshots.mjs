@@ -31,6 +31,12 @@ const SHOTS = {
   overview: open("Nosferatu", "Overview"),
   video: open("Nosferatu", "Video"),
   tests: open("Nosferatu", "Tests"),
+  "settings-encoder": settings("Encoder defaults"),
+  "compare-settings": async (page) => {
+    await open("Nosferatu", "Tests")(page);
+    await page.getByRole("heading", { name: "Compare settings" }).scrollIntoViewIfNeeded();
+    await page.locator(".screen-scroll").evaluate((box) => box.scrollTo(0, box.scrollHeight));
+  },
   encode: open("The General", "Encode"),
   audio: open("Nosferatu", "Audio"),
   subtitles: open("Nosferatu", "Subtitles"),

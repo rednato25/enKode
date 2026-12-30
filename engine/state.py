@@ -20,6 +20,7 @@ from .encoder import stream_in_final, x265_stats
 from .compare import compare_config_for_state, compare_history_for_state
 from .probe import source_video_kbps
 from .quality import crf_for_ratio, sample_info
+from .quick import quick_state
 from .mux import final_freshness, moved_final
 
 
@@ -96,7 +97,8 @@ def _engine_info():
                          "work_dir_override", "python_verify", "python_compare", "python_vpy_fallback",
                          "state_broken", "rate_set", "queue_retry", "queue_expect", "queue_json",
                          "suggest_names", "newbatch_plan", "newbatch_tags", "queue_tests_on_create", "copy_settings", "describe", "describe_meta",
-                         "cleanup", "rename", "subs_check", "audio_layout", "tool_check", "test_sample", "test_progress", "queue_mux", "edge_ranges", "bitrate_plot"],
+                         "cleanup", "rename", "subs_check", "audio_layout", "tool_check", "test_sample", "test_progress", "queue_mux", "edge_ranges", "bitrate_plot",
+                         "quick_compare", "encoder_defaults"],
             "python": sys.executable}
 
 
@@ -371,7 +373,7 @@ def build_film_state(cfg, d):
         "tests": {"logs": [p.name for p in logs],
                   "vmaf": [p.name for p in sorted(tdir.glob("*.vmaf.json"))],
                   "has_results": (tdir / "rezultate.txt").is_file(),
-                  "at": tests_time(tdir), "sample": sample_info(tdir)},
+                  "at": tests_time(tdir), "sample": sample_info(tdir), "quick": quick_state(cfg, tdir)},
         "source_kbps": track_kbps(cfg),
         "encode": {"running": running, "started": st.get("started"), "finished": st.get("finished"),
                    "stats": st.get("stats"), "video_ready": video_ready, "video_in_final": bool(held),

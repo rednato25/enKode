@@ -16,7 +16,7 @@ from pathlib import Path
 from . import indexing, paths
 from .core import ask, atomic_write_text, die, lower_priority, num, progress_line
 from .config import (
-    COMPACT_KBPS, MASTER_DISPLAY, default_tune, film_rc, group_for, group_tier, name_group, output_fps_float, rc_str, read_film,
+    COMPACT_KBPS, MASTER_DISPLAY, film_rc, group_for, group_tier, name_group, output_fps_float, rc_str, read_film,
     save_film, tune_str, update_film,
 )
 from .probe import (
@@ -29,6 +29,7 @@ from .edges import autocrop_probe
 from .interlace import can_be_interlaced, detect_and_print, scan_record
 from .hdr import has_hdr10plus, static_hdr
 from .mux import _norm_imdb, _norm_tmdb, _norm_tvdb
+from .encoder_defaults import new_film_tune
 from .jobs_queue import queue_add, queue_test_line
 from .settings import COPY_FIELDS, copy_settings_to, find_film
 
@@ -273,7 +274,7 @@ def cmd_new(a):
             "max_cll_from": ("rpu_full" if (dv and dv.get("_full_rpu")) else ("rpu_10s" if dv else
                              ("ffprobe" if inf["cll"] else "source" if max_cll else 'missing'))),
             "master_display": master,
-            "tune": default_tune(codec, tier),
+            "tune": new_film_tune(codec, tier),
             "dither": "error_diffusion",
             "measure_cll": bool(inf["hdr10"]),
             "cll_mode": "full" if inf["hdr10"] else "off",

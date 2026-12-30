@@ -564,6 +564,26 @@ def _drop_stdout():
     sys.exit(3)
 
 
+def vdetail_cli(argv):
+    """Hidden command _vdetail <script.vpy> <encode.mkv>: how much of the fine detail and grain is left, in percent.
+
+    Fine detail = the difference between the luma and its 3x3 average, on every fifth frame."""
+    if len(argv) != 2:
+        die("_vdetail: usage: film.py _vdetail <script.vpy> <encode.mkv>")
+    import vapoursynth as vs
+    core, ref = vs.core, vpy_info(argv[0])
+    enc = core.bs.VideoSource(argv[1], cachemode=0)
+    if (enc.num_frames, enc.width, enc.height, enc.format.id) != (ref.num_frames, ref.width, ref.height, ref.format.id):
+        die("_vdetail: the encode does not match the script")
+
+    def measured(clip):
+        luma = core.std.ShufflePlanes(clip[::5], 0, vs.GRAY)
+        fine = core.std.Expr([luma, core.std.BoxBlur(luma, hradius=1, vradius=1)], "x y - abs", format=vs.GRAYS)
+        return sum(f.props["PlaneStatsAverage"] for f in core.std.PlaneStats(fine).frames(close=True))
+    source = measured(ref)
+    print("detail %.2f" % (100 * measured(enc) / source if source else 100.0))
+
+
 def vdump_cli(argv):
     """Hidden command _vdump: film.py _vdump <script.vpy> [--frames N | --info]."""
     frames = None

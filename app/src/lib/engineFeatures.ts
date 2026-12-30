@@ -16,6 +16,7 @@ export const resumesEncodes = (features: Features) =>
 export const supportsReuseOnly = (features: Features) => features.has("encode_reuse_only");
 
 /** `film test --chunks` keeps the scenes apart and state says what they are. */
+export const supportsQuickCompare = (features: Features) => features.has("quick_compare");
 export const supportsTestSample = (features: Features) => features.has("test_sample");
 
 /** `film queue addmux`. */

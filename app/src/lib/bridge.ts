@@ -1,3 +1,4 @@
+import type { QuickCompare } from "./quickCompare";
 import type { SystemInfo } from "./problemReport";
 import { isTauri, invoke } from "@tauri-apps/api/core";
 
@@ -142,7 +143,7 @@ export interface EngineFilmState {
   };
   created: string | null;
   audio: { total: number; needed: number; done: number };
-  tests: { logs: string[]; vmaf?: string[]; has_results: boolean; at?: string | null; sample?: TestSample | null };
+  tests: { logs: string[]; vmaf?: string[]; has_results: boolean; at?: string | null; sample?: TestSample | null; quick?: QuickCompare | null };
   /** Bitrate of the source video track, in kb/s. Feature `test_sample`. */
   source_kbps?: number | null;
   /** When the user last chose the CRF or bitrate. Feature `rate_set`. */

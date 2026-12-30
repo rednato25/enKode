@@ -1,4 +1,5 @@
 import type { TestSample } from "../lib/bridge";
+import type { QuickCompare } from "../lib/quickCompare";
 import type { CrfModel } from "../lib/crfModel";
 import type { VariantGain } from "../lib/variantGain";
 
@@ -239,6 +240,8 @@ export interface Film {
   /** Set while the source is indexed before an encode. */
   indexProgress?: { percent: number; secondsLeft: number | null };
   testSample?: TestSample;
+  /** Other encoder settings at the same bitrate. */
+  quickCompare?: QuickCompare;
   /** Curve of the base CRF tests; same tests, same object. */
   crfModel?: CrfModel | null;
   /** When the CRF or bitrate was last chosen, "YYYY-MM-DD HH:MM:SS"; null before the engine recorded it. */

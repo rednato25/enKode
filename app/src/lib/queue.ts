@@ -6,6 +6,8 @@ export interface QueueTestSpec {
   value: string;
   variants: string[];
   sample?: SampleRequest;
+  /** Only a comparison of settings (film test --quick). */
+  quick?: boolean;
 }
 
 /** Another sample than the one the film has. */
@@ -243,6 +245,11 @@ export function buildQueueAddTestArgs(
   return args;
 }
 
+/** A comparison of settings only: the engine picks the bitrate. */
+export function buildQueueAddQuickArgs(filmPath: string, variants: readonly string[]): string[] {
+  return [...buildQueueAddTestArgs(filmPath, "crf", "auto", variants), "--quick"];
+}
+
 /** Overlay an unsaved encode-form CRF for the preflight without mutating the film. */
 export function previewEncodeCrf<T extends Pick<Film, "encodeRc" | "encodeCrf">>(
   film: T,
@@ -304,7 +311,7 @@ export function parseQueueTestSpec(raw: string): QueueTestParse {
   if (payload === "mux") return { mux: true };
   if (!payload.startsWith("test ")) return { error: "Unknown queue entry" };
   try {
-    const data = JSON.parse(payload.slice(5)) as Partial<QueueTestSpec> & { chunks?: unknown };
+    const data = JSON.parse(payload.slice(5)) as Partial<QueueTestSpec> & { chunks?: unknown; quick?: unknown };
     if ((data.mode !== "crf" && data.mode !== "bitrate") || !String(data.value ?? "").trim()) {
       return { error: "Invalid queued test" };
     }
@@ -314,6 +321,7 @@ export function parseQueueTestSpec(raw: string): QueueTestParse {
         value: String(data.value).trim(),
         variants: Array.isArray(data.variants) ? data.variants.map(String) : [],
         ...(typeof data.chunks === "number" ? { sample: { scenes: data.chunks } } : {}),
+        ...(data.quick ? { quick: true } : {}),
       },
     };
   } catch {
@@ -331,6 +339,7 @@ export function formatQueueTestSpec(spec: QueueTestSpec): string {
       return item.slice(0, colon).trim() + (settings ? ` (${settings})` : "");
     })
     .filter(Boolean);
+  if (spec.quick) return `Settings compared · ${names.join(", ")}`;
   return names.length
     ? `Tests · ${target} · ${names.length === 1 ? "variant" : "variants"}: ${names.join(", ")}`
     : `Tests · ${target}`;

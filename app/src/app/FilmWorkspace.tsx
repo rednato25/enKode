@@ -5,7 +5,7 @@ import { MovedFinalBanner } from "../components/MovedFinalBanner";
 import { Tabs, type TabItem } from "../components/Tabs";
 import { TABS } from "../data/fixtures";
 import type { Film, TabKey } from "../data/types";
-import { resumesEncodes, supportsAutoTests, supportsQueueMux, supportsReuseOnly, supportsTestSample } from "../lib/engineFeatures";
+import { resumesEncodes, supportsAutoTests, supportsQuickCompare, supportsQueueMux, supportsReuseOnly, supportsTestSample } from "../lib/engineFeatures";
 import type { FilmStage, NextStep } from "../lib/filmStage";
 import type { EngineInfo } from "../lib/bridge";
 import type { BridgeSettings } from "../lib/settings";
@@ -219,6 +219,17 @@ function TabContent({
           onQueueTests={queueControl.addTests}
           onBuildTable={() => actions.runFinal("teste")}
           onOpenVsView={actions.openCompareScript}
+          quick={
+            supportsQuickCompare(features)
+              ? {
+                  onRun: actions.runQuickCompare,
+                  onQueue: queueControl.addQuickCompare,
+                  onOpenVsView: actions.openQuickCompare,
+                  onUse: actions.applyQuickSettings,
+                  onMakeDefault: actions.makeEncoderDefault,
+                }
+              : undefined
+          }
           onUseCrf={actions.applyCrf}
           onUseSettings={actions.applyTestSettings}
           onStartEncode={() => actions.startEncode({ crf: null, noMux: false })}

@@ -136,7 +136,7 @@ def sample_layers(tdir, files):
     """The enhancement layer of every scene of a baked sample, taken out of the scene when it is missing.
     [] for a sample that is not baked."""
     info = sample_info(tdir)
-    if not info or not info["baked"] or files != sample_files(tdir):
+    if not info or not info["baked"] or not set(files) <= set(sample_files(tdir)):
         return []
     outs = [_layer_of(f) for f in files]
     for scene, out in zip(files, outs):
@@ -917,7 +917,8 @@ def cmd_teste(a):
     test_summary(cfg, d)
 
 
-def cmd_test(a):
+def cmd_test(a, quick=None):
+    """quick: what `film test --quick` runs instead of the CRF tests (engine/quick.py)."""
     cfg, d = load_film(a.dir)
     codec = cfg.get("codec", "x265")
     if codec not in ("x265", "x264"):
@@ -989,6 +990,10 @@ def cmd_test(a):
         for nm, vc, ch in runs:
             print('variant %-10s %-44s | tune: %s' % (nm or "-", ", ".join(ch) if ch else '(as in film.json)', tune_str(vc)))
         print('(test overrides are not saved to film.json)')
+
+    if quick:
+        quick(a, cfg, d, runs)
+        return
 
     chunks, length, skip_start, preset = a.chunks, a.len, a.skip_start, (a.preset or cfg["video"]["preset"])
     if a.smoke:

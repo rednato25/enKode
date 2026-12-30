@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.12.0 (2026-12-31)
+
+**Compare settings**
+- **Tests → Compare settings** shows what a setting does without finding a CRF: up to six variants next to the film settings on about a minute of the hardest scenes. **Add the usual three** picks lower AQ, more psy and better B-frames.
+- Every variant is brought to the same bitrate, so only the picture differs. The table shows the change in VMAF, in fine detail and grain, and in size, and VSView opens them side by side.
+- The CRF tests and their recommendation stay as they are. Only new settings are encoded: what was measured before is kept.
+
+**Encoder defaults**
+- **Settings → Encoder defaults** sets what new Transparent films start with, separately for x264 and x265. **Make default** beside a compared setting does the same.
+
+**Mux**
+- Subtitle tracks with **SDH** in their name now also get the *hearing impaired* flag in the MKV, so players can tell them apart. Finished films stay as they are; the flag comes with their next mux.
+
 ## 0.11.2 (2026-12-30)
 
 - Subtitle tracks with **SDH** in their name now also get the *hearing impaired* flag in the MKV, so players can tell them apart. Finished films stay as they are; the flag comes with their next mux.
