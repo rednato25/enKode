@@ -5,7 +5,7 @@ import { MovedFinalBanner } from "../components/MovedFinalBanner";
 import { Tabs, type TabItem } from "../components/Tabs";
 import { TABS } from "../data/fixtures";
 import type { Film, TabKey } from "../data/types";
-import { resumesEncodes, supportsAutoTests, supportsQueueMux, supportsTestSample } from "../lib/engineFeatures";
+import { resumesEncodes, supportsAutoTests, supportsQueueMux, supportsReuseOnly, supportsTestSample } from "../lib/engineFeatures";
 import type { FilmStage, NextStep } from "../lib/filmStage";
 import type { EngineInfo } from "../lib/bridge";
 import type { BridgeSettings } from "../lib/settings";
@@ -147,6 +147,7 @@ function TabContent({
         <VideoScreen
           key={film.id}
           {...locks}
+          compareRunning={compareRunning}
           onSave={actions.saveVideo}
           onRunEdges={actions.runEdges}
           onClearEdges={actions.clearEdges}
@@ -200,7 +201,7 @@ function TabContent({
           onSave={actions.saveMux}
           onMux={actions.runMux}
           onQueueMux={queueMux}
-          onShowDescription={() => navigation.selectTab("final")}
+          onWriteIds={() => actions.runFinal("tags")}
           onRefreshWorkspace={onRefreshWorkspace}
         />
       );
@@ -234,6 +235,8 @@ function TabContent({
           {...locks}
           {...encodeProps}
           reencode={navigation.reencoding && Boolean(film.encode)}
+          draft={navigation.encodeDraft}
+          onDraft={navigation.changeEncodeDraft}
           onStart={(options) =>
             actions.startEncode({ ...options, force: navigation.reencoding && resumesEncodes(features) })
           }
@@ -272,9 +275,10 @@ function TabContent({
           onLog={logs.showEncodeLog}
           onStop={control.stopSelectedFilm}
           onReencode={navigation.openReencode}
+          onOpenVideo={() => navigation.selectTab("video")}
           onQueueMux={queueMux}
           // With the CRF of the finished video the engine keeps it; another one would encode again.
-          onFinish={() => actions.startEncode({ crf: crf === null ? null : String(crf), noMux: false, resume: true })}
+          onFinish={() => actions.startEncode({ crf: crf === null ? null : String(crf), noMux: false, resume: true, reuseOnly: supportsReuseOnly(features) })}
         />
       );
     }
@@ -291,7 +295,7 @@ function TabContent({
           onRun={actions.runFinal}
           onUpdateCompare={onUpdateCompare}
           onPreviewDeinterlace={actions.previewDeinterlace}
-          onSaveTags={actions.saveTags}
+          onOpenTab={navigation.selectTab}
           onDescriptionSaved={actions.descriptionSaved}
           onOpenFilm={(filmId) => navigation.openFilmTab(filmId, "final")}
         />

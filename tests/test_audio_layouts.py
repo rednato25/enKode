@@ -65,6 +65,29 @@ class Layouts(unittest.TestCase):
         self.assertEqual([plan(7, "7.0")[k] for k in ("engine", "bitrate", "suffix")], ["deew", 1536, "DDP7.0"])
 
 
+def stream(codec="flac", channels=2, title="", profile="", lang="eng", **disposition):
+    return {"codec_name": codec, "channels": channels, "profile": profile, "tags": {"language": lang, "title": title},
+            "disposition": disposition}
+
+
+class Commentary(unittest.TestCase):
+    def entries(self, *streams):
+        return audio.build_audio_entries(list(streams), "transparent", audio.AUDIO_DEFAULTS_BUILTIN)[0]
+
+    def test_every_commentary_is_converted(self):
+        # the house rule: a commentary is small, also when its source is lossy already
+        main = stream("dts", 6, profile="DTS-HD MA", default=1)
+        for codec, profile in (("ac3", ""), ("aac", "LC"), ("dts", "DTS"), ("flac", ""), ("dts", "DTS-HD MA")):
+            for channels, fmt in ((1, "ddp"), (2, "aac"), (6, "ddp")):
+                with self.subTest(codec=codec, profile=profile, channels=channels):
+                    e = self.entries(main, stream(codec, channels, "Commentary by the director / x", profile))[1]
+                    self.assertEqual((e["engine"], e["fmt"], e["commentary"]), ("deew", fmt, True))
+
+    def test_the_flag_of_the_source_marks_a_commentary(self):
+        e = self.entries(stream(default=1), stream(title="With John Doe", comment=1))[1]
+        self.assertEqual((e["commentary"], e["mkv_name"], e["fmt"]), (True, "With John Doe", "aac"))
+
+
 class Atmos(unittest.TestCase):
     CFG = {"audio": [{"engine": "deew", "fmt": "ddp-atmos", "src": "TrueHD Atmos"}]}
 

@@ -18,6 +18,8 @@ if str(ROOT) not in sys.path:
 
 from engine import config, mux, paths  # noqa: E402
 
+KEY_0_9_18 = "cf88dfefb7f997e9600d0d98a459bda91d6968e8"
+KEY_0_9_26 = "604495bdfb6eba1ce1c1391c259c46794c3570b5"
 NAME = "Film.2020.1080p.BluRay.DDP5.1.x264-Clear"
 
 
@@ -121,6 +123,56 @@ class Mux(unittest.TestCase):
         cfg["audio"][0]["added_from"]["delay_ms"] = 12314
         self.assertNotEqual(before, mux.mux_build_key(cfg, self.d))
 
+    def stale(self, **manifest):
+        """mux_stale of the film as it is now, after changes to mux.json."""
+        if manifest:
+            data = json.loads((self.d / "mux.json").read_text("utf-8"))
+            data.update(manifest)
+            (self.d / "mux.json").write_text(json.dumps({k: v for k, v in data.items() if v is not None}), encoding="utf-8")
+        return mux.final_freshness(config.read_film(self.d), self.d)["mux_stale"]
+
+    def edit(self, **fields):
+        config.update_film(self.d, lambda c: c["audio"][0].update(fields))
+
+    def test_other_conversion_settings_need_a_new_mux(self):
+        # the converted file keeps its name, 01.ec3, whatever its bitrate
+        added = {"file": str(self.d / "other.mkv"), "track": 0, "name": "other", "delay_ms": 0}
+        for field, before, after in (("bitrate", 1024, 640), ("fmt", "ddp", "ddp-atmos"), ("downmix", "", "2"), ("layout", "", "4.0-quad"),
+                                     ("extra", [], ["--ddp-mode", "bluray"]), ("added_from", added, dict(added, track=1))):
+            with self.subTest(field):
+                self.save(self.track(0, **{field: before}))
+                self.assertEqual(self.mux(), 0, self.out)
+                self.assertIs(self.stale(), False)
+                self.edit(**{field: after})
+                self.assertIs(self.stale(), True)
+
+    def test_empty_and_missing_settings_are_the_same(self):
+        self.save(self.track(0))
+        self.assertEqual(self.mux(), 0, self.out)
+        self.edit(downmix="", layout="", extra=[], delay_ms=0)
+        self.assertIs(self.stale(), False)
+
+    def test_an_old_manifest_is_compared_with_its_own_formula(self):
+        # Keys of the film below, computed with enKode 0.9.18 (no delay_ms) and 0.9.26.
+        cfg = self.save(self.track(0, bitrate=1024), source="S:/src.mkv", title="Film", chapters=False)
+        old = {"0.9.18": KEY_0_9_18, "0.9.26": KEY_0_9_26}
+        mux.write_mux_manifest(cfg, self.d)
+        for version, key in old.items():
+            with self.subTest(version):
+                self.assertIs(self.stale(key=key, key_version=None), False)
+                self.edit(mkv_name="Another name")
+                self.assertIs(self.stale(), True)
+                self.edit(mkv_name=None)
+                self.edit(delay_ms=200)                 # that final has no delay
+                self.assertIs(self.stale(), True)
+                self.edit(delay_ms=None)
+                self.assertIs(self.stale(), False)
+
+    def test_audio_converted_after_an_old_mux_makes_it_stale(self):
+        cfg = self.save(self.track(0, bitrate=1024), source="S:/src.mkv", title="Film", chapters=False)
+        mux.write_mux_manifest(cfg, self.d)
+        self.assertIs(self.stale(key=KEY_0_9_26, key_version=None, at="2020-01-01 00:00:00"), True)
+
     def test_bitrate_plots_run_after_a_successful_mux(self):
         self.save()
         calls = []
@@ -211,6 +263,39 @@ class Mux(unittest.TestCase):
         self.assertFalse((self.d / "video.264").exists())
         self.assertFalse((self.d / "audio" / "01.ec3").exists())
 
+    def test_clean_deletes_nothing_outside_the_film_folder(self):
+        outside = self.d.parent / "master.flac"
+        inside = self.d / "audio" / "02.ec3"
+        for name in ("../master.flac", str(outside)):
+            with self.subTest(name):
+                outside.write_bytes(b"the only copy")
+                inside.write_bytes(b"audio")
+                (self.d / "video.264").write_bytes(b"video")
+                self.save(self.track(0, engine="manual", file=name), self.track(1))
+                self.assertEqual(self.mux(clean=True), 0, self.out)
+                self.assertTrue(outside.is_file())
+                self.assertFalse(inside.exists())
+                self.assertIn("master.flac", self.out)
+
+    def test_clean_keeps_a_source_that_lies_in_the_film_folder(self):
+        source = self.d / "audio" / "src.mka"
+        source.write_bytes(b"source")
+        self.save(self.track(0, engine="manual", file="audio/src.mka"), source=str(source))
+        self.assertEqual(self.mux(clean=True), 0, self.out)
+        self.assertTrue(source.is_file())
+
+    def test_the_video_has_the_language_of_the_main_audio(self):
+        spoken, comment = dict(lang="jpn"), dict(lang="eng", commentary=True)
+        for tracks, want in (((self.track(0, **spoken), self.track(1, file="audio/01.ec3", lang="eng")), "jpn"),
+                             ((self.track(0, default=True, **comment), self.track(1, file="audio/01.ec3", default=False, **spoken)), "jpn"),
+                             ((self.track(0, lang="eng", default=False), self.track(1, file="audio/01.ec3", default=True, **spoken)), "jpn"),
+                             ((self.track(0, lang="und"),), "und"), ((self.track(0, lang=""),), "und"), ((self.track(0, **comment),), "und")):
+            with self.subTest(tracks=tracks):
+                self.save(*tracks)
+                self.assertEqual(self.mux(), 0, self.out)
+                self.assertEqual(self.args[self.args.index("--language") + 1], "0:" + want)
+                self.assertLess(self.args.index("--language"), self.args.index(str(self.d / "video.264")))
+
     def test_a_stream_with_the_wrong_length_does_not_become_the_final(self):
         self.save()
         (self.d / "encode.json").write_text(json.dumps({"finished": "x", "output": "video.264", "stats": {
@@ -258,11 +343,12 @@ class VerifyCommand(unittest.TestCase):
             def run(cmd, **kw):
                 seen.append([str(x) for x in cmd])
                 return types.SimpleNamespace(returncode=0, stdout="", stderr="")
-            for windows, flag in ((True, "-WorkRoot"), (False, "--work-root")):
+            for windows in (True, False):
                 with mock.patch.object(mux, "run", run), mock.patch.object(paths, "WORKROOT", Path(td)), \
                         mock.patch.object(paths, "IS_WINDOWS", windows), contextlib.redirect_stdout(io.StringIO()):
                     mux.run_final_verify({}, Path(td), Path(td) / "x.mkv")
-                self.assertEqual(seen[-1][seen[-1].index(flag) + 1], str(Path(td)))
+                self.assertEqual(seen[-1], [sys.executable, str(ROOT / "_engines" / "verify_final.py"), "--file", str(Path(td) / "x.mkv"),
+                                            "--no-prompt", "--work-root", str(Path(td))])
 
     def test_the_verifier_text_is_saved_as_log_for_show_log(self) -> None:
         with tempfile.TemporaryDirectory() as td:

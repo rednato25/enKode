@@ -16,13 +16,13 @@ from pathlib import Path
 from . import indexing, paths
 from .core import ask, atomic_write_text, die, lower_priority, num, progress_line
 from .config import (
-    COMPACT_KBPS, MASTER_DISPLAY, default_tune, film_rc, group_for, group_tier, name_group, rc_str, read_film,
+    COMPACT_KBPS, MASTER_DISPLAY, default_tune, film_rc, group_for, group_tier, name_group, output_fps_float, rc_str, read_film,
     save_film, tune_str, update_film,
 )
 from .probe import (
     dv_info, extract_chapters_xml, join_release_name, probe_source, release_parts, write_qpfile,
 )
-from .audio import build_audio_entries, load_audio_defaults
+from .audio import build_audio_entries, fill_delays, load_audio_defaults
 from .subs import cmd_subs_source
 from .vpy import resize_report, target_size, write_vpy
 from .edges import autocrop_probe
@@ -121,7 +121,8 @@ def cmd_new(a):
             if not indexing.prepare(src, lambda p: print(progress_line("Crop: indexing source", p, 100, t0=t0), flush=True)):
                 indexer = None
         ac = autocrop_probe(src, ffms2=True) if indexer else autocrop_probe(src)
-        if indexer and (not ac.get("ok") or abs(ac.get("total", 0) - inf["frames"]) > max(2, inf["frames"] // 1000)):
+        if indexer and (not ac.get("ok") or not indexing.sees_whole_film(
+                ac.get("total", 0), inf["frames"], inf.get("frames_counted"))):
             print("FFMS2 does not see the whole film (%s of %s frames): using BestSource" % (ac.get("total", 0), inf["frames"]))
             indexer, ac = None, autocrop_probe(src)
         if ac.get("ok"):
@@ -152,7 +153,7 @@ def cmd_new(a):
         max_cll = "%d,%d" % inf["cll"]
     elif found.get("max_cll"):
         max_cll = found["max_cll"]
-    master = inf["md"] or found.get("master_display") or MASTER_DISPLAY
+    master = inf["md"] or found.get("master_display") or (MASTER_DISPLAY if dv else "")
 
     # audio plan
     aud = inf["audio"]
@@ -282,6 +283,7 @@ def cmd_new(a):
         },
         "info": {
             "width": inf["width"], "height": inf["height"], "fps": inf["fps"], "frames": inf["frames"],
+            "frames_counted": bool(inf.get("frames_counted")),
             "dv_profile": dv.get("profile") if dv else None,
             "hdr10plus": bool(inf.get("hdr10plus")),
             "dv_el": dv.get("el") if dv else None,
@@ -303,9 +305,9 @@ def cmd_new(a):
         else:
             print("warning: incomplete tags (--imdb/--tmdb don't look good); set them later with film tags")
     save_film(cfg, d)
+    fill_delays(cfg, d)
 
     # qpfile + chapters
-    qpn = write_qpfile(inf["chapters"], inf["fps_f"], d / "qpfile.txt")
     chx = extract_chapters_xml(src, d)
     write_vpy(cfg, d)
     if getattr(a, "copy_from", None):   # before edges: they are measured on the final crop
@@ -320,6 +322,9 @@ def cmd_new(a):
             print('  not copied: %s (%s)' % (x["field"], x["reason"]))
         cfg = read_film(d)
         crop, w, h = cfg["video"]["crop"], cfg["video"]["width"], cfg["video"]["height"]
+
+    # last: deinterlacing, which can also be copied from another film, decides the frame rate
+    qpn = write_qpfile(inf["chapters"], output_fps_float(cfg), d / "qpfile.txt")
 
     # plan.txt (does not overwrite an existing one without --force)
     plan_path = d / "plan.txt"

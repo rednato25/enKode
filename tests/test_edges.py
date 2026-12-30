@@ -6,6 +6,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -191,6 +192,48 @@ class Bitrate(unittest.TestCase):
                 os.utime(d / "plot_bitrate.png", (2e9, 2e9))
                 self.assertEqual(charts.bitrate_plots(cfg, d), first)
             self.assertEqual(runs, ["plot_bitrate.png"])
+
+    def test_the_source_is_read_once_for_its_chart_and_its_bitrate(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            source = d / "source.mkv"
+            source.write_bytes(b"source")
+            cfg = {"name": "F", "source": str(source), "info": {"frames": 240, "fps": "24/1"}}
+            read = []
+
+            def series(path, _seconds, _report=None):
+                read.append(path.name)
+                return [20000.0, 30000.0]
+
+            def draw(_values, _title, out):
+                out.write_bytes(b"png %d" % len(read))
+                os.utime(out, (2e9, 2e9))
+                return 1.0, 2.0
+
+            with mock.patch.object(charts, "bitrate_series", side_effect=series), \
+                    mock.patch.object(charts, "source_video_kbps", return_value=None) as tag, \
+                    mock.patch.object(charts, "draw_bitrate", side_effect=draw), contextlib.redirect_stdout(io.StringIO()):
+                self.assertIsNone(charts.source_packet_kbps(cfg, d))
+                charts.bitrate_plots(cfg, d)
+                charts.bitrate_plots(cfg, d)
+                self.assertEqual(charts.source_packet_kbps(cfg, d), 25000.0)
+                self.assertEqual(read, ["source.mkv"])
+                # a chart from before the number was kept: measured once more, the chart stays as it was uploaded
+                (d / charts.SOURCE_BITRATE).unlink()
+                charts.bitrate_plots(cfg, d)
+                self.assertEqual(charts.source_packet_kbps(cfg, d), 25000.0)
+                self.assertEqual((read, (d / "plot_bitrate_source.png").read_bytes()), (["source.mkv"] * 2, b"png 1"))
+                # not needed when the track says its bitrate
+                (d / charts.SOURCE_BITRATE).unlink()
+                tag.return_value = 25000.0
+                charts.bitrate_plots(cfg, d)
+                self.assertEqual(len(read), 2)
+                # another source: a new chart, although the old one is younger than the file
+                tag.return_value = None
+                charts.bitrate_plots(cfg, d)
+                source.write_bytes(b"another cut")
+                charts.bitrate_plots(cfg, d)
+                self.assertEqual((len(read), (d / "plot_bitrate_source.png").read_bytes()), (4, b"png 4"))
 
 
 if __name__ == "__main__":

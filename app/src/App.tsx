@@ -30,7 +30,7 @@ import { useQueueFailures } from "./app/useQueueFailures";
 import { useSidebarModel } from "./app/useSidebarModel";
 import { useSourceCompare } from "./app/useSourceCompare";
 import { useTrayExit } from "./app/useTrayExit";
-import { useSetup } from "./app/useSetup";
+import { useEngineUpdate, useSetupInfo } from "./app/useSetup";
 import { loadToolPathOverrides, saveToolPathOverrides } from "./lib/toolPaths";
 import type { SetupResult } from "./lib/setup";
 import { useVsviewLoad } from "./app/useVsviewLoad";
@@ -39,8 +39,7 @@ import { Sidebar } from "./components/Sidebar";
 import { useToast } from "./components/Toast";
 import { WindowShell } from "./components/WindowShell";
 import { REPOSITORY_URL } from "./lib/appInfo";
-import { IS_DESKTOP, runFilmCommand, type EngineJob } from "./lib/bridge";
-import { setArgs } from "./app/filmCommands";
+import { IS_DESKTOP, type EngineJob } from "./lib/bridge";
 import { TABS } from "./data/fixtures";
 import type { Film } from "./data/types";
 import { supportsCleanup } from "./lib/engineFeatures";
@@ -54,6 +53,7 @@ import type { ReportJob } from "./components/ReportDialog";
 import { getPlatformCapabilities } from "./lib/platform";
 import type { BridgeSettings } from "./lib/settings";
 import { filmLabel } from "./lib/series";
+import { useActiveSubtitleSync } from "./lib/subtitleSyncSession";
 import { useSlowpicsCapture } from "./lib/useSlowpicsCapture";
 import { useToolUpdates } from "./lib/useToolUpdates";
 import { useSettledFilms, useShallowStable } from "./lib/useStable";
@@ -70,6 +70,7 @@ function App() {
   const { pushToast } = useToast();
   const editorMeta = useEditorMeta();
   const anyModalOpen = useAnyModalOpen();
+  const activeSyncs = useActiveSubtitleSync();
   const { dialogs, actions: dialog } = useAppDialogs();
   const settings = useAppSettings();
   const { paths } = settings;
@@ -95,13 +96,17 @@ function App() {
     runningAction,
   });
   const refreshWorkspace = workspace.refresh;
+  const setup = useSetupInfo({ ready: IS_DESKTOP && settings.ready, toolsDir: paths.toolsDir });
   const engineReady = !IS_DESKTOP || workspace.engine.ready;
+  /** Also false while its files are replaced. */
+  const engineUsable = engineReady && !setup.updating;
   const features = useMemo(() => new Set(workspace.engine.info?.features), [workspace.engine.info]);
   const createBesideJobs = features.has("suggest_names");
-  const createBlocked = !engineReady || (busyWithJobs(workspace.jobs, runningAction) && !createBesideJobs);
+  const createBlocked = !engineUsable || (busyWithJobs(workspace.jobs, runningAction) && !createBesideJobs);
   const busy = useShallowStable(busyState({
     desktop: IS_DESKTOP,
     engineReady,
+    engineUpdating: setup.updating,
     runningAction,
     running: slots.running,
     jobs: workspace.jobs,
@@ -145,14 +150,6 @@ function App() {
   });
 
   const mux = useMuxPreflight(paths, selectedFilm);
-  const saveTagsOf = useCallback(
-    async (film: Film, pairs: string[]) => {
-      if (!film.path) return;
-      await runFilmCommand(paths.python, paths.filmPy, setArgs(film.path, pairs));
-      void refreshWorkspace();
-    },
-    [paths.filmPy, paths.python, refreshWorkspace],
-  );
   const creation = useFilmCreation({
     films,
     vsview: paths.vsview,
@@ -173,7 +170,7 @@ function App() {
     slots,
     busy,
     engineReady,
-    createBesideJobs,
+    createBesideJobs: createBesideJobs && !setup.updating,
     selectedFilm,
     paths,
     history,
@@ -184,7 +181,7 @@ function App() {
   });
   const filmCompare = useFilmCompare({
     slots,
-    engineReady,
+    engineReady: engineUsable,
     selectedFilm,
     filmBusy: busy.filmBusy,
     paths,
@@ -237,8 +234,8 @@ function App() {
     view: queue,
     queue: workspace.queue,
     jobs: workspace.jobs,
-    loading: workspace.loading,
-    engineReady,
+    loading: workspace.loading || !setup.settled,
+    engineReady: engineUsable,
     features,
     films,
     selectedFilm,
@@ -254,7 +251,7 @@ function App() {
     controller: creation,
     films,
     workDir: paths.workDir,
-    engineReady,
+    engineReady: engineUsable,
     features,
     startAction,
   });
@@ -277,13 +274,13 @@ function App() {
       pushToast(ENGINE_LEGACY_WARNING);
       return;
     }
-    if (createBlocked) {
+    if (setup.updating || createBlocked) {
       pushToast(busy.blockedReason ?? "Wait for the current job to finish.");
       return;
     }
     // The page below stays as it is; showing the new film asks about unsaved edits.
     dialog.openNewFilm();
-  }, [busy.blockedReason, createBlocked, dialog, engineReady, pushToast]);
+  }, [busy.blockedReason, createBlocked, dialog, engineReady, pushToast, setup.updating]);
   const openSettings = useCallback(() => dialog.openSettings("paths"), [dialog]);
   const openAbout = useCallback(() => {
     dialog.openSettings("about");
@@ -432,7 +429,7 @@ function App() {
   const reloadWorkspace = useCallback(() => void refreshWorkspace(), [refreshWorkspace]);
   const { working, pause, resume, start } = queueControl;
   const queueBar = useShallowStable({
-    busy: working || !engineReady,
+    busy: working || !engineUsable,
     pause,
     resume,
     start,
@@ -445,12 +442,12 @@ function App() {
     else navigation.openBatch(filmIds, "encodes");
   };
   const desktopReady = IS_DESKTOP && settings.ready;
-  const setup = useSetup({
-    ready: desktopReady,
+  useEngineUpdate({
+    setup,
     configured: settings.configured,
     toolsDir: paths.toolsDir,
     // Not "engine ready": an old or broken engine is the one that needs this.
-    idle: !workspace.loading && !busy.jobsRunning && !working,
+    idle: !workspace.loading && !busy.jobsRunning && !working && compareTask === null && activeSyncs.length === 0,
     engineVersion: workspace.engine.info?.version,
     refreshWorkspace,
     pushToast,
@@ -561,7 +558,6 @@ function App() {
       onConfirmStop={control.confirmStop}
       trayExit={trayExit}
       mux={mux}
-      onSaveTags={saveTagsOf}
       leave={leave}
       canSaveEditor={Boolean(editorMeta?.canSave)}
       history={history.entries}
@@ -580,7 +576,7 @@ function App() {
           <NoFilmState
             loading={IS_DESKTOP && (workspace.loading || !settings.ready)}
             configured={settings.configured}
-            setupFolder={setup?.bundled ? setup.suggested : undefined}
+            setupFolder={setup.info?.bundled ? setup.info.suggested : undefined}
             onSetupDone={finishSetup}
             error={IS_DESKTOP ? workspace.error : null}
             createDisabled={createBlocked}
@@ -650,7 +646,7 @@ function App() {
               films={films}
               workDir={paths.workDir}
               busy={queueControl.working}
-              engineReady={engineReady}
+              engineReady={engineUsable}
               runnerActive={Boolean(queue.runner)}
               failures={failures}
               canSettleFailures={queueControl.canSettleFailures}
@@ -675,7 +671,7 @@ function App() {
               films={films}
               queue={workspace.queue}
               paths={paths}
-              engineReady={engineReady}
+              engineReady={engineUsable}
               engineFeatures={features}
               startQueue={queueControl.ensureRunning}
               onOpenFilm={navigation.selectFilm}

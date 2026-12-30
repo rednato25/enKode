@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { cropNumbers, positiveInteger, RESIZE_KERNELS, type VideoDraft } from "../../lib/videoForm";
+import { cropNumbers, positiveInteger, type VideoDraft } from "../../lib/videoForm";
 import { activeSize, sizeForHeight, sizeForWidth, targetAfterCropChange, type Crop } from "../../lib/videoGeometry";
 import { Button } from "../Button";
 import { Field } from "../Field";
@@ -17,7 +17,7 @@ export function GeometryCard({
   draft,
   setDraft,
   check,
-  blockedReason,
+  previewReason,
   onViewSource,
   onPreviewCrop,
 }: GeometryCardProps) {
@@ -99,18 +99,6 @@ export function GeometryCard({
             spellCheck={false}
           />
         </Field>
-        <Field label="Resize" htmlFor="video-resize">
-          <select
-            id="video-resize"
-            className="inp"
-            value={draft.resize}
-            onChange={(event) => setDraft((current) => ({ ...current, resize: event.target.value }))}
-          >
-            {RESIZE_KERNELS.map((kernel) => (
-              <option key={kernel}>{kernel}</option>
-            ))}
-          </select>
-        </Field>
       </div>
       <div className="cropmeta">
         <span>
@@ -140,16 +128,16 @@ export function GeometryCard({
       <div className="cropactions">
         <Button
           size="sm"
-          disabled={Boolean(blockedReason)}
-          title={blockedReason ?? "Open the uncropped picture in VSView."}
+          disabled={Boolean(previewReason)}
+          title={previewReason ?? "Open the uncropped picture in VSView."}
           onClick={onViewSource}
         >
           View source
         </Button>
         <Button
           size="sm"
-          disabled={Boolean(blockedReason) || !crop || !active || !target}
-          title={blockedReason ?? "Compare before and after crop in VSView with the values above. Nothing is saved."}
+          disabled={Boolean(previewReason) || !crop || !active || !target}
+          title={previewReason ?? "Compare before and after crop in VSView with the values above. Nothing is saved."}
           onClick={() => {
             if (crop && target) onPreviewCrop(crop, target.width, target.height, draft.resize);
           }}

@@ -13,7 +13,7 @@ import {
   type DescribeResult,
   type DescriptionDraft,
 } from "./description";
-import { isCurrent, normalText } from "./descriptionText";
+import { isCurrent, normalText, proofLines } from "./descriptionText";
 import { errorText } from "./errors";
 
 export interface DescriptionTools {
@@ -23,6 +23,22 @@ export interface DescriptionTools {
   describe: boolean;
   /** The new text, and the folders it was written to: one, or every episode of a series. */
   onSaved?: (filmDirs: string[], text: string) => void;
+}
+
+/** A chart of the present encode without a slow.pics link (`plots_to_upload` of `film describe --json`). */
+export interface PlotToUpload {
+  dir: string;
+  kind: string;
+  label: string;
+  /** Part of it is already there; the upload goes on from there. */
+  started: boolean;
+}
+
+/** What the upload adds to an answer of the engine. Older engines have neither field. */
+type UploadAnswer = DescribeResult & { plots_to_upload?: PlotToUpload[]; proof_upload_errors?: string[] };
+
+export function plotsToUpload(result: DescribeResult | null): PlotToUpload[] {
+  return (result as UploadAnswer | null)?.plots_to_upload ?? [];
 }
 
 export type SaveState = "saved" | "pending" | "saving" | "error";
@@ -46,6 +62,10 @@ export interface DescriptionState {
   importing: boolean;
   /** Folders of the other episodes, for the next save or import only. */
   importSeries: string[];
+  uploading: boolean;
+  uploadError: string | null;
+  /** Uploaded links that a text edited by hand does not have. */
+  linksToAdd: string[];
 }
 
 export const SAVE_DELAY_MS = 700;
@@ -84,6 +104,9 @@ export class DescriptionSession {
     imported: null,
     importing: false,
     importSeries: [],
+    uploading: false,
+    uploadError: null,
+    linksToAdd: [],
   };
   private listeners = new Set<() => void>();
   private timer: number | undefined;
@@ -370,6 +393,26 @@ export class DescriptionSession {
   private failed(caught: unknown): void {
     this.remember();
     this.set({ save: "error", saveError: errorText(caught, "Could not save the description.").replace(/^ERROR:\s*/, "") });
+  }
+
+  /* ------------------------------------------------------------ plots */
+
+  /** Upload the charts to slow.pics. The only thing here that uploads, and only from its button. */
+  async uploadPlots(): Promise<void> {
+    if (this.state.uploading) return;
+    this.set({ uploading: true, uploadError: null, linksToAdd: [] });
+    try {
+      if (this.dirty() && !(await this.flush())) return;
+      const result = await this.describe(["--upload-plots"]);
+      this.take(result);
+      const failed = (result as UploadAnswer).proof_upload_errors ?? [];
+      const missing = proofLines(result.text).filter((line) => !this.state.text.includes(line));
+      this.set({ uploadError: failed.join(" ") || null, linksToAdd: this.state.mode === "text" ? missing : [] });
+    } catch (caught) {
+      this.set({ uploadError: errorText(caught, "Could not upload the plots.").replace(/^ERROR:\s*/, "") });
+    } finally {
+      this.set({ uploading: false });
+    }
   }
 
   /* ------------------------------------------------------------ text <-> form */

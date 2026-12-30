@@ -65,7 +65,7 @@ class Flow:
             shutil.copyfile(source, self.tools / name)
         for name in ("engine", "_engines", "vs"):
             shutil.copytree(DEV / name, self.engine / name, ignore=shutil.ignore_patterns("__pycache__"))
-        for name in ("film.py", "film_notify.py", "description_template.txt", "compare-tool.ps1"):
+        for name in ("film.py", "film_notify.py", "description_template.txt", "compare_tool.py"):
             shutil.copyfile(DEV / name, self.engine / name)
         t = self.tools
         (self.engine / "tool_paths.json").write_text(json.dumps({

@@ -5,6 +5,7 @@ import { Button } from "../components/Button";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/Icon";
+import { Menu, type MenuItem } from "../components/Menu";
 import { SubsBulkDialog } from "../components/subtitles/SubsBulkDialog";
 import { SyncPanel, useSubtitleSync, type SyncTools } from "../components/subtitles/SyncPanel";
 import { SubtitleTable } from "../components/subtitles/SubtitleTable";
@@ -134,6 +135,24 @@ function SubsForm({
   const canShift = (delta: -1 | 1) =>
     !filtering && !busy && shiftRows(order, selected, delta).some((index, position) => index !== order[position]);
 
+  const checking = sync.working === "check";
+  const readFolder = () => (fileTracks ? setConfirmDiscover(true) : onDiscover());
+  const folderTitle = locked ?? (files ? "Read the files in the subs folder again." : "The subs folder is empty.");
+  const sources: MenuItem[] = [
+    { label: "Import from source", onSelect: onImportSource, disabled: Boolean(locked), title: locked ?? "Add the subtitle tracks of the source." },
+    { label: `Read subs folder (${files})`, onSelect: readFolder, disabled: Boolean(locked) || !files, title: folderTitle },
+    ...(sync.supported
+      ? [
+          {
+            label: checking ? "Checking sync…" : "Check sync",
+            onSelect: () => void sync.check(),
+            disabled: Boolean(locked) || !tracks.length || sync.working !== null,
+            title: locked ?? "Measure every subtitle file against the sound of the film. Nothing is changed.",
+          },
+        ]
+      : []),
+  ];
+
   return (
     <div className="subsbody">
       <div className="subshead">
@@ -144,32 +163,7 @@ function SubsForm({
           </div>
         </div>
         <div className="subsactions">
-          <Button
-            variant="ghost"
-            disabled={Boolean(locked)}
-            title={locked ?? "Add the subtitle tracks of the source."}
-            onClick={onImportSource}
-          >
-            Import from source
-          </Button>
-          <Button
-            variant="ghost"
-            disabled={Boolean(locked) || !files}
-            title={locked ?? (files ? "Read the files in the subs folder again." : "The subs folder is empty.")}
-            onClick={() => (fileTracks ? setConfirmDiscover(true) : onDiscover())}
-          >
-            Read subs folder ({files})
-          </Button>
-          {sync.supported ? (
-            <Button
-              variant="ghost"
-              disabled={Boolean(locked) || !tracks.length || sync.working !== null}
-              title={locked ?? "Measure every subtitle file against the sound of the film. Nothing is changed."}
-              onClick={() => void sync.check()}
-            >
-              {sync.working === "check" ? "Checking…" : "Check sync"}
-            </Button>
-          ) : null}
+          {tracks.length ? <Menu label="Add or check subtitles" text="Add / check" items={sources} /> : null}
           <Button variant="ghost" disabled={busy || !dirty} onClick={discard}>
             Discard
           </Button>
@@ -259,7 +253,7 @@ function SubsForm({
               <span className="note" role="status">
                 {filtering
                   ? `${visible.length} of ${tracks.length} shown. Clear the filter to reorder.`
-                  : "Enter: next row. Ctrl+Space: include. Alt+Up/Down: move the selected rows."}
+                  : "Click a row to select it, with Shift or Ctrl for more. Alt+Up/Down moves the selection."}
               </span>
             )}
           </div>
@@ -285,6 +279,16 @@ function SubsForm({
           icon="info"
           title="No subtitles"
           description="Put files into the subs folder of the film and read it, or import the tracks of the source."
+          action={
+            <>
+              <Button disabled={Boolean(locked)} title={locked} onClick={onImportSource}>
+                Import from source
+              </Button>
+              <Button disabled={Boolean(locked) || !files} title={folderTitle} onClick={readFolder}>
+                Read subs folder ({files})
+              </Button>
+            </>
+          }
         />
       )}
 

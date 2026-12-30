@@ -1,4 +1,4 @@
-import { DITHERS, PRESETS } from "../../lib/videoForm";
+import { PRESETS } from "../../lib/videoForm";
 import { Field } from "../Field";
 import { Segmented } from "../Segmented";
 import type { VideoCardProps } from "./types";
@@ -40,7 +40,7 @@ export function RateCard({ draft, setDraft }: VideoCardProps) {
             />
           </Field>
         )}
-        <Field label="Preset" htmlFor="video-preset">
+        <Field label="Preset" htmlFor="video-preset" className="span2">
           <select
             id="video-preset"
             className="inp"
@@ -51,33 +51,6 @@ export function RateCard({ draft, setDraft }: VideoCardProps) {
               <option key={preset}>{preset}</option>
             ))}
           </select>
-        </Field>
-        <Field label="Dither" htmlFor="video-dither">
-          <select
-            id="video-dither"
-            className="inp"
-            value={draft.dither}
-            onChange={(event) => set({ dither: event.target.value })}
-          >
-            {DITHERS.map((dither) => (
-              <option key={dither}>{dither}</option>
-            ))}
-          </select>
-        </Field>
-        <Field
-          label="Extra flags"
-          htmlFor="video-extra"
-          className="span2"
-          info="Added after the tune, so they win. Advanced settings has a full editor."
-        >
-          <input
-            id="video-extra"
-            className="inp"
-            value={draft.x265Extra}
-            onChange={(event) => set({ x265Extra: event.target.value })}
-            placeholder="for example --deblock -2:-2"
-            spellCheck={false}
-          />
         </Field>
       </div>
     </section>

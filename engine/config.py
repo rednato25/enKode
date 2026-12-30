@@ -62,7 +62,7 @@ TUNE_NOTES = {
     "psy-rdoq": '1.0-1.2 normal; 1.4-1.8 keeps grain (costs bitrate)',
     "ipratio": '1.4 normal; 1.2-1.3 for heavy grain or old film',
     "pbratio": '1.3 normal; 1.1-1.2 when B-frames lose grain',
-    "bframes": '12 normal; changes speed, not quality',
+    "bframes": '12 normal',
     "ref": "5; don't change it",
 }
 TUNE_NOTES_X264 = {
@@ -71,7 +71,7 @@ TUNE_NOTES_X264 = {
     "psy-rd": '1.0:0.0 normal; 1.1-1.3 for grain or fine detail',
     "ipratio": '1.3 normal; lower = better I-frames, higher bitrate',
     "pbratio": '1.2 normal; 1.1 when B-frames lose grain',
-    "bframes": '8 normal; changes speed, not quality',
+    "bframes": '8 normal; 10-12 when more than 5% of the runs of B-frames reach the limit (Tests shows it)',
     "ref": "4; don't change it",
 }
 
@@ -313,7 +313,7 @@ FILM_COMMENTS = [
                                  if k["hdr"] and k["codec"] == "x265" else None),
     (r'^( +)"cll_mode": ', lambda k: 'full: complete pass over the encode chain (hours); source: source/RPU metadata (fast); off: none'
                                  if k["hdr"] else None),
-    (r'^( +)"subs": \[', 'subs tracks {file, lang, name, default, forced}; empty = mux takes them from subs\\ by name'),
+    (r'^( +)"subs": \[', 'subs tracks {file, lang, name, default, forced}; empty = mux takes them from subs\\ by name, unless subs_removed'),
 ]
 
 

@@ -5,10 +5,12 @@ import hashlib
 import contextlib
 import io
 import json
+import os
 import sys
 import tempfile
 import threading
 import unittest
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
@@ -58,95 +60,73 @@ class ProofStore(unittest.TestCase):
         (self.d / "plot_bitrate.png").write_bytes(b"encode-bitrate-graph-b")
         self.assertNotEqual(before, proofs.fingerprint(proofs.proof_groups(self.d)["bitrate"]))
 
-    def test_missing_proofs_are_uploaded_once_and_stored_in_film_json(self):
-        calls = []
-        def uploader(kind, groups, name, browser_id, timeout):
-            calls.append((kind, name, browser_id, timeout, [p.name for _, a, b in groups for p in (a, b)]))
-            return {"url": "https://slow.pics/c/fake%s" % kind, "key": "fake%s" % kind}
-        release = self.release()
-        self.assertEqual(proofs.ensure_proof_links(release, uploader=uploader, timeout=7), [])
-        self.assertEqual(len(calls), 1)
-        self.assertEqual(calls[0][0], "bitrate")
-        self.assertEqual(calls[0][1], "Film.1990.1080p.BluRay.x264-GRP")
-        self.assertEqual(calls[0][3], 7)
-        self.assertEqual(calls[0][4], ["plot_bitrate_source.png", "plot_bitrate.png"])
-        cfg = read_film(self.d)
-        entry = cfg["links"]["proofs"]["bitrate"]
-        self.assertEqual(entry["url"], "https://slow.pics/c/fakebitrate")
-        self.assertEqual(entry["key"], "fakebitrate")
-        self.assertEqual(entry["fingerprint"], proofs.fingerprint(self.groups["bitrate"]))
-        self.assertTrue(entry["at"].endswith("Z"))
-        self.assertEqual(cfg["links"]["proofs_browser_id"], calls[0][2])
-        self.assertEqual(proofs.proof_lines(release), [
-            "[color=#1abc9c]▲[/color] [url=https://slow.pics/c/fakebitrate]Bitrate Source vs Encode[/url] [color=#1abc9c]▲[/color]",
-        ])
+    def store(self, kind, url):
+        update_film(self.d, lambda cfg: cfg["links"].setdefault("proofs", {}).update(
+            {kind: {"url": url, "fingerprint": proofs.fingerprint(proofs.proof_groups(self.d)[kind])}}))
 
-        again = self.release()
-        self.assertEqual(proofs.ensure_proof_links(again, uploader=uploader), [])
-        self.assertEqual(len(calls), 1)
-        self.assertEqual(proofs.proof_links_for(read_film(self.d), self.d), [("bitrate", "https://slow.pics/c/fakebitrate")])
+    def linked(self):
+        return proofs.proof_links_for(read_film(self.d), self.d)
 
-        (self.d / "plot_bitrate.png").write_bytes(b"new encode graph")
-        third = self.release()
-        self.assertEqual(proofs.ensure_proof_links(third, uploader=uploader), [])
-        self.assertEqual(len(calls), 2)
-        self.assertEqual(calls[1][2], calls[0][2])
-        self.assertEqual(read_film(self.d)["links"]["proofs"]["bitrate"]["fingerprint"],
-                         proofs.fingerprint(proofs.proof_groups(self.d)["bitrate"]))
-
-    def test_plots_upload_before_bitrate(self):
-        (self.d / "plot_dv_source.png").write_bytes(b"dv source")
-        (self.d / "plot_dv.png").write_bytes(b"dv encode")
-        kinds = []
-        def uploader(kind, groups, name, browser_id, timeout):
-            kinds.append(kind)
-            return {"url": "https://slow.pics/c/%s" % kind, "key": kind}
-        release = self.release()
-        self.assertEqual(proofs.ensure_proof_links(release, uploader=uploader), [])
-        self.assertEqual(kinds, ["plots", "bitrate"])
-        self.assertEqual([url for _, url in proofs.proof_links_for(read_film(self.d), self.d)],
-                         ["https://slow.pics/c/plots", "https://slow.pics/c/bitrate"])
-        self.assertEqual(proofs.proof_lines(release), [
-            "[color=#f1c40f]★[/color] [url=https://slow.pics/c/plots]Plots Source vs Encode[/url] [color=#f1c40f]★[/color]",
-            "[color=#1abc9c]▲[/color] [url=https://slow.pics/c/bitrate]Bitrate Source vs Encode[/url] [color=#1abc9c]▲[/color]",
-        ])
-
-    def test_a_failed_upload_keeps_the_old_state_and_returns_the_problem(self):
-        def uploader(kind, groups, name, browser_id, timeout):
-            raise proofs.ProofUploadError("offline")
-        release = self.release()
-        errors = proofs.ensure_proof_links(release, uploader=uploader)
-        self.assertEqual(len(errors), 1)
-        self.assertIn("Bitrate", errors[0])
-        self.assertIn("offline", errors[0])
-        self.assertEqual(read_film(self.d)["links"], {})
-        self.assertEqual(proofs.proof_lines(release), [])
-
-    def test_stored_link_is_hidden_when_its_files_are_gone(self):
-        def uploader(kind, groups, name, browser_id, timeout):
-            return {"url": "https://slow.pics/c/bitrate1", "key": "bitrate1"}
-        release = self.release()
-        proofs.ensure_proof_links(release, uploader=uploader)
+    def test_a_stored_link_is_shown_only_for_its_own_files(self):
+        self.store("bitrate", "https://slow.pics/c/bitrate1")
+        self.assertEqual(proofs.proof_lines(self.release()), [
+            "[color=#1abc9c]▲[/color] [url=https://slow.pics/c/bitrate1]Bitrate Source vs Encode[/url] [color=#1abc9c]▲[/color]"])
         (self.d / "plot_bitrate_source.png").unlink()
         self.assertEqual(proofs.proof_lines(self.release()), [])
 
+    # ---------------------------------------------------- the plots of an encode that was replaced
+    def state(self, encoded, muxed, at):
+        (self.d / "encode.json").write_text(json.dumps({"started": "x", "finished": encoded}), encoding="utf-8")
+        (self.d / "mux.json").write_text(json.dumps({
+            "encode_finished": muxed, "at": datetime.fromtimestamp(at).strftime("%Y-%m-%d %H:%M:%S")}), encoding="utf-8")
+
+    def test_a_plot_belongs_to_the_encode_in_the_final(self):
+        made = (self.d / "plot_bitrate.png").stat().st_mtime
+        self.store("bitrate", "https://slow.pics/c/bitrate1")
+        cases = (("made after the mux of this encode", "B", "B", made - 60, True),
+                 ("the film was encoded again, not muxed yet", "C", "B", made - 60, False),
+                 ("it is being encoded again", None, "B", made - 60, False),
+                 ("muxed again, the plot is still the one from before", "C", "C", made + 60, False))
+        for what, encoded, muxed, at, shown in cases:
+            with self.subTest(what):
+                self.state(encoded, muxed, at)
+                self.assertEqual(bool(self.linked()), shown)
+                self.assertEqual(bool(proofs.proof_groups(self.d)), shown)
+
+    def test_without_a_mux_record_the_encoder_log_decides(self):
+        self.store("bitrate", "https://slow.pics/c/bitrate1")
+        made = (self.d / "plot_bitrate.png").stat().st_mtime
+        log = self.d / "x264.log"
+        log.write_text("log", encoding="utf-8")
+        for stamp, shown in ((made - 60, True), (made + 60, False)):
+            os.utime(log, (stamp, stamp))
+            self.assertEqual(bool(self.linked()), shown)
+
 
 class SlowPicsUpload(unittest.TestCase):
+    """Uploads against a small copy of the slow.pics upload API on this computer."""
+    KEYS = ("AbCdEfGh", "SeCoNd22", "ThIrD333")
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix="enkode-proof-http-")
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
-        self.source = self.root / "plot_bitrate_source.png"
-        self.encode = self.root / "plot_bitrate.png"
+        self.d = Path(tmp.name)
+        (self.d / "film.json").write_text(dump_film({"name": "Film.1990.1080p.BluRay.x264-GRP", "links": {}}), encoding="utf-8")
+        self.source = self.d / "plot_bitrate_source.png"
+        self.encode = self.d / "plot_bitrate.png"
         self.source.write_bytes(b"\x89PNG source graph")
         self.encode.write_bytes(b"\x89PNG encode graph")
         self.seen = []
-        self.state = SimpleNamespace(collection=None, images=[], token="xsrf-test-token")
+        self.collections = []
+        self.images = []
+        self.answers = []           # status codes for the next images; 200 when empty
+        self.token = "xsrf-test-token"
         owner = self
 
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *args):
                 pass
+
             def reply(self, code, body=b"", headers=None):
                 self.send_response(code)
                 for key, value in (headers or {}).items():
@@ -154,27 +134,33 @@ class SlowPicsUpload(unittest.TestCase):
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
+
             def do_GET(self):
                 owner.seen.append(("GET", self.path, self.headers.get("Cookie", ""), b""))
                 if self.path == "/comparison":
                     self.reply(200, b"<html>ok</html>", {"Set-Cookie": "XSRF-TOKEN=xsrf-test-token; Path=/"})
                 else:
                     self.reply(404)
+
             def do_POST(self):
                 raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
                 owner.seen.append(("POST", self.path, self.headers.get("Cookie", ""), raw))
-                if self.headers.get("X-XSRF-TOKEN") != owner.state.token:
+                if self.headers.get("X-XSRF-TOKEN") != owner.token:
                     self.reply(419, b"no csrf")
-                    return
-                if self.path == "/upload/comparison":
-                    owner.state.collection = parse.parse_qs(raw.decode("utf-8"))
+                elif self.path == "/upload/comparison":
+                    owner.collections.append(parse.parse_qs(raw.decode("utf-8")))
+                    n = len(owner.collections)
                     self.reply(200, json.dumps({
-                        "collectionUuid": "collection-uuid", "key": "AbCdEfGh",
-                        "images": [["image-source-uuid", "image-encode-uuid"]], "completeImageUuids": [],
-                    }).encode())
-                elif self.path in ("/upload/image/image-source-uuid", "/upload/image/image-encode-uuid"):
-                    owner.state.images.append((self.path, self.headers.get("Content-Type", ""), raw))
-                    self.reply(200, b"OK")
+                        "collectionUuid": "collection-%d" % n, "key": owner.KEYS[n - 1],
+                        "images": [["source-%d" % n, "encode-%d" % n]], "completeImageUuids": []}).encode())
+                elif self.path.startswith("/upload/image/"):
+                    code = owner.answers.pop(0) if owner.answers else 200
+                    if code == "complete":
+                        self.reply(400, b"", {"X-Error-Message": "IMAGE_IS_COMPLETE"})
+                        return
+                    if code == 200:
+                        owner.images.append((self.path.rsplit("/", 1)[-1], raw))
+                    self.reply(code, b"OK" if code == 200 else b"busy")
                 else:
                     self.reply(404)
 
@@ -185,43 +171,130 @@ class SlowPicsUpload(unittest.TestCase):
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
         self.base = "http://127.0.0.1:%d" % self.server.server_address[1]
+        for patcher in (mock.patch.object(proofs, "BASE_URL", self.base), mock.patch.object(proofs.time, "sleep")):
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
-    def test_upload_posts_the_comparison_and_both_images(self):
-        groups = proofs.proof_groups(self.root)["bitrate"]
-        answer = proofs.upload_proof("bitrate", groups, "Film.1990.1080p.BluRay.x264-GRP", "browser-uuid",
-                                     timeout=7, base_url=self.base)
-        self.assertEqual(answer, {"url": self.base + "/c/AbCdEfGh", "key": "AbCdEfGh"})
-        self.assertEqual([x[0] for x in self.seen], ["GET", "POST", "POST", "POST"])
-        self.assertEqual(self.seen[0][1], "/comparison")
-        self.assertIn("BROWSER-ID=browser-uuid", self.seen[1][2])
+    def upload(self):
+        cfg, errors = proofs.upload_film_proofs(read_film(self.d), self.d)
+        self.assertEqual(cfg, read_film(self.d))
+        return errors
+
+    def links(self):
+        return read_film(self.d)["links"]
+
+    def test_the_comparison_and_both_images_are_sent_and_the_link_is_kept(self):
+        self.assertEqual(self.upload(), [])
+        self.assertEqual([x[:2] for x in self.seen], [("GET", "/comparison"), ("POST", "/upload/comparison"),
+                                                      ("POST", "/upload/image/source-1"), ("POST", "/upload/image/encode-1")])
+        links = self.links()
+        browser = links["proofs_browser_id"]
+        self.assertIn("BROWSER-ID=" + browser, self.seen[1][2])
         self.assertIn("XSRF-TOKEN=xsrf-test-token", self.seen[1][2])
-        sent = self.state.collection
-        self.assertEqual(sent["collectionName"], ["Film.1990.1080p.BluRay.x264-GRP - Bitrate"])
-        self.assertEqual(sent["comparisons[0].name"], ["Bitrate Source vs Encode"])
-        self.assertEqual(sent["comparisons[0].images[0].name"], ["Source"])
-        self.assertEqual(sent["comparisons[0].images[1].name"], ["Encode"])
-        self.assertEqual(sent["comparisons[0].images[0].hashSum"], [hashlib.sha256(self.source.read_bytes()).hexdigest()])
-        self.assertEqual(sent["comparisons[0].images[1].hashSum"], [hashlib.sha256(self.encode.read_bytes()).hexdigest()])
-        self.assertEqual(sent["public"], ["false"])
-        self.assertEqual(sent["visibility"], ["LINK_ONLY"])
-        self.assertEqual(sent["optimizeImages"], ["true"])
-        self.assertEqual(sent["browserId"], ["browser-uuid"])
-        for call in self.seen[2:]:
-            self.assertIn(b'name="browserId"\r\n\r\nbrowser-uuid', call[3])
-            self.assertIn(b'name="collectionUuid"\r\n\r\ncollection-uuid', call[3])
-        self.assertEqual([x[0] for x in self.state.images],
-                         ["/upload/image/image-source-uuid", "/upload/image/image-encode-uuid"])
-        self.assertIn(b"\x89PNG source graph", self.state.images[0][2])
-        self.assertIn(b"\x89PNG encode graph", self.state.images[1][2])
-        self.assertTrue(self.state.images[0][1].startswith("multipart/form-data; boundary=----enKodeProof"))
+        sent = self.collections[0]
+        for key, value in (("collectionName", "Film.1990.1080p.BluRay.x264-GRP - Bitrate"),
+                           ("comparisons[0].name", "Bitrate Source vs Encode"),
+                           ("comparisons[0].images[0].name", "Source"), ("comparisons[0].images[1].name", "Encode"),
+                           ("comparisons[0].images[0].hashSum", hashlib.sha256(self.source.read_bytes()).hexdigest()),
+                           ("comparisons[0].images[1].hashSum", hashlib.sha256(self.encode.read_bytes()).hexdigest()),
+                           ("public", "false"), ("visibility", "LINK_ONLY"), ("browserId", browser)):
+            self.assertEqual(sent[key], [value])
+        for (_name, raw), graph in zip(self.images, (b"\x89PNG source graph", b"\x89PNG encode graph")):
+            self.assertIn(b'name="browserId"\r\n\r\n' + browser.encode(), raw)
+            self.assertIn(b'name="collectionUuid"\r\n\r\ncollection-1', raw)
+            self.assertIn(graph, raw)
+        entry = links["proofs"]["bitrate"]
+        self.assertEqual((entry["url"], entry["key"]), (self.base + "/c/AbCdEfGh", "AbCdEfGh"))
+        self.assertTrue(entry["at"].endswith("Z"))
+        self.assertNotIn("proofs_uploading", links)
+        self.assertEqual(proofs.plots_to_upload(read_film(self.d), self.d), [])
 
-    def test_upload_reports_http_errors_as_proof_errors(self):
-        self.state.token = "another-token"
-        groups = proofs.proof_groups(self.root)["bitrate"]
-        with self.assertRaises(proofs.ProofUploadError) as caught:
-            proofs.upload_proof("bitrate", groups, "Film", "browser", timeout=7, base_url=self.base)
-        self.assertIn("419", str(caught.exception))
+    def test_the_same_files_are_never_uploaded_twice(self):
+        self.upload()
+        self.assertEqual(self.upload(), [])
+        self.assertEqual(len(self.collections), 1)
+        self.encode.write_bytes(b"\x89PNG of another encode")
+        self.assertEqual([x["kind"] for x in proofs.plots_to_upload(read_film(self.d), self.d)], ["bitrate"])
+        self.assertEqual(self.upload(), [])
+        self.assertEqual(len(self.collections), 2)
+        self.assertEqual(self.links()["proofs"]["bitrate"]["key"], "SeCoNd22")
+        self.assertEqual(self.collections[0]["browserId"], self.collections[1]["browserId"])
 
+    def test_a_failed_image_is_sent_again(self):
+        self.answers = [503, 200, 200]
+        self.assertEqual(self.upload(), [])
+        self.assertEqual([name for name, _raw in self.images], ["source-1", "encode-1"])
+        self.assertEqual(len(self.collections), 1)
+
+    def test_a_stopped_upload_goes_on_in_the_same_collection(self):
+        self.answers = [200, 503, 503, 503]
+        errors = self.upload()
+        self.assertEqual(len(errors), 1)
+        self.assertIn("Bitrate", errors[0])
+        self.assertIn("503", errors[0])
+        links = self.links()
+        self.assertNotIn("proofs", links)                        # no link to a page with a missing picture
+        self.assertEqual(proofs.proof_links_for(read_film(self.d), self.d), [])
+        self.assertEqual((links["proofs_uploading"]["bitrate"]["key"], links["proofs_uploading"]["bitrate"]["done"]),
+                         ("AbCdEfGh", ["source-1"]))
+        self.assertEqual([(x["kind"], x["started"]) for x in proofs.plots_to_upload(read_film(self.d), self.d)], [("bitrate", True)])
+
+        self.answers = ["complete"]                              # it had arrived, only the answer was lost
+        self.assertEqual(self.upload(), [])
+        self.assertEqual(len(self.collections), 1)
+        self.assertEqual([name for name, _raw in self.images], ["source-1"])
+        self.assertEqual(self.links()["proofs"]["bitrate"]["key"], "AbCdEfGh")
+        self.assertNotIn("proofs_uploading", self.links())
+
+    def test_the_collection_is_known_before_the_first_image_is_sent(self):
+        class Stopped(BaseException):
+            pass
+
+        with mock.patch.object(proofs.SlowPics, "send", side_effect=Stopped):
+            with self.assertRaises(Stopped):
+                self.upload()
+        self.assertEqual(self.upload(), [])
+        self.assertEqual((len(self.collections), len(self.images)), (1, 2))
+
+    def test_plots_that_changed_after_a_stopped_upload_get_their_own_collection(self):
+        self.answers = [503] * 3
+        self.upload()
+        self.encode.write_bytes(b"\x89PNG of another encode")
+        self.assertEqual(self.upload(), [])
+        self.assertEqual(self.links()["proofs"]["bitrate"]["key"], "SeCoNd22")
+
+    def test_a_refused_upload_keeps_the_old_state(self):
+        self.token = "another-token"
+        errors = self.upload()
+        self.assertIn("419", errors[0])
+        self.assertEqual({k for k in self.links()} - {"proofs_browser_id"}, set())
+        self.assertEqual(len([x for x in self.seen if x[0] == "POST"]), 1)
+
+    def test_a_second_upload_beside_a_running_one_is_refused(self):
+        done = []
+        real = proofs.SlowPics.send
+
+        def send(client, *args):
+            if not done:
+                done.append(None)
+                with mock.patch.object(proofs, "UPLOAD_WAIT", 0):
+                    thread = threading.Thread(target=lambda: done.append(proofs.upload_film_proofs(read_film(self.d), self.d)[1]))
+                    thread.start()
+                    thread.join()
+            return real(client, *args)
+
+        with mock.patch.object(proofs.SlowPics, "send", send):
+            self.assertEqual(self.upload(), [])
+        self.assertIn("in use", done[1][0])
+        self.assertEqual(len(self.collections), 1)
+
+    def test_plots_come_before_the_bitrate(self):
+        (self.d / "plot_dv_source.png").write_bytes(b"dv source")
+        (self.d / "plot_dv.png").write_bytes(b"dv encode")
+        self.assertEqual(self.upload(), [])
+        self.assertEqual([url.rsplit("/", 1)[-1] for _kind, url in proofs.proof_links_for(read_film(self.d), self.d)],
+                         ["AbCdEfGh", "SeCoNd22"])
+        self.assertEqual(self.collections[0]["comparisons[0].name"], ["Plots Source vs Encode - Dolby Vision"])
 
 class ReupscaledProof(unittest.TestCase):
     def setUp(self):
@@ -254,12 +327,13 @@ class ReupscaledProof(unittest.TestCase):
         self.assertEqual(run.call_count, 1)
         cmd = run.call_args.args[0]
         joined = " ".join(cmd)
-        self.assertIn("-Width 3840", joined)
-        self.assertIn("-OutDir %s" % (self.d / "reupscaled"), joined)
-        self.assertIn(str(self.source) + "|Source", joined)
-        self.assertIn(str(self.final) + "|Encode (reupscaled)", joined)
-        self.assertIn("-Crop 0,0,0,0", joined)
-        self.assertIn("-CropFirst", joined)
+        self.assertEqual(Path(cmd[1]).name, "compare_tool.py")
+        self.assertIn("--width 3840", joined)
+        self.assertIn("--out-dir %s" % (self.d / "reupscaled"), joined)
+        self.assertIn("--input %s|Source --input %s|Encode (reupscaled)" % (self.source, self.final), joined)
+        self.assertIn("--crop 0,0,0,0", joined)
+        self.assertIn("--crop-first", cmd)
+        self.assertNotIn("--no-open", cmd)
         self.assertTrue((self.d / "reupscaled").is_dir())
 
     def test_crop_is_applied_before_the_reupscale(self):
@@ -268,10 +342,10 @@ class ReupscaledProof(unittest.TestCase):
             proofs.cmd_reupscaled(self.args(no_tonemap=True, no_labels=True))
         cmd = run.call_args.args[0]
         joined = " ".join(cmd)
-        self.assertIn("-Width 3836", joined)
-        self.assertIn("-Crop 4,4,2,2", joined)
-        self.assertIn("-NoTonemap", cmd)
-        self.assertIn("-NoLabels", cmd)
+        self.assertIn("--width 3836", joined)
+        self.assertIn("--crop 4,4,2,2", joined)
+        self.assertIn("--no-tonemap", cmd)
+        self.assertIn("--no-labels", cmd)
 
     def test_refuses_a_release_the_same_size_as_its_source(self):
         self.write_config(info=(1920, 1080), video=(1920, 1080))

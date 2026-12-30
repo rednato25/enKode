@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 
-/** Explorer-style selection over the visible rows: click, Ctrl-click, Shift-click, checkboxes. */
+/** Explorer-style selection over the visible rows: click, Ctrl-click, Shift-click, Ctrl+A. */
 export function useRowSelection(visible: readonly number[]) {
   const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());
   const [anchor, setAnchor] = useState<number | null>(null);
@@ -44,13 +44,9 @@ export function useRowSelection(visible: readonly number[]) {
       else setSelected(new Set([row]));
       setAnchor(row);
     },
-    check: (row: number, on: boolean, shift: boolean) => {
-      change(shift ? range(row) : [row], on);
-      if (!shift || anchor === null) setAnchor(row);
-    },
-    checkAll: (on: boolean) => {
-      change(visible, on);
-      setAnchor(on ? (visible[0] ?? null) : null);
+    all: () => {
+      setSelected(new Set(visible));
+      setAnchor(visible[0] ?? null);
     },
   };
 }

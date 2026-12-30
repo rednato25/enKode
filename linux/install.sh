@@ -83,17 +83,43 @@ if [ -n "$group" ]; then printf '{"%s": "any"}\n' "$group" >"$tools/groups.json"
 
 # ---------------------------------------------------------------- downloads
 get() { curl -fL --retry 5 --retry-all-errors --connect-timeout 20 --speed-limit 1024 --speed-time 20 -sS -o "$2" "$1" || fail "could not download $1"; }
-# asset REPOSITORY PATTERN: address of a file of the newest release
+# asset REPOSITORY PATTERN: "address digest" of a file of the newest release; the digest is empty when GitHub has none
 asset() {
   local list
   list=$(curl -fsSL --retry 3 "https://api.github.com/repos/$1/releases/latest") || fail "GitHub did not answer for $1; try again later"
-  grep -o '"browser_download_url": *"[^"]*"' <<<"$list" | cut -d'"' -f4 | awk -v wanted="$2" '$0 ~ wanted && !found { print; found = 1 } END { exit !found }' || fail "$1 has no file for Linux"
+  grep -oE '"(digest|browser_download_url)": *("[^"]*"|null)' <<<"$list" | awk -F'"' -v wanted="$2" '
+    $2 == "digest" { digest = $4; next }
+    $4 ~ wanted && !found { print $4, digest; found = 1 }
+    { digest = "" }
+    END { exit !found }' || fail "$1 has no file for Linux"
+}
+# verify FILE NAME [DIGEST]: the pinned checksum decides, else the digest of GitHub
+verify() {
+  local wanted digest=${3:-}
+  wanted=$(awk -v name="$2" '$1 !~ /^#/ && $2 == name { print $1; exit }' "$here/downloads.sha256")
+  if [ -z "$wanted" ] && [[ $digest =~ ^sha256:([0-9a-fA-F]{64})$ ]]; then wanted=${BASH_REMATCH[1],,}; fi
+  if [ -z "$wanted" ]; then
+    rm -f "$1"
+    fail "there is no checksum for $2, neither on GitHub nor in downloads.sha256, so it was not installed; a newer enKode may have it"
+  fi
+  if [ "$(sha256sum <"$1" | cut -d" " -f1)" != "$wanted" ]; then
+    rm -f "$1"
+    fail "the download of $2 is damaged or was changed (wrong SHA-256); try again"
+  fi
+}
+# fetch REPOSITORY PATTERN FILE: a checked file of the newest release
+fetch() {
+  local found url
+  found=$(asset "$1" "$2")
+  url=${found%% *}
+  get "$url" "$3"
+  verify "$3" "${url##*/}" "${found#* }"
 }
 temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT
 
 say "Python, VapourSynth and VSView (about 700 MB the first time)"
-get "$(asset astral-sh/uv 'uv-x86_64-unknown-linux-gnu[.]tar[.]gz$')" "$temp/uv.tar.gz"
+fetch astral-sh/uv 'uv-x86_64-unknown-linux-gnu[.]tar[.]gz$' "$temp/uv.tar.gz"
 tar -xzf "$temp/uv.tar.gz" -C "$temp"
 install -m 755 "$temp/uv-x86_64-unknown-linux-gnu/uv" "$tools/bin/uv"
 export UV_PYTHON_INSTALL_DIR=$tools/python UV_NO_CONFIG=1
@@ -105,17 +131,23 @@ placebo=$(find "$tools/venv/lib" -name 'libvs_placebo*.so' -print -quit)
 if [ -n "$placebo" ]; then ln -sfn "$placebo" "$tools/vsplugins/libvs_placebo.so"; fi
 
 say "Audio tools (deew, dee_shim, truehdd, ffmpeg)"
-get https://github.com/pcrlnd/deew/releases/latest/download/deew "$temp/deew"
+# deew can get the others itself (-gt), but it also takes files without a checksum.
+fetch pcrlnd/deew '/deew$' "$temp/deew"
+fetch truehdd/dee-shim 'linux-x86_64[.]tar[.]gz$' "$temp/dee_shim.tar.gz"
+fetch truehdd/truehdd 'x86_64-unknown-linux-musl[.]tar[.]gz$' "$temp/truehdd.tar.gz"
+fetch harletty/harletty-bridge '/harletty-cli-.*linux-x86_64[.]zip$' "$temp/harletty.zip"
+mkdir "$temp/audio"
+tar -xzf "$temp/dee_shim.tar.gz" -C "$temp/audio"
+tar -xzf "$temp/truehdd.tar.gz" -C "$temp/audio"
+unzip -qo "$temp/harletty.zip" -d "$temp/audio"
 install -m 755 "$temp/deew" "$tools/audio/deew"
-(cd "$tools/audio" && ./deew -np -gt) >"$temp/deew.log" 2>&1 || tail -n 5 "$temp/deew.log"
-# deew takes FFmpeg from a release that is not always there; the same builds have dated releases too.
+for name in dee_shim truehdd harletty; do install -m 755 "$(find "$temp/audio" -type f -name "$name" -print -quit)" "$tools/audio/$name"; done
 if [ ! -x "$tools/audio/ffmpeg" ] || [ ! -x "$tools/audio/ffprobe" ]; then
-  get "$(asset BtbN/FFmpeg-Builds 'ffmpeg-n(9|[1-9][0-9])[.].*linux64-gpl-[0-9.]+[.]tar[.]xz$')" "$temp/ffmpeg.tar.xz"
+  fetch BtbN/FFmpeg-Builds 'ffmpeg-n(9|[1-9][0-9])[.].*linux64-gpl-[0-9.]+[.]tar[.]xz$' "$temp/ffmpeg.tar.xz"
   mkdir "$temp/ffmpeg"
   tar -xJf "$temp/ffmpeg.tar.xz" -C "$temp/ffmpeg"
   for name in ffmpeg ffprobe; do install -m 755 "$(find "$temp/ffmpeg" -type f -name "$name" -print -quit)" "$tools/audio/$name"; done
 fi
-[ -x "$tools/audio/ffmpeg" ] && [ -x "$tools/audio/dee_shim" ] && [ -x "$tools/audio/truehdd" ] || fail "deew did not download all of its tools"
 ln -sfn "$(command -v flac)" "$tools/audio/flac"
 if [ -n "$dee" ]; then
   [ -L "$tools/audio/dee" ] || [ ! -e "$tools/audio/dee" ] || fail "$tools/audio/dee is a folder of its own; remove it to use $dee"
@@ -123,9 +155,9 @@ if [ -n "$dee" ]; then
 fi
 
 say "Dolby Vision and HDR10+ tools"
-get "$(asset quietvoid/dovi_tool 'x86_64-unknown-linux-musl[.]tar[.]gz$')" "$temp/dovi.tar.gz"
-get "$(asset quietvoid/hdr10plus_tool 'x86_64-unknown-linux-musl[.]tar[.]gz$')" "$temp/hdr10plus.tar.gz"
-get "$(asset bbeny123/felbaker 'linux-x64-avx2[.]zip$')" "$temp/felbaker.zip"
+fetch quietvoid/dovi_tool 'x86_64-unknown-linux-musl[.]tar[.]gz$' "$temp/dovi.tar.gz"
+fetch quietvoid/hdr10plus_tool 'x86_64-unknown-linux-musl[.]tar[.]gz$' "$temp/hdr10plus.tar.gz"
+fetch bbeny123/felbaker 'linux-x64-avx2[.]zip$' "$temp/felbaker.zip"
 mkdir "$temp/hdr"
 tar -xzf "$temp/dovi.tar.gz" -C "$temp/hdr"
 tar -xzf "$temp/hdr10plus.tar.gz" -C "$temp/hdr"

@@ -24,9 +24,10 @@ interface MuxScreenProps {
   groups?: ReleaseGroups;
   onSave: (pairs: string[]) => Promise<boolean>;
   onMux: () => void;
+  /** Write the saved IDs into the final MKV that exists. */
+  onWriteIds?: () => void;
   /** Set while another film keeps the encoder busy. */
   onQueueMux?: () => void;
-  onShowDescription: () => void;
   onRefreshWorkspace: () => void | Promise<void>;
 }
 
@@ -45,8 +46,8 @@ export function MuxScreen({
   groups = DEFAULT_GROUPS,
   onSave,
   onMux,
+  onWriteIds,
   onQueueMux,
-  onShowDescription,
   onRefreshWorkspace,
 }: MuxScreenProps) {
   useSmoothWheelScroll();
@@ -146,7 +147,6 @@ export function MuxScreen({
     discard: discardChanges,
   });
 
-  const descriptionAvailable = Boolean(film.descriptionTxt || film.hasFinal);
   const chaptersValue = chapters
     ? film.hasChaptersFile
       ? "chapters.xml"
@@ -158,22 +158,10 @@ export function MuxScreen({
       <div className="muxhead">
         <div>
           <div className="muxtitle">Mux</div>
-          <div className="muxsub">Set title, tags, and chapters for the final MKV.</div>
+          <div className="muxsub">Title, IDs and chapters of the final MKV.</div>
           <JobLogBar jobLog={jobLog} />
         </div>
         <div className="muxactions">
-          <Button
-            variant="ghost"
-            disabled={busy || !descriptionAvailable}
-            title={
-              descriptionAvailable
-                ? "View the generated description"
-                : "The description is generated after mux."
-            }
-            onClick={onShowDescription}
-          >
-            View description
-          </Button>
           <Button
             variant="ghost"
             disabled={busy || !combinedDirty}
@@ -182,20 +170,21 @@ export function MuxScreen({
             Discard
           </Button>
           <Button
+            variant={combinedDirty ? "primary" : "default"}
             disabled={!canSave}
             title={
               tagErrors.length
                 ? tagErrors.join(" ")
                 : chapterBlocked
                   ? "Fix the chapter errors before saving."
-                  : "Save tag changes and any chapter/QP changes."
+                  : "Save (Ctrl+S)"
             }
             onClick={() => void saveChanges()}
           >
-            Save changes
+            Save
           </Button>
           <Button
-            variant="primary"
+            variant={combinedDirty ? "default" : "primary"}
             disabled={!canMux}
             title={
               (onQueueMux ? undefined : blockedReason) ??
@@ -216,7 +205,7 @@ export function MuxScreen({
 
       <div className="muxgrid">
         <section className="card muxcard">
-          <h2>Title &amp; tags</h2>
+          <h2>Title and IDs</h2>
           <div className="form">
             <Field label="Container title" htmlFor="mux-title" className="span2">
               <input
@@ -254,6 +243,15 @@ export function MuxScreen({
               if (changed.length) void onSave(changed);
             }}
           />
+          {film.hasFinal && film.finalFreshness?.mux_stale !== false && !pairs.length && savedTags.imdb && savedTags.tmdb && onWriteIds ? (
+            <p className="dhint">
+              Changed only the IDs?{" "}
+              <button type="button" className="linkbutton" disabled={busy || Boolean(blockedReason)} title={blockedReason ?? "film tags"} onClick={onWriteIds}>
+                Write them into the final MKV
+              </button>{" "}
+              without a new mux.
+            </p>
+          ) : null}
           <label className="check muxchapters">
             <input
               type="checkbox"
@@ -262,13 +260,9 @@ export function MuxScreen({
             />
             Include chapters from <span className="mono">chapters.xml</span>
           </label>
-          <div className="videonote">
-            {chapters
-              ? film.hasChaptersFile
-                ? "chapters.xml will be added."
-                : "chapters.xml is missing. Mux will extract it from the source."
-              : "Chapters will not be added."}
-          </div>
+          {chapters && !film.hasChaptersFile ? (
+            <div className="videonote">chapters.xml is missing. Mux reads the chapters of the source.</div>
+          ) : null}
         </section>
 
         <section className="card muxcard">
@@ -321,20 +315,6 @@ export function MuxScreen({
               <span>Chapters</span>
               <b>{chaptersValue}</b>
             </div>
-            <div>
-              <span>Description</span>
-              <button
-                className="linkbtn"
-                type="button"
-                disabled={!descriptionAvailable}
-                onClick={onShowDescription}
-              >
-                {film.descriptionTxt ? "descriere.txt" : "generated at mux"}
-              </button>
-            </div>
-          </div>
-          <div className="videonote video-warnnote">
-            {combinedDirty ? "Save changes before mux." : "Mux uses film.json from disk."}
           </div>
         </section>
       </div>
@@ -344,7 +324,6 @@ export function MuxScreen({
         busy={busy}
         toolsDir={toolsDir}
         onSaved={onRefreshWorkspace}
-        embedded
         onStateChange={handleChaptersState}
       />
     </div>

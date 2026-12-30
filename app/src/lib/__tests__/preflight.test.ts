@@ -51,5 +51,60 @@ it("lists what the final will hold", () => {
 
 it("encodes a finished film again only with --force", () => {
   expect(encodeArgs("E:\\f", { crf: "18", noMux: false, force: true })).toEqual(["encode", "--dir", "E:\\f", "--crf", "18", "--force"]);
-  expect(encodeArgs("E:\\f", { crf: "18", noMux: false, resume: true })).not.toContain("--force");
+});
+
+it("never lets a resume encode over the finished video", () => {
+  const resume = { crf: "18", noMux: false, resume: true, force: true };
+  // An engine without the flag would refuse it, and gets a plain encode that keeps a fitting video.
+  expect(encodeArgs("E:\\f", resume)).toEqual(["encode", "--dir", "E:\\f", "--crf", "18"]);
+  expect(encodeArgs("E:\\f", { ...resume, reuseOnly: true })).toEqual([
+    "encode", "--dir", "E:\\f", "--crf", "18", "--reuse-only",
+  ]);
+  expect(encodeArgs("E:\\f", { crf: "18", noMux: false })).not.toContain("--reuse-only");
+});
+
+describe("a finished video", () => {
+  const film = () => testFilm({ video: { crf: 17 } }, {
+    bundle: { encodeJson: JSON.stringify({ rc: "crf", crf: 16, preset: "slower", started: "2026-12-22 23:27", finished: "2026-12-23 01:02", stats: { frames: 10, fps: 1, kbps: 9000 } }) },
+    state: { ...ready, crf: 17 },
+  });
+  const video = (rows: { label: string; value: string }[]) => rows.find((row) => row.label === "Video")?.value;
+
+  it("is said to be overwritten by a new encode, but not by a resume or a mux", () => {
+    const said = (mode: "encode" | "mux", scope = {}) => preflightReport(film(), mode, null, scope).warnings.join(" ");
+    expect(said("encode")).toContain("The finished video is overwritten.");
+    expect(said("encode", { noMux: true })).toContain("The finished video is overwritten.");
+    expect(said("encode", { resume: true })).not.toContain("overwritten");
+    expect(said("mux")).not.toContain("overwritten");
+  });
+
+  it("is shown with the CRF it was made with, not the one saved since", () => {
+    expect(video(finalContents(film(), true))).toBe("x264, CRF 16, slower");
+    expect(video(finalContents(film()))).toBe("x264, CRF 17, veryslow");
+  });
+
+  it("does not exist after an interrupted encode", () => {
+    const stopped = film();
+    stopped.encode = { ...stopped.encode!, interrupted: true };
+    for (const mode of ["encode", "queue"] as const) {
+      expect(preflightReport(stopped, mode, null).warnings.join(" ")).not.toMatch(/finished video|overwritten/);
+    }
+  });
+
+  it("is replaced from the queue only by another CRF or other settings", () => {
+    const queued = (patch: object) => preflightReport({ ...film(), ...patch }, "queue", null).warnings;
+    expect(queued({ encodeCrf: 17 })).toContain("The finished video has CRF 16. It is replaced by a new encode with CRF 17.");
+    expect(queued({ encodeCrf: 16 }).join(" ")).not.toContain("replaced");
+    expect(queued({ encodeCrf: 16, finalFreshness: { video_stale: true } }).join(" ")).toContain("replaced by a new one");
+  });
+
+  it("without a mux, only the trial of the mux stops being an error", () => {
+    const blocked = preflightReport(film(), "encode", check("ERROR: zone 5-2: start is after end", 1), { noMux: true });
+    expect(blocked.problems).toEqual(["zone 5-2: start is after end"]);
+    const trial = "the mux would fail after the encode: subs/a.srt is not text";
+    const allowed = preflightReport(film(), "encode", check(`ERROR: ${trial}`, 1), { noMux: true });
+    expect(allowed.problems).toEqual([]);
+    expect(allowed.warnings).toContain(trial);
+    expect(preflightReport(film(), "encode", check(`ERROR: ${trial}`, 1)).problems).toEqual([trial]);
+  });
 });

@@ -2,21 +2,25 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
+import json
 import sys
+from datetime import datetime
 from pathlib import Path
 
-from .core import LockTimeout, die
+from . import paths
+from .core import LAST_ERROR, LockTimeout, atomic_write_text, crash, die
+from .config import film_dir
 from .audio import cmd_audio, cmd_audio_add, cmd_audio_defaults, cmd_audio_set
 from .subs import cmd_subs_discover, cmd_subs_normalize, cmd_subs_remove, cmd_subs_set, cmd_subs_source
 from .subsync import cmd_subs_brief, cmd_subs_check, cmd_subs_fix
 from .vpy import cmd_vpy, vdump_cli
 from .edges import cmd_autocrop, cmd_edges
 from .hdr import cmd_cll
-from .charts import cmd_plot
 from .compare import cmd_compare, cmd_cropview, cmd_link_add, cmd_view
 from .proofs import cmd_proof_add, cmd_reupscaled
 from .quality import cmd_test, cmd_teste, cmd_vmaf, cmd_worst
-from .describe import cmd_descriere, cmd_describe
+from .describe import cmd_descriere, cmd_describe, cmd_plot
 from .mux import cmd_mux, cmd_tags, cmd_verify
 from .state import JobScanError, cmd_jobs, cmd_next, cmd_state
 from .jobs_queue import cmd_queue
@@ -36,6 +40,42 @@ def _creation_options(parser):
                         help='add the tests of each new film to the queue (never an encode; runner not started)')
     parser.add_argument("--copy-from", default=None, metavar="FILM",
                         help='then copy its settings from this film: tune, filters, crop, audio, subs_policy (not the CRF)')
+
+
+JOBS = ("encode", "audio", "mux", "test")       # their failure is kept in last_error.json of the film
+
+
+def _film_folder(a):
+    """The film folder a command works in, or None."""
+    where = getattr(a, "dir", None)
+    if a.cmd == "queue" or not (where is None or isinstance(where, str)):
+        return None
+    d = film_dir(where)
+    return d if (d / "film.json").is_file() else None
+
+
+def run_command(a):
+    """Run a parsed command. Every failure ends in die(), so the queue runner learns the reason."""
+    d = _film_folder(a)
+    kept = d / LAST_ERROR if d and a.cmd in JOBS else None
+    if kept:
+        with contextlib.suppress(OSError):
+            kept.unlink(missing_ok=True)
+    try:
+        try:
+            a.func(a)
+        except (LockTimeout, JobScanError) as exc:
+            die(str(exc))
+        except Exception as exc:
+            crash(exc, d or paths.WORKROOT, a.cmd)
+    except SystemExit as stop:
+        reason = getattr(stop, "reason", None)      # missing when a step that already told its own reason failed
+        if kept and reason and stop.code:
+            with contextlib.suppress(OSError):
+                atomic_write_text(kept, json.dumps({
+                    "at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "command": a.cmd, "code": stop.code,
+                    "reason": reason}, indent=1, ensure_ascii=False) + "\n")
+        raise
 
 
 def main():
@@ -143,6 +183,8 @@ def main():
     e.add_argument("--force", action="store_true",
                    help='encode again even if a finished encode with the same settings is there')
     e.add_argument("--no-mux", action="store_true", help="after encode don't run audio+mux automatically")
+    e.add_argument("--reuse-only", action="store_true",
+                   help="go on with audio and mux only; fail instead of encoding the video again")
     e.set_defaults(func=cmd_encode)
 
     au = sub.add_parser("audio", parents=[common], help='convert audio according to the plan in film.json')
@@ -170,7 +212,7 @@ def main():
     m.add_argument("--no-ask", action="store_true", help="don't ask anything (PGS: no; missing languages: eng)")
     m.add_argument("--pgs", action=argparse.BooleanOptionalAction, default=None,
                    help='include PGS tracks from source (--pgs / --no-pgs); saved in film.json subs_policy')
-    m.add_argument("--no-verify", action="store_true", help="don't run 08-verify after mux")
+    m.add_argument("--no-verify", action="store_true", help="don't run the final check after mux")
     m.add_argument("--allow-missing-audio", action="store_true",
                    help="mux even if a planned audio track was not converted (it is left out)")
     m.add_argument("--force-name", action="store_true", help="mux even if group/tier/bitrate don't match")
@@ -286,6 +328,8 @@ def main():
     dsc.add_argument("--save", nargs="?", const="", default=None, metavar="JSON|@FILE",
                      help='store the rows and write descriere.txt; without a value: the rows of --import')
     dsc.add_argument("--raw", default=None, metavar="TEXT|@FILE", help='write this text as it is (counts as edited by hand)')
+    dsc.add_argument("--upload-plots", action="store_true",
+                     help='upload the plots that have no slow.pics link yet, or finish an upload that stopped (nothing else uploads)')
     dsc.set_defaults(func=cmd_describe)
     pl = sub.add_parser("plot", parents=[common], help='charts of the source and the encode: bitrate over time, Dolby Vision, HDR10+')
     pl.add_argument("--source", action=argparse.BooleanOptionalAction, default=True, help='also the source graph (--no-source = encode only)')
@@ -340,7 +384,7 @@ def main():
     tg.add_argument("--file", default=None, help='the .mkv file (default: <name>.mkv from folder)')
     tg.set_defaults(func=cmd_tags)
 
-    cp = sub.add_parser("compare", parents=[common], help='compare-tool: source + final encode (VSView)')
+    cp = sub.add_parser("compare", parents=[common], help='source + final encode + other releases in VSView')
     cp.add_argument("extra", nargs="*", help='other files: "path.mkv" or "path.mkv|Name" (e.g. another group\'s encode)')
     cp.add_argument("--names", nargs="+", default=None, help='names for the source and your release (e.g. --names Source Encode)')
     cp.add_argument("--crop", default=None)
@@ -367,7 +411,7 @@ def main():
     pp.add_argument("url")
     pp.set_defaults(func=cmd_proof_add)
 
-    vf = sub.add_parser("verify", parents=[common], help='run 08-verify on the final and write final_verify.json')
+    vf = sub.add_parser("verify", parents=[common], help='run the final check on the final and write final_verify.json')
     vf.set_defaults(func=cmd_verify)
 
     vm = sub.add_parser("vmaf", parents=[common], help='VMAF on the full final movie (takes time)')
@@ -415,8 +459,4 @@ def main():
     # drag & drop on film.cmd: film.cmd "remux.mkv" = film.py new "remux.mkv"
     if argv and argv[0] not in sub.choices and not argv[0].startswith("-") and Path(argv[0]).is_file():
         argv = ["new"] + argv
-    a = p.parse_args(argv)
-    try:
-        a.func(a)
-    except (LockTimeout, JobScanError) as exc:
-        die(str(exc))
+    run_command(p.parse_args(argv))

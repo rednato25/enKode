@@ -91,8 +91,8 @@ class EntryPoint(unittest.TestCase):
         self.assertEqual(paths.ENTRY, ROOT / "film.py")
         self.assertTrue(paths.ENTRY.is_file())
         self.assertEqual(paths.ENGINE_DIR, ROOT)
-        for shipped in ("film_notify.py", "description_template.txt", "compare-tool.ps1", "compare_tool.py",
-                        "_engines/08-verify.ps1", "_engines/verify_final.py", "vs/compare_files.vpy"):
+        for shipped in ("film_notify.py", "description_template.txt", "compare_tool.py",
+                        "_engines/verify_final.py", "vs/compare_files.vpy"):
             self.assertTrue((paths.ENGINE_DIR / shipped).is_file(), shipped)
 
     def test_film_reads_engine_names_and_rejects_unknown_ones(self) -> None:

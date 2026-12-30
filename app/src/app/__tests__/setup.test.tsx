@@ -5,8 +5,9 @@ import App from "../../App";
 import { ToastProvider } from "../../components/Toast";
 import { loadToolPathOverrides } from "../../lib/toolPaths";
 import { loadSavedSettings } from "../../lib/settings";
-import { fake } from "../../test/fakeBridge";
-import { advance, renderApp } from "../../test/renderApp";
+import { actionFor, fake } from "../../test/fakeBridge";
+import { BETA, filmPath } from "../../test/fixtures";
+import { advance, renderApp, tab, toasts } from "../../test/renderApp";
 
 const PATHS = {
   tools_dir: "D:\\enKode\\tools",
@@ -69,6 +70,32 @@ describe("app and engine", () => {
     fake.setup = { bundled: "0.9.9", installed: "0.9.8", suggested: "" };
     await renderApp();
     await waitFor(() => expect(fake.setupRequests).toEqual([{ base: "E:", group: "", dee: "", engineOnly: true }]));
+  });
+
+  it("start nothing while the engine is replaced, and go on afterwards", async () => {
+    fake.setup = { bundled: "0.9.9", installed: "0.9.8", suggested: "" };
+    fake.queue = { txt: `${filmPath(BETA)}\n`, logTail: null, paused: false };
+    const user = await renderApp();
+    await waitFor(() => expect(fake.setupRequests).toHaveLength(1));
+    await advance(3000);
+    expect(actionFor("queue", "run")).toBeUndefined();
+    await user.click(tab("Audio"));
+    const run = screen.getByRole<HTMLButtonElement>("button", { name: "Run audio" });
+    expect(run.disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Create film" }).disabled).toBe(true);
+    actionFor("setup")!.exit = "0";
+    await advance(2000);
+    await waitFor(() => expect(actionFor("queue", "run")).toBeTruthy());
+    expect(toasts()).toContain("The engine is now 0.9.9, like the app.");
+  });
+
+  it("lets a queue start on the old engine when the update fails", async () => {
+    fake.setup = { bundled: "0.9.9", installed: "0.9.8", suggested: "" };
+    fake.queue = { txt: `${filmPath(BETA)}\n`, logTail: null, paused: false };
+    await renderApp();
+    await waitFor(() => expect(actionFor("setup")).toBeTruthy());
+    actionFor("setup")!.exit = "1";
+    await waitFor(() => expect(actionFor("queue", "run")).toBeTruthy(), { timeout: 4000 });
   });
 
   it("an engine from Git is left alone", async () => {

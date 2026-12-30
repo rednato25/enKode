@@ -64,34 +64,26 @@ describe("IDs before an encode", () => {
     await user.click(start);
     return { user, dialog: await screen.findByRole("dialog") };
   };
-  const confirm = (dialog: HTMLElement) => within(dialog).getByRole<HTMLButtonElement>("button", { name: /^(Start encode|Add to queue)$/ });
-
-  it("shows the saved IDs and saves a correction before it starts", async () => {
+  it("shows complete IDs as one line and starts", async () => {
     const { user, dialog } = await openCheck();
-    const imdb = within(dialog).getByLabelText<HTMLInputElement>("IMDb");
-    expect(imdb.value).toBe("tt1234567");
-    await user.clear(imdb);
-    await user.type(imdb, "wrong");
-    expect(confirm(dialog).disabled).toBe(true);
-    await user.clear(imdb);
-    await user.type(imdb, "tt7654321");
-    await user.click(confirm(dialog));
+    const ids = within(dialog).getByRole("group", { name: "IDs" });
+    expect(ids.textContent).toContain("tt1234567, movie/42");
+    expect(within(dialog).queryByRole("textbox")).toBeNull();
+    await user.click(within(dialog).getByRole("button", { name: /^(Start encode|Add to queue)$/ }));
     await advance(300);
-    expect(fake.queries).toContainEqual(["set", "--dir", DIR, "tags.imdb=tt7654321"]);
     expect(actionFor("encode") ?? actionFor("queue", "add")).toBeTruthy();
   });
 
-  it("starts nothing when the IDs cannot be saved", async () => {
-    fake.answer = (args) => {
-      if (args[0] === "set") throw new Error("film.json is locked");
-      return undefined;
-    };
+  it("makes missing IDs hard to overlook, and leads to their editor on Mux", async () => {
+    const { bundle } = fake.films[0];
+    bundle.filmJson = JSON.stringify({ ...JSON.parse(bundle.filmJson!), tags: { imdb: "tt1234567" } });
     const { user, dialog } = await openCheck();
-    await user.clear(within(dialog).getByLabelText("TVDB"));
-    await user.type(within(dialog).getByLabelText("TVDB"), "movies/99");
-    await user.click(confirm(dialog));
-    await advance(300);
-    expect(within(dialog).getByRole("alert").textContent).toContain("film.json is locked");
+    expect(within(dialog).getByRole("group", { name: "IDs" }).textContent).toContain("TMDb missing. The final MKV gets no tags");
+    expect(within(dialog).getByRole("button", { name: /without IDs$/ }).className).not.toContain("primary");
+    await user.click(within(dialog).getByRole("button", { name: "Add IDs" }));
+    await waitFor(() => expect(activeTab()).toBe("Mux"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByLabelText<HTMLInputElement>("IMDb").value).toBe("tt1234567");
     expect(actionFor("encode") ?? actionFor("queue", "add")).toBeUndefined();
   });
 });

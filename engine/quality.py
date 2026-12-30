@@ -524,6 +524,35 @@ def recommend_crf(points, codec, src_kbps, cal):
     return round(max(est, cap) if cap is not None else est, 1), cap
 
 
+def rate_choice(points, codec, src_kbps, cal):
+    """What the tests say, for crf_points.json: {recommended, ratio_crf, limited}.
+
+    ratio_crf is the CRF with enough bits (ratio 1.0). limited: it needs more than 75% of the source bitrate, so the
+    recommendation is a higher CRF with fewer bits: the source does not compress well."""
+    rec, _cap = recommend_crf(points, codec, src_kbps, cal)
+    ratio = crf_for_ratio(points, codec, kcorr=cal.kcorr, qoff=cal.qoff) if rec is not None else None
+    return {"recommended": rec, "ratio_crf": ratio, "limited": bool(rec is not None and rec - ratio > 0.15)}
+
+
+def limit_note(choice, kbps_at, src_kbps):
+    """One sentence for a recommendation that the 75% limit decided; None otherwise."""
+    if not choice["limited"] or not src_kbps:
+        return None
+    return ("this source does not compress well: CRF %s stays under 75%% of its bitrate but has few bits; enough bits "
+            "(ratio 1.0) needs CRF %s, ~%.0f kb/s = %.0f%% of the source") % (
+        num(choice["recommended"]), num(choice["ratio_crf"]), kbps_at(choice["ratio_crf"]),
+        100 * kbps_at(choice["ratio_crf"]) / src_kbps)
+
+
+def encoded_at_limit(d, crf):
+    """Was this CRF chosen by the 75%-of-source limit of the film's tests?"""
+    j = _read_json(Path(d) / "tests" / "crf_points.json")
+    try:
+        return bool(j.get("limited")) and abs(float(crf) - float(j["recommended"])) < 0.25
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
 def expected_crf(cfg, d):
     """(where to start testing, why): the same series, else the median of the last ten recommendations for this
     codec and tier, else the CRF in film.json."""
@@ -772,7 +801,7 @@ def test_summary(cfg, d, show=True):
     if any((not r[6]) and r[1] is not None and not r[5] for r in rows):
         out.append(" * = variant with different settings than film.json: doesn't enter the CRF curve")
     tinta = []
-    rec = None
+    rec, choice = None, {"recommended": None, "ratio_crf": None, "limited": False}
     if film_rc(cfg)[0] == "crf" and len({p[0] for p in pts}) >= 1:
         cv = _crf_curve(pts, codec)
         if cv:
@@ -789,7 +818,8 @@ def test_summary(cfg, d, show=True):
             if not src_kbps:        # the source is offline: only a number that was read from it
                 saved = _read_json(tdir / "crf_points.json")
                 src_kbps, src_from = (saved.get("src_kbps"), saved["src_from"]) if saved.get("src_from") else (None, None)
-            rec, _cap = recommend_crf(pts, codec, src_kbps, cal)
+            choice = rate_choice(pts, codec, src_kbps, cal)
+            rec = choice["recommended"]
             cur = float(v["crf"]) if v.get("crf") else None
             ncrf = len({p[0] for p in pts})
             tinta.append('WHICH CRF TO USE:')
@@ -800,13 +830,17 @@ def test_summary(cfg, d, show=True):
                     tinta.append('  range over %d finished %s: ~%.0f to ~%.0f kb/s' % (
                         len(cal.films), "film(s) of this series" if cal.scope == "series" else codec + " film(s)",
                         kb / kcorr * cal.low, kb / kcorr * cal.high))
+                note = limit_note(choice, lambda c: at(c)[0], src_kbps)
+                if note:
+                    tinta.append('  ' + note)
                 step = kb * (1 - math.exp(sk * 0.1))
                 tinta.append('  step: 0.1 CRF = ~%.0f kb/s here (from %s)' % (
                     step, ('%d measured CRFs: %s' % (ncrf, ", ".join(num(c) for c in sorted({p[0] for p in pts}))))
                     if ncrf >= 2 else 'single CRF + average slope %s; test 2 CRFs for accuracy' % codec))
             if cur is not None:
                 kb, bq, r = at(cur)
-                stare = "OK" if r >= 0.98 else 'too few bits, lower the CRF'
+                stare = ("OK" if r >= 0.98 else 'few bits: the limit of 75% of the source'
+                         if choice["limited"] and cur <= rec + 0.25 else 'too few bits, lower the CRF')
                 tinta.append('  currently in film.json: CRF %-5s -> for the full film ~%.0f kb/s, QP B ~%.1f, ratio ~%.2f (%s)' % (num(cur), kb, bq, r, stare))
                 if rec is not None and abs(cur - rec) >= 0.25:
                     tinta.append('  -> film encode --crf %s  (or change "crf" in film.json)' % num(rec))
@@ -819,9 +853,9 @@ def test_summary(cfg, d, show=True):
                  "  rerun film test to measure the current video pipeline / settings."]
     if pts:
         known = {"src_kbps": round(src_kbps), "src_from": src_from} if rec is not None and src_kbps else {}
-        _save_points(tdir, codec, pts, geometry="%dx%d" % geom, recommended=rec, **known)
+        _save_points(tdir, codec, pts, geometry="%dx%d" % geom, **choice, **known)
     elif settings_stale or fps_stale or (tdir / "crf_points.json").is_file():
-        _save_points(tdir, codec, [], geometry="%dx%d" % geom, recommended=None)
+        _save_points(tdir, codec, [], geometry="%dx%d" % geom, **choice)
     sect = [PLAN_TESTE, '(from tests\\*.log; QP B = the one to go by, B-frames are ~80% of the movie)'] + out + [""] + tinta
     atomic_write_text(tdir / "rezultate.txt", "\n".join(sect) + "\n")
     pp = d / "plan.txt"
@@ -1053,7 +1087,8 @@ def _run_tests(a, cfg, d, tdir, codec, runs, asked, chunks, length, skip_start, 
                     _measure(num(third))
                     rec, cap = recommend_crf(per_variant[base_nm], codec, src_kbps, cal)
             if not base_ch:
-                _save_points(tdir, codec, per_variant[base_nm], src_kbps=round(src_kbps or 0), src_from=src_from, recommended=rec,
+                _save_points(tdir, codec, per_variant[base_nm], src_kbps=round(src_kbps or 0), src_from=src_from,
+                             **rate_choice(per_variant[base_nm], codec, src_kbps, cal),
                              calibration={"kcorr": round(cal.kcorr, 4), "qoff": round(cal.qoff, 2), "low": round(cal.low, 4),
                                           "high": round(cal.high, 4), "scope": cal.scope, "films": cal.films})
         for vname, pts in per_variant.items():
@@ -1068,8 +1103,9 @@ def _run_tests(a, cfg, d, tdir, codec, runs, asked, chunks, length, skip_start, 
             print('\nRecommendation%s: CRF %.1f (~%.0f kb/s for the full film). Test CRF %s, %s, %s in VSView.' % (
                 (" [%s]" % vname) if vname else "", rec, crf_kbps_at(pts, codec, rec, cal.kcorr) or 0,
                 num(r - 0.5), num(r), num(r + 0.5)))
-            if cap is not None and cap >= rec - 0.05:
-                print('   capped at 75%% of the source bitrate (%.0f kb/s): above this you gain nothing' % (0.75 * src_kbps))
+            note = limit_note(rate_choice(pts, codec, src_kbps, cal), lambda c: crf_kbps_at(pts, codec, c, cal.kcorr), src_kbps)
+            if note:
+                print('   ' + note)
             print('   from %s' % ("%d measured CRFs" % len({p[0] for p in pts}) if len({p[0] for p in pts}) >= 2
                                 else 'single CRF + average slope %s (test 2-3 CRFs for accuracy)' % codec))
         if per_variant and not a.smoke:

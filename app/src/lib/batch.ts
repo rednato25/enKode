@@ -88,7 +88,7 @@ export function predictRate(film: Film, text: string): RatePrediction | null {
 export const recommendedCrf = (film: Film): number | null =>
   isBitrateFilm(film) ? null : (film.crfModel?.recommended ?? null);
 
-export const RATIO_HELP = "kb/s ÷ 1000 ÷ QP B. 1.0 and up means enough bits; below 1.0, lower the CRF.";
+export const RATIO_HELP = "kb/s ÷ 1000 ÷ QP B. 1.0 and up means enough bits, below 1.0 too few.";
 
 /** The tests recommend nothing because every measured CRF has more than enough bits. */
 export function ratioAlwaysAbove(film: Film): boolean {
@@ -110,7 +110,7 @@ export function batchStage(film: Film): BatchStage {
   if (film.encode?.interrupted) return { label: "Interrupted", tone: "wait" };
   switch (film.nextKey) {
     case "edges":
-      return { label: "Check edges", tone: "neutral" };
+      return { label: "Check dirty lines", tone: "neutral" };
     case "test":
       return { label: "Not tested", tone: "neutral" };
     case "encode":
@@ -121,7 +121,7 @@ export function batchStage(film: Film): BatchStage {
     case "mux":
       return { label: "Mux next", tone: "neutral" };
     case "tags":
-      return { label: "Tags next", tone: "neutral" };
+      return { label: "IDs next", tone: "neutral" };
     case "compare":
     case "descriere":
     case "done":

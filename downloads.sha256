@@ -1,0 +1,7 @@
+# Pinned SHA-256 of files the setups download (windows/setup.ps1, linux/install.sh): checksum, two spaces, file name.
+# Everything else comes from a GitHub release and is checked against the digest GitHub publishes for it. Files uploaded
+# before GitHub had digests need a line here, and a line here wins over the digest. A file with neither stops the setup.
+# MKVToolNix is not on GitHub: its line also decides which version is installed.
+53f1500f0d6e7c61379d7fee50d4a9f7f504c650009506d9ba015530d76c0dde  flac-1.5.0-win.zip
+e867a3df7262865107df40f230f5b8e1455905eba9b8852e6f35b1227537caeb  ffms2-5.0-msvc.7z
+01d76dbfdbd5615d9e02f69b0710d1429a902d47a98c8eee33bd884c4fcb3cbf  mkvtoolnix-64-bit-103.0.7z

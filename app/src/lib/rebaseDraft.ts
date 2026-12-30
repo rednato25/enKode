@@ -29,12 +29,12 @@ export function rebase<T>(draft: T, base: T, next: T): T {
  * marks tracks as done. `saved` is the form of the current film; it is compared
  * by value, so it may be a new object on every render.
  */
-export function useRebasedDraft<T>(saved: T): {
+export function useRebasedDraft<T>(saved: T, /** What was typed before the form was closed. */ initial: T = saved): {
   draft: T;
   setDraft: (update: T | ((current: T) => T)) => void;
   discard: () => void;
 } {
-  const [state, setState] = useState({ base: saved, draft: saved });
+  const [state, setState] = useState({ base: saved, draft: initial });
   let current = state;
   if (JSON.stringify(state.base) !== JSON.stringify(saved)) {
     current = { base: saved, draft: rebase(state.draft, state.base, saved) };

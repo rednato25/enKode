@@ -13,7 +13,7 @@ A film is a folder with film.json, video.vpy, qpfile.txt, chapters.xml.
   film mux [--title "..."] [--clean]
   film view [script]            open VSView on video.vpy (or another script in the folder)
   film.py tags [imdb] [tmdb] [--tvdb X]   IMDB/TMDB/TVDB tags (id or link; empty = ask / from film.json)
-  film.py compare [--crop L,R,T,B]  compare-tool: source + final encode (VSView, tabs)
+  film.py compare [--crop T,B,L,R]  source + final encode in VSView, one tab each
   film.py status
 
 Commands are run from the film folder (or with --dir PATH).

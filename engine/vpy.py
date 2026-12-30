@@ -134,6 +134,27 @@ def _tivtc_lines(deint):
     return out + ["clip = core.std.SetFieldBased(clip, 0)"]
 
 
+def source_lines(cfg, joined=False):
+    """Script lines after the source is opened: frame rate, field order, colour tags and deinterlacing.
+    joined: a test sample, which already has its frame rate."""
+    v, deint, out = cfg["video"], deinterlace(cfg), []
+    if deint and not joined:        # a file can count fields: 59.94 for 29.97
+        fps = Fraction(str((cfg.get("info") or {}).get("fps") or "30000/1001"))
+        out.append("clip = core.std.AssumeFPS(clip, fpsnum=%d, fpsden=%d)" % (fps.numerator, fps.denominator))
+    # 0 = progressive, 1 = bottom field first, 2 = top field first; the filters believe this and not their own tff
+    out.append('clip = core.std.SetFrameProp(clip, prop="_FieldBased", intval=%d)' % (
+        0 if not deint else 2 if deint["tff"] else 1))
+    if not (v.get("hdr") or v.get("dv")):
+        # SDR: keep explicit BT.709 props so VSView displays the source correctly
+        out.append('# SDR BT.709: explicit color props so VSView displays correctly')
+        out.append("clip = core.std.SetFrameProps(clip, _Matrix=1, _Transfer=1, _Primaries=1)")
+    if deint and deint["method"] == "qtgmc":
+        out += _qtgmc_lines(deint)
+    elif deint and deint["method"] == "tivtc":
+        out += _tivtc_lines(deint)
+    return out
+
+
 def build_vpy(cfg, src=None, fmt=None, view=None, scene_frames=0, scene_starts=None):
     """The VapourSynth script of a film. A list as `src` is a test sample: the first scene_frames frames of each file.
 
@@ -180,21 +201,7 @@ def build_vpy(cfg, src=None, fmt=None, view=None, scene_frames=0, scene_starts=N
         out.append("clip = core.std.AssumeFPS(clip, fpsnum=%d, fpsden=%d)" % (fps.numerator, fps.denominator))
     else:
         out.append(opened[2] if whole else "clip = core.bs.VideoSource(SRC)")
-    deint = deinterlace(cfg)
-    if deint and not scenes:        # a file can count fields: 59.94 for 29.97
-        fps = Fraction(str((cfg.get("info") or {}).get("fps") or "30000/1001"))
-        out.append("clip = core.std.AssumeFPS(clip, fpsnum=%d, fpsden=%d)" % (fps.numerator, fps.denominator))
-    # 0 = progressive, 1 = bottom field first, 2 = top field first; the filters believe this and not their own tff
-    out.append('clip = core.std.SetFrameProp(clip, prop="_FieldBased", intval=%d)' % (
-        0 if not deint else 2 if deint["tff"] else 1))
-    if not (v.get("hdr") or v.get("dv")):
-        # SDR: keep explicit BT.709 props so VSView displays the source correctly
-        out.append('# SDR BT.709: explicit color props so VSView displays correctly')
-        out.append("clip = core.std.SetFrameProps(clip, _Matrix=1, _Transfer=1, _Primaries=1)")
-    if deint and deint["method"] == "qtgmc":
-        out += _qtgmc_lines(deint)
-    elif deint and deint["method"] == "tivtc":
-        out += _tivtc_lines(deint)
+    out += source_lines(cfg, joined=bool(scenes))
     out.append("")
     out.append('# ---- custom filters: before crop (write lines that change `clip`) ----')
     for line in (f.get("pre") or []):
@@ -244,7 +251,7 @@ def build_vpy(cfg, src=None, fmt=None, view=None, scene_frames=0, scene_starts=N
     out.append("")
     if view == "crop":
         out.append('set_output(cl.to_rgb(_before_crop), "Before (uncropped)")')
-        out.append('set_output(cl.to_rgb(clip), "After (cropped)")')
+        out.append('set_output(cl.to_rgb(clip, _before_crop), "After (cropped)")')
     else:
         out.append("clip.set_output()")
     out.append("")

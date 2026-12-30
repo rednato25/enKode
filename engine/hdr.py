@@ -73,10 +73,13 @@ def refresh_static_hdr(cfg, d):
     found, new = static_hdr(cfg["source"]), {}
     if want_md and found["master_display"] and found["master_display"] != v.get("master_display"):
         new["master_display"] = found["master_display"]
+    elif want_md and not found["master_display"] and v.get("master_display") and not v.get("dv"):
+        new["master_display"] = ""      # the built-in one, saved by an older version: the source says nothing
     if not v.get("max_cll") and found["max_cll"]:
         new.update(max_cll=found["max_cll"], max_cll_from="source")
     if new:
-        print("HDR10 metadata from the source: " + ", ".join("%s %s" % kv for kv in new.items() if kv[0] != "max_cll_from"))
+        print("HDR10 metadata from the source: " + ", ".join(
+            "%s %s" % (k, x or "none") for k, x in new.items() if k != "max_cll_from"))
         save_video_fields(cfg, d, **new)
 
 

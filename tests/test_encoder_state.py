@@ -95,8 +95,9 @@ class X265Parameters(unittest.TestCase):
         self.assertEqual(value(self.block(film(), chromaloc=2), "--chromaloc"), "2")
         self.assertEqual(value(self.block(film()), "--chromaloc"), "2")
 
-    def test_missing_master_display_uses_the_default(self):
-        self.assertEqual(value(self.block(film(master_display="")), "--master-display"), MASTER_DISPLAY)
+    def test_a_missing_master_display_is_made_up_only_for_dolby_vision(self):
+        self.assertNotIn("--master-display", self.block(film(master_display="")))
+        self.assertEqual(value(self.block(film(master_display="", dv=True)), "--master-display"), MASTER_DISPLAY)
 
 
 class FinishedEncode(unittest.TestCase):

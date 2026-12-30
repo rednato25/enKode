@@ -91,7 +91,9 @@ export function RatePanel({ film, films, value, onChange, onSubmit, disabled, ch
             Tests recommend {recommended}
           </button>
         ) : recommended !== null ? (
-          <span className="note">Recommended by the tests</span>
+          <span className="note">
+            {model?.limited ? "Recommended by the tests, limited to 75% of the source" : "Recommended by the tests"}
+          </span>
         ) : null}
         <div className="spacer" />
         {children}

@@ -2,7 +2,7 @@ import type { AudioTrackData, Film, SubtitleTrackData } from "../data/types";
 import { audioOutput } from "./audioForm";
 import { parseFilmCheck } from "./batch";
 import type { CommandResult } from "./bridge";
-import { rateText } from "./filmSettings";
+import { encodedRate, encodedRateText, rateText } from "./filmSettings";
 
 export type PreflightMode = "mux" | "encode" | "queue" | "queueMux";
 
@@ -20,19 +20,59 @@ export interface PreflightReport {
   warnings: string[];
 }
 
+export interface PreflightScope {
+  /** The video is finished and stays: only audio and mux are left. */
+  resume?: boolean;
+  /** The encode stops after the video. */
+  noMux?: boolean;
+}
+
+/** An interrupted encode leaves a file too, but nothing worth keeping. */
+const hasFinishedVideo = (film: Film) => Boolean(film.videoReady) && !film.encode?.interrupted && !film.encode?.running;
+
+/** Starting this encode replaces a finished video. */
+export const overwritesVideo = (film: Film, mode: PreflightMode, { resume }: PreflightScope = {}): boolean =>
+  mode === "encode" && !resume && hasFinishedVideo(film);
+
+/** Why the queue will not keep the finished video; null when it does, or when there is none. `film` has the CRF being queued. */
+function replacedByQueue(film: Film): string | null {
+  if (!hasFinishedVideo(film)) return null;
+  const made = encodedRate(film);
+  const same =
+    !made || (film.encodeRc === "2pass" ? made.bitrate === film.encodeBitrate : made.crf === (film.encodeCrf ?? null));
+  if (!same) return `The finished video has ${encodedRateText(film)}. It is replaced by a new encode with ${rateText(film)}.`;
+  return film.finalFreshness?.video_stale
+    ? "Video settings changed after the last encode, so the finished video is replaced by a new one."
+    : null;
+}
+
+/** `film check` tries the mux on two seconds. `film encode --no-mux` does not, so this does not stop it. */
+const TRIAL_MUX = /^the mux would fail after the encode/i;
+
 /** What stands in the way of a mux, an encode or a queue entry. `check` is `film check`. */
-export function preflightReport(film: Film, mode: PreflightMode, check: CommandResult | null): PreflightReport {
+export function preflightReport(
+  film: Film,
+  mode: PreflightMode,
+  check: CommandResult | null,
+  scope: PreflightScope = {},
+): PreflightReport {
   const problems: string[] = [];
   const warnings: string[] = [];
+  if (overwritesVideo(film, mode, scope)) {
+    warnings.push("The finished video is overwritten. It cannot be brought back.");
+  }
+  const replaced = mode === "queue" ? replacedByQueue(film) : null;
+  if (replaced) warnings.push(replaced);
   if (check) {
     const found = parseFilmCheck(`${check.stdout}\n${check.stderr}`);
-    problems.push(...found.errors);
+    for (const error of found.errors) (scope.noMux && TRIAL_MUX.test(error) ? warnings : problems).push(error);
     warnings.push(...found.warnings);
     if (check.code !== 0 && !found.errors.length) {
       const text = `${check.stdout}\n${check.stderr}`.trim().slice(-400);
       problems.push(`The film check failed (code ${check.code ?? "?"}).${text ? ` ${text}` : ""}`);
     }
   }
+  if (scope.noMux) return { problems, warnings: [...new Set(warnings)] };
 
   const audioFiles = new Set((film.audioFiles ?? []).map(fileName));
   const missingAudio = (film.audio ?? []).filter(
@@ -74,13 +114,18 @@ const audioName = (track: AudioTrackData) => {
 };
 const subtitleName = (track: SubtitleTrackData) => track.name || track.lang || track.file;
 
-/** What the final MKV will hold, for the check before and the receipt after. */
-export function finalContents(film: Film): { label: string; value: string }[] {
+/** What the final MKV will hold, for the check before and the receipt after. `encoded`: the video exists already. */
+export function finalContents(film: Film, encoded = false): { label: string; value: string }[] {
   const audio = (film.audio ?? []).filter((track) => track.engine !== "skip").map(audioName);
   const subs = (film.subs ?? []).filter((track) => track.enabled).map(subtitleName);
   const { imdb, tmdb, tvdb } = film.tags ?? {};
   return [
-    { label: "Video", value: [film.codec, rateText(film), film.videoConfig?.preset].filter(Boolean).join(", ") },
+    {
+      label: "Video",
+      value: [film.codec, encoded ? encodedRateText(film) : rateText(film), (encoded && film.encodeResult?.preset) || film.videoConfig?.preset]
+        .filter(Boolean)
+        .join(", "),
+    },
     { label: "Audio", value: audio.join(", ") || "none" },
     { label: "Subtitles", value: subs.join(", ") || "none" },
     {

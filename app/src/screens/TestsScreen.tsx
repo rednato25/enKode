@@ -4,10 +4,12 @@ import { Button } from "../components/Button";
 import { EncodeActions, type EncodeQueueState } from "../components/encode/EncodeActions";
 import { RatePanel } from "../components/encode/RatePanel";
 import { Icon } from "../components/Icon";
+import { LimitChoice } from "../components/tests/LimitChoice";
 import { TestRunBar, type TestMode } from "../components/tests/TestRunBar";
 import { TestsTable } from "../components/tests/TestsTable";
 import { isBitrateFilm, parseRate, rateDoubt, ratioAlwaysAbove, savedRate } from "../lib/batch";
 import { BFRAMES_TITLE, bframesAdvice } from "../lib/film-mapping/progress";
+import { encodedRate } from "../lib/filmSettings";
 import { testStep } from "../lib/filmStage";
 import type { SampleRequest } from "../lib/queue";
 import { encodeProgress, wholePercent } from "../lib/queueEstimate";
@@ -71,6 +73,8 @@ export function TestsScreen({
   const chosen = bitrate || encoded || !rateKnown || rateDoubt(film) === null;
   const { draft: rate, setDraft: setRate } = useRebasedDraft(firstRate(film, chosen));
   const typed = parseRate(film, rate);
+  /** What the finished video really has; film.json can hold another CRF since. */
+  const made = encodedRate(film)?.crf ?? null;
   const applied = chosen && typed !== null && typed === Number(savedRate(film));
   const locked = busy || saving;
   const running = film.jobPhase === "test";
@@ -98,6 +102,12 @@ export function TestsScreen({
     <div className="testsbody">
       {film.crfModel && !bitrate ? (
         <section className="card testschoice" aria-label="Choose the CRF">
+          <LimitChoice
+            film={film}
+            crf={typed}
+            disabled={locked || Boolean(queue.position)}
+            onPick={(crf) => setRate(String(crf))}
+          />
           <RatePanel
             film={film}
             films={films}
@@ -117,10 +127,14 @@ export function TestsScreen({
                 onQueue={onQueueEncode}
                 onOpenQueue={onOpenQueue}
               />
-            ) : applied ? (
+            ) : applied && made === typed ? (
               <span className="testinuse">
                 <Icon name="check" size={13} strokeWidth={2.4} />
                 Used for the encode
+              </span>
+            ) : applied ? (
+              <span className="testinuse is-waiting" title={made === null ? undefined : `The finished video has CRF ${made}.`}>
+                {made === null ? "Saved" : "Saved; needs a new encode"}
               </span>
             ) : (
               <Button

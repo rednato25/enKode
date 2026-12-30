@@ -1,5 +1,6 @@
 import type { Film, TestRowData } from "../../data/types";
 import { isBitrateFilm, RATIO_HELP } from "../../lib/batch";
+import { encodedRate } from "../../lib/filmSettings";
 import { BFRAMES_TITLE, bframesAdvice } from "../../lib/film-mapping/progress";
 import { describeTestSetting, filmTuneText, filmValueFor } from "../../lib/testSettings";
 import { Button } from "../Button";
@@ -24,6 +25,7 @@ function rowName(row: TestRowData): string {
 
 export function TestsTable({ film, rows, disabled, chosen, onUseCrf, onUseSettings }: TestsTableProps) {
   const bitrate = isBitrateFilm(film);
+  const made = encodedRate(film)?.crf ?? null;
   const hasVariants = rows.some((row) => row.variant && row.settings?.length);
   return (
     <div className="tablecard">
@@ -58,7 +60,8 @@ export function TestsTable({ film, rows, disabled, chosen, onUseCrf, onUseSettin
         </thead>
         <tbody>
           {rows.map((row) => {
-            const inUse = chosen && !row.variant && row.crf != null && row.crf === film.encodeCrf;
+            const saved = chosen && !row.variant && row.crf != null && row.crf === film.encodeCrf;
+            const encoded = made !== null && !row.variant && row.crf === made;
             const usable = !row.stale && (row.variant ? Boolean(row.settings?.length) : row.crf != null && !bitrate);
             return (
               <tr key={row.id} className={row.mark ? "rec" : row.stale ? "stale" : undefined}>
@@ -110,10 +113,15 @@ export function TestsTable({ film, rows, disabled, chosen, onUseCrf, onUseSettin
                   {row.bframes ? `${row.bframes.hit.toFixed(1)}% at ${row.bframes.limit}` : "—"}
                 </td>
                 <td>
-                  {inUse ? (
+                  {encoded && (saved || !usable) ? (
                     <span className="testinuse">
                       <Icon name="check" size={13} strokeWidth={2.4} />
-                      In use
+                      Encoded
+                    </span>
+                  ) : saved ? (
+                    <span className={made === null ? "testinuse" : "testinuse is-waiting"}>
+                      {made === null ? <Icon name="check" size={13} strokeWidth={2.4} /> : null}
+                      {made === null ? "In use" : "Saved"}
                     </span>
                   ) : usable ? (
                     <Button

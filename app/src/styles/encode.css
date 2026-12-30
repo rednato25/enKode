@@ -207,6 +207,32 @@
   line-height: 30px;
 }
 
+.stalevideo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid rgba(239, 178, 92, 0.3);
+  border-radius: var(--radius-field);
+  background: var(--amber-soft);
+}
+
+.stalevideo p {
+  flex: 1 1 420px;
+  max-width: 78ch;
+  margin: 0 auto 0 0;
+  color: #e2cfae;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.stalevideo b {
+  color: var(--amber);
+  font-weight: 600;
+}
+
 .encoderun .bar {
   height: 7px;
   margin: 12px 0 0;
@@ -219,6 +245,7 @@
 }
 
 .resulttable {
+  align-self: flex-start;
   margin-top: 10px;
   border-collapse: collapse;
   font-size: 12.5px;

@@ -16,6 +16,7 @@ from .core import _fmt_size, _py_str, _vsview_open, ask, die, run
 from .config import TIER_GROUP, edits_film, fps_ratio, load_film, name_group, save_film
 from .vpy import bake_method, build_bake_vpy, build_vpy, clip_info, ensure_script, write_vpy
 from .hdr import extract_layers, layer_files
+from .proofs import compare_command
 
 
 def refresh_compare_script(tdir):
@@ -242,11 +243,12 @@ def compare_items(config):
     items = []
     for raw in config["extra"]:
         path, *rest = raw.split("|")
-        if rest and re.fullmatch(r"\s*[+-]?\d+\s*", rest[-1]):
+        # as compare_tool.py reads it: a number without a sign right after the path is a name
+        if rest and re.fullmatch(r"\s*[+-]?\d+\s*" if len(rest) > 1 else r"\s*[+-]\d+\s*", rest[-1]):
             rest.pop()
         name = release_name(path)
         label = " ".join("|".join(rest).strip(" |").split())
-        label = re.sub(r"(?:\s*@\d+=\d+)+$", "", label)      # the frame moves of compare-tool
+        label = re.sub(r"(?:\s*@\d+=\d+)+$", "", label)      # the frame moves of compare_tool.py
         items.append({"name": name, "label": label or release_group(name) or name,
                       "own": is_own_release(name) or _in_work_folder(path)})
     return items
@@ -291,7 +293,7 @@ def compare_config_from_vpy(cfg, d):
             continue
         label = named.get(k) or outputs.get(k) or _group_of(p)
         off = offsets.get(k)
-        extra.append(p + ("|" + label if label else "") + ("|%+d" % off if off else ""))
+        extra.append(p + ("|" + label if label else "") + ("|%+d" % (off or 0) if off or re.fullmatch(r"[+-]?\d+", label) else ""))
     return {"baked": baked, "extra": extra, "labels": bool(named)}
 
 
@@ -455,38 +457,11 @@ def cmd_compare(a):
               str(final) + "|" + (fin_lab or name_group(cfg["name"])[0])] + extra
     cl, cr, ct, cb = (cfg.get("video") or {}).get("crop") or [0, 0, 0, 0]
     crop_arg = a.crop or "%d,%d,%d,%d" % (ct, cb, cl, cr)   # top,bottom,left,right
-    ps_tool = paths.ENGINE_DIR / "compare-tool.ps1"
-    py_tool = paths.ENGINE_DIR / "compare_tool.py"
-    if paths.IS_WINDOWS and ps_tool.is_file():
-        cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
-               "-File", str(ps_tool), "-Files", *inputs,
-               "-OutDir", str(d), "-NoOpen" if update_only else "-KeepOpen", "-Crop", crop_arg, "-CropFirst"]
-        if getattr(a, "no_tonemap", False):
-            cmd += ["-NoTonemap"]
-        if getattr(a, "no_labels", False):
-            cmd += ["-NoLabels"]   # clean image, no name/frame in the top-left corner
-    elif py_tool.is_file():
-        cmd = [sys.executable, str(py_tool), "--out-dir", str(d), "--crop", crop_arg, "--crop-first"]
-        for item in inputs:
-            cmd += ["--input", item]
-        if paths.VSPY.is_file():
-            cmd += ["--vspy", str(paths.VSPY)]
-        if paths.FFPROBE.is_file():
-            cmd += ["--ffprobe", str(paths.FFPROBE)]
-        if paths.VSVIEW.is_file():
-            cmd += ["--vsview", str(paths.VSVIEW)]
-        if getattr(a, "no_tonemap", False):
-            cmd += ["--no-tonemap"]
-        if getattr(a, "no_labels", False):
-            cmd += ["--no-labels"]
-        if update_only:
-            cmd += ["--no-open"]
-    else:
-        die("compare tool is missing: %s" % (ps_tool if paths.IS_WINDOWS else py_tool))
+    cmd = compare_command(a, d, crop_arg, inputs, *(["--no-open"] if update_only else []))
     print('compare: source%s + %s%s' % (' + baked source' if baked else "", final.name, "".join(" + " + Path(x.split("|")[0]).name for x in extra)))
     if fps_ratio(cfg) != 1:
         print("WARNING: deinterlacing changed the frame rate, so frame N of the source is not frame N of the encode")
-    run(cmd, capture=False)
+    run(cmd, capture=False, check=True)
 
 
 @edits_film

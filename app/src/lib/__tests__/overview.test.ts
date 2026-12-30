@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { TABS } from "../../data/fixtures";
 import { testFilm } from "../../test/testFilm";
 import { filmSettings } from "../filmSettings";
 import { bitrateSummary, nextSentence, overviewSteps, subtitleNames } from "../overview";
@@ -71,12 +72,18 @@ describe("overview", () => {
     expect(text).toEqual([
       "Video: 1920×1040, cropped",
       "Tests: Not made",
-      "Encode: CRF 20",
       "Audio: 1 of 1 converted",
       "Subtitles: 1 of 1 included",
       "Mux: Not written yet",
+      "Encode: CRF 20",
       "Final: Checks, comparison, description",
     ]);
+  });
+
+  it("lists the steps in the order of the tabs", () => {
+    const tabs = TABS.map((tab) => tab.label);
+    expect(tabs).toEqual(["Overview", "Video", "Tests", "Audio", "Subtitles", "Mux", "Encode", "Final"]);
+    expect(overviewSteps(testFilm()).map((step) => step.label)).toEqual(tabs.slice(1));
   });
 
   it("shortens long subtitle lists", () => {

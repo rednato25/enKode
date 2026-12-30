@@ -74,7 +74,7 @@ export function useSlowpicsCapture({
             continue;
           }
           try {
-            if (upload.proof === "reupscaled") {
+            if (upload.proof) {
               await addProofLink(python, filmPy, target.path, upload.url, upload.proof);
             } else {
               await addSlowpicsLink(python, filmPy, target.path, upload.url);

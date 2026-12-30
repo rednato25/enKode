@@ -43,7 +43,9 @@ function splitSyncPoints(text: string): { label: string; points: SyncPoint[] } {
 
 export function formatExtraLine({ path, label, offset, points }: CompareFile): string {
   const name = [label.trim(), ...points.map(({ frame, seen }) => `@${frame}=${seen}`)].filter(Boolean).join(" ");
-  return [path, name, offset ? `${offset > 0 ? "+" : ""}${offset}` : ""].filter(Boolean).join("|");
+  // A name that is a number needs its offset written, or it would be read as one.
+  const written = offset || /^[+-]?\d+$/.test(name) ? `${offset >= 0 ? "+" : ""}${offset}` : "";
+  return [path, name, written].filter(Boolean).join("|");
 }
 
 export interface CompareEditorDraft {
@@ -66,11 +68,15 @@ export function compareScriptKey(extras: string[], baked: boolean): string {
   return `${baked ? "1" : "0"}\n${extras.map((line) => line.trim()).filter(Boolean).join("\n")}`;
 }
 
-/** Offset suffix of a compare extra line, if present (`+N` skips N frames, `-N` pads N). */
+/**
+ * Offset suffix of a compare extra line, if present (`+N` skips N frames, `-N` pads N).
+ * Right after the path only a number with a sign is an offset: `path|1080` is a name, as in compare_tool.py.
+ */
 export function extraOffset(line: string): number | null {
-  const match = line.trim().match(/\|\s*([+-]?\d+)\s*$/);
-  if (!match) return null;
-  const value = Number(match[1]);
+  const [, ...rest] = line.split("|");
+  const last = rest.pop()?.trim() ?? "";
+  if (!(rest.length ? /^[+-]?\d+$/ : /^[+-]\d+$/).test(last)) return null;
+  const value = Number(last);
   return Number.isSafeInteger(value) ? value : null;
 }
 
@@ -103,7 +109,7 @@ export function compareExtraSummary(line: string): string {
   const filename =
     pathPart.trim().replace(/\\/g, "/").split("/").filter(Boolean).pop() ?? pathPart.trim();
   const { label, points } = splitSyncPoints(labelPart.trim());
-  const offset = offsetParts.join("|").trim();
+  const offset = offsetParts.join("|").trim().replace(/^[+-]?0+$/, "");
   const synced = points.length ? `${points.length} sync ${points.length === 1 ? "point" : "points"}` : "";
   return [label || filename || "Extra", offset, synced].filter(Boolean).join(" · ");
 }

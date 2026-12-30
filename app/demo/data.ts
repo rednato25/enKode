@@ -202,6 +202,9 @@ function film({ folder, modified, next, crf, frames, json, bundle, state }: Opti
   return made;
 }
 
+/** defaultTune for x265. */
+const TUNE_X265 = { "aq-mode": 5, "aq-strength": 0.9, "psy-rd": 1.4, "psy-rdoq": 1.2, ipratio: 1.4, pbratio: 1.3, bframes: 12, ref: 5 };
+
 const generalFrames = 107_310;
 const generalNow = 66_532;
 const progress = (frames: number) =>
@@ -312,7 +315,7 @@ fake.films = [
     frames: 138_650,
     json: {
       codec: "x265",
-      video: { crop: [0, 0, 0, 0], width: 3840, height: 2160, crf: 17.6, hdr: true, max_cll: "812,164", max_cll_from: "measured", cll_mode: "full" },
+      video: { crop: [0, 0, 0, 0], width: 3840, height: 2160, crf: 17.6, hdr: true, tune: TUNE_X265, max_cll: "812,164", max_cll_from: "measured", cll_mode: "full" },
       info: info(138_650, 3840, 2160),
       audio: [audio("1.0", "LPCM", false)],
     },
@@ -372,7 +375,7 @@ fake.films.push(
     frames: 112_300,
     json: {
       codec: "x265",
-      video: { width: 3840, height: 2160, crf: 17.4, hdr: true, max_cll: "640,120", max_cll_from: "measured", cll_mode: "full" },
+      video: { width: 3840, height: 2160, crf: 17.4, hdr: true, tune: TUNE_X265, max_cll: "640,120", max_cll_from: "measured", cll_mode: "full" },
       info: info(112_300, 3840, 2160),
       audio: [audio("1.0", "LPCM", true)],
       tags: { imdb: "tt0055830", tmdb: "movie/16093" },

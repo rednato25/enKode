@@ -223,6 +223,75 @@ describe("description form", () => {
   });
 });
 
+describe("Upload plots", () => {
+  const waiting = [{ dir: ALPHA_DIR, kind: "bitrate", label: "Bitrate", started: false }];
+  const uploads = () => fake.queries.filter((args) => args.includes("--upload-plots"));
+  const link = "[color=#1abc9c]▲[/color] [url=https://slow.pics/c/rate]Bitrate Source vs Encode[/url] [color=#1abc9c]▲[/color]";
+  let failure: string[];
+
+  beforeEach(() => {
+    failure = [];
+    engine = { ...engine, plots_to_upload: waiting } as DescribeResult;
+    fake.answer = (args) => {
+      if (!args.includes("--upload-plots")) return describeAnswer(args);
+      if (!failure.length) {
+        const text = engine.text.replace("Source vs Encode[/url] [color=#e74c3c]▼[/color]", `Source vs Encode[/url] [color=#e74c3c]▼[/color]\n${link}`);
+        engine = { ...engine, text, current: engine.edited_by_hand ? engine.current : text, plots_to_upload: [] } as DescribeResult;
+      }
+      return { ...engine, proof_upload_errors: failure };
+    };
+  });
+
+  it("uploads only when asked, and then the button goes away", async () => {
+    const user = await openFinal();
+    await settle();
+    expect(uploads()).toEqual([]);
+    await user.click(screen.getByRole("button", { name: "Upload plots" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Upload plots" })).toBeNull());
+    expect(uploads()).toEqual([["describe", "--json", "--dir", ALPHA_DIR, "--upload-plots"]]);
+    expect(screen.getByRole("complementary", { name: "Description preview" }).textContent).toContain("Bitrate Source vs Encode");
+  });
+
+  it("is not there when every plot has a link or the engine cannot upload", async () => {
+    engine = { ...engine, plots_to_upload: undefined } as DescribeResult;
+    await openFinal();
+    expect(screen.queryByRole("button", { name: "Upload plots" })).toBeNull();
+  });
+
+  it("says why an upload failed and goes on with it", async () => {
+    failure = ["Film Bitrate: slow.pics HTTP 503"];
+    const user = await openFinal();
+    await user.click(screen.getByRole("button", { name: "Upload plots" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("slow.pics HTTP 503");
+    failure = [];
+    await user.click(screen.getByRole("button", { name: "Upload plots" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(uploads()).toHaveLength(2);
+  });
+
+  it("saves waiting edits first and keeps them", async () => {
+    const user = await openFinal();
+    await user.type(screen.getByLabelText("Add note"), "Mine.{Enter}");
+    await user.click(screen.getByRole("button", { name: "Upload plots" }));
+    await waitFor(() => expect(uploads()).toHaveLength(1));
+    const order = fake.queries.filter((args) => args.includes("--save") || args.includes("--upload-plots"));
+    expect(order.map((args) => args.includes("--save"))).toEqual([true, false]);
+    expect(await screen.findByDisplayValue("Mine.")).toBeTruthy();
+  });
+
+  it("gives the link for a text edited by hand, which stays as it is", async () => {
+    engine = { ...engine, edited_by_hand: true, current: `${engine.current}my own line\n` };
+    fake.films[0].bundle.descriptionTxt = engine.current;
+    const user = await renderApp();
+    await user.click(tab("Final"));
+    const editor = await screen.findByLabelText<HTMLTextAreaElement>("Description text (BBCode)");
+    await user.click(screen.getByRole("button", { name: "Upload plots" }));
+    expect((await screen.findByText(link)).tagName).toBe("CODE");
+    expect(editor.value).toBe(engine.current);
+    expect(saves()).toEqual([]);
+  });
+});
+
 describe("a description edited by hand", () => {
   beforeEach(() => {
     engine = { ...engine, edited_by_hand: true, current: `${engine.current}my own line\n` };
@@ -243,6 +312,14 @@ describe("a description edited by hand", () => {
     await user.click(within(review).getByRole("button", { name: "Use the form" }));
     await screen.findAllByLabelText("Release name");
     expect(saves()[0]).toEqual(["describe", "--json", "--dir", ALPHA_DIR, "--import", "--save", "@payload"]);
+  });
+
+  it("names the share of the source bitrate when it changed", async () => {
+    const change = { what: "video bitrate", episode: null, old: "64%", new: "66%" } as unknown as DescribeResult["changes"][number];
+    engine = { ...engine, stale: true, changes: [change] };
+    const user = await renderApp();
+    await user.click(tab("Final"));
+    expect(await screen.findByText("Share of the source bitrate 64% is now 66%")).toBeTruthy();
   });
 
   it("saves the text itself with --raw", async () => {

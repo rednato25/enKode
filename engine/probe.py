@@ -70,6 +70,7 @@ def probe_source(src: Path):
         nf = next((tags[k] for k in tags if k.startswith("NUMBER_OF_FRAMES")), "")
         frames = int(nf) if nf.isdigit() else 0
     seconds = float((j.get("format") or {}).get("duration") or 0)
+    counted = frames > 0        # by whoever wrote the file; else it is worked out from the length below
     if interlaced and seconds and frames > 1.5 * seconds * fps:     # the tag can count fields too
         frames //= 2
     if frames <= 0:
@@ -103,7 +104,7 @@ def probe_source(src: Path):
         "raw": j,
         "width": int(v["width"]), "height": int(v["height"]),
         "fps": "%d/%d" % (fps.numerator, fps.denominator),
-        "fps_f": float(fps), "frames": frames,
+        "fps_f": float(fps), "frames": frames, "frames_counted": counted,
         "vcodec": v.get("codec_name"), "vprofile": v.get("profile"),
         "hdr10": (v.get("color_transfer") == "smpte2084"),
         "dv_profile": dvp, "cll": cll, "md": md,
@@ -337,18 +338,51 @@ def join_release_name(parts):
 
 
 def write_qpfile(chapters, fps_f, out: Path):
-    seen, lines = set(), []
-    for ch in chapters or []:
-        t = float(ch.get("start_time") or 0)
-        fn = int(round(t * fps_f))
-        if fn in seen:
-            continue
-        seen.add(fn)
-        lines.append("%d I" % fn)
-    if 0 not in seen:
-        lines.insert(0, "0 I")
-    out.write_text("\n".join(lines) + "\n", encoding="ascii", newline="\n")
-    return len(lines)
+    """An IDR frame at every chapter. fps_f is the frame rate of the encode, not of the source."""
+    return _write_qp_frames([float(ch.get("start_time") or 0) for ch in chapters or []], fps_f, out)
+
+
+def _write_qp_frames(times, fps_f, out):
+    frames = list(dict.fromkeys(int(round(t * fps_f)) for t in times))
+    if 0 not in frames:
+        frames.insert(0, 0)
+    out.write_text("".join("%d I\n" % n for n in frames), encoding="ascii", newline="\n")
+    return len(frames)
+
+
+def chapter_times(xml: Path):
+    """Start of every chapter in chapters.xml, in seconds; [] when there is none."""
+    try:
+        text = Path(xml).read_text(encoding="utf-8-sig", errors="replace")
+    except OSError:
+        return []
+    return [int(h) * 3600 + int(m) * 60 + float(s)
+            for h, m, s in re.findall(r"<ChapterTimeStart>\s*(\d+):(\d+):([\d.]+)\s*</ChapterTimeStart>", text)]
+
+
+def refresh_qpfile(d, fps_f):
+    """Bring qpfile.txt to the frame rate of the encode; returns what to tell the user, or None.
+
+    Deinterlacing can change the frame rate after the film was created, and older versions counted the fields of some
+    1080i sources: the IDR frames then miss every chapter. Such a file is this one times a constant, so it is written
+    again. A file edited by hand is kept."""
+    path, times = Path(d) / "qpfile.txt", chapter_times(Path(d) / "chapters.xml")
+    try:
+        have = [int(x) for x in re.findall(r"(?m)^\s*(\d+)\s+\w", path.read_text(encoding="ascii", errors="replace"))]
+    except OSError:
+        return None
+    want = list(dict.fromkeys([int(round(t * fps_f)) for t in times]))
+    if 0 not in want:
+        want.insert(0, 0)
+    if not times or set(want) <= set(have):
+        return None
+    if len(have) == len(want) and have[-1] and max(times):
+        rate = have[-1] / max(times)
+        if all(abs(n - t * rate) <= 1.5 for n, t in zip(sorted(have), sorted({0.0, *times}))):
+            _write_qp_frames(times, fps_f, path)
+            return "qpfile.txt was made for %.3f fps: written again for %.3f fps" % (rate, fps_f)
+    return "WARNING: %d of %d chapters have no IDR frame in qpfile.txt, which was edited by hand; Chapters can write it again" % (
+        len(set(want) - set(have)), len(want))
 
 
 def probe_chapters_count(src: Path):

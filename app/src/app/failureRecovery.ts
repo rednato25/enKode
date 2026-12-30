@@ -1,4 +1,3 @@
-import { TABS } from "../data/fixtures";
 import type { Film, TabKey } from "../data/types";
 import type { FinalActionKey } from "../screens/FinalScreen";
 import type { FailedAction } from "./types";
@@ -37,12 +36,28 @@ const FINAL_RETRIES: Partial<Record<string, { label: string; action: FinalAction
   "Build test table": { label: "Retry test table", action: "teste" },
   "Build description": { label: "Retry description", action: "descriere" },
   "Build plots": { label: "Retry plots", action: "plot" },
-  "Apply tags": { label: "Retry tags", action: "tags" },
+  "Write IDs": { label: "Retry IDs", action: "tags" },
   "Verify final": { label: "Retry verify", action: "verify" },
   "Full final VMAF": { label: "Retry VMAF", action: "vmaf" },
 };
 
-/** The one-click way out of a failed job: retry it, or open where to fix it. */
+/** Where to look after a failure that is not simply tried again. */
+const OPEN_TAB: Partial<Record<string, { label: string; tab: TabKey }>> = {
+  "Start encode": { label: "Open Encode", tab: "encode" },
+  "Run tests": { label: "Open Tests", tab: "tests" },
+  "Detect dirty lines": { label: "Open Video", tab: "video" },
+  "Clear dirty lines": { label: "Open Video", tab: "video" },
+  "View dirty lines": { label: "Open Video", tab: "video" },
+  "View source": { label: "Open Video", tab: "video" },
+  "Before/after crop": { label: "Open Video", tab: "video" },
+  "Analyze source fields": { label: "Open Video", tab: "video" },
+  "Analyze source fields thoroughly": { label: "Open Video", tab: "video" },
+  "Apply recommended deinterlace": { label: "Open Video", tab: "video" },
+  "Measure CLL": { label: "Open Final", tab: "final" },
+  "Deinterlace proof": { label: "Open Final", tab: "final" },
+};
+
+/** The one-click way out of a failed job: retry it, or open where to fix it. Null for a job it does not know. */
 export function failureRecovery(
   failed: FailedAction,
   context: FailureContext,
@@ -76,17 +91,9 @@ export function failureRecovery(
   const final = FINAL_RETRIES[failed.label];
   if (final) return retry(final.label, () => on.runFinal(final.action));
 
-  const { nextKey, nextTab } = film;
-  if (nextKey === "audio" || failed.label === "Run audio") return retry("Retry audio", on.runAudio);
-  if (nextKey === "mux" || failed.label === "Run mux") return retry("Retry mux", on.runMux);
-  if (nextKey === "encode" || failed.label === "Start encode") return openTab("Open Encode", "encode");
-  if (nextKey === "test" || failed.label === "Run tests") return openTab("Open Tests", "tests");
-  if (nextKey === "edges") return openTab("Open Video", "video");
-  if (nextKey && ["tags", "compare", "descriere", "done"].includes(nextKey)) {
-    return openTab("Open Final", "final");
-  }
-  if (nextTab) {
-    return openTab(`Open ${TABS.find((tab) => tab.key === nextTab)?.label ?? "next step"}`, nextTab);
-  }
-  return null;
+  if (failed.label === "Run audio") return retry("Retry audio", on.runAudio);
+  if (failed.label === "Run mux") return retry("Retry mux", on.runMux);
+  const open = OPEN_TAB[failed.label];
+  // The next step of the film says nothing about what failed: offer only the log.
+  return open ? openTab(open.label, open.tab) : null;
 }

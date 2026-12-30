@@ -13,9 +13,9 @@ from . import paths
 from .core import die, num
 from .config import (
     TUNE_NOTES, TUNE_NOTES_X264, TUNE_X264, TUNE_X265, _set_bool, default_tune, edits_film, film_lock,
-    film_p7fel, film_rc, film_tier, film_tune, load_film, read_film, save_film, tune_str,
+    film_p7fel, film_rc, film_tier, film_tune, fps_ratio, load_film, read_film, save_film, tune_str,
 )
-from .audio import _apply_audio_field, _validate_audio_entry, remove_added_audio
+from .audio import _apply_audio_field, _validate_audio_entry, measure_before_nudge, remove_added_audio
 from .subs import _apply_subs_field
 from .vpy import resize_report, target_size, write_vpy
 
@@ -119,6 +119,7 @@ def cmd_set(a):
     width_set = False
     height_set = False
 
+    measure_before_nudge(cfg, d, a.set)
     for kv in a.set:
         if "=" not in kv:
             die("write key=value (e.g. crf=18.9 crop=0,0,0,0 preset=veryslow tune.aq-strength=0.8)")
@@ -323,7 +324,7 @@ def cmd_set(a):
             changed.append('edges=%d lines' % len(lines))
         elif key == "edge_ranges":
             flt = v.setdefault("filters", {})
-            ranges = edge_ranges_from(value, int((cfg.get("info") or {}).get("frames") or 0))
+            ranges = edge_ranges_from(value, int(int((cfg.get("info") or {}).get("frames") or 0) * fps_ratio(cfg)))
             if ranges:
                 flt["edge_ranges"] = ranges
             else:

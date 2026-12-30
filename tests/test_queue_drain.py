@@ -58,7 +58,6 @@ class QueueDrainPause(unittest.TestCase):
             mock.patch.object(jobs_queue, "_queue_runner_pid", return_value=None),
             mock.patch.object(jobs_queue, "running_jobs", return_value=[]),
             mock.patch.object(jobs_queue, "_queue_label", side_effect=lambda raw: raw),
-            mock.patch.object(jobs_queue, "_queue_archive_old", return_value=None),
             mock.patch.object(jobs_queue.subprocess, "run", side_effect=fake_run) as run,
             mock.patch.object(jobs_queue.time, "sleep", side_effect=sleep or (lambda _s: None)) as paused,
         ):

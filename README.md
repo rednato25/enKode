@@ -12,7 +12,7 @@
 - **You decide.** Tests only recommend. An encode starts only when you start it or queue it.
 - **Works through a queue.** Line up films and tests, see when each one finishes, and close the window: the queue goes on.
 - **Handles many films at once.** Series and batches share one table.
-- **Checks the result.** The final MKV is verified against the plan: video, audio, subtitles, chapters and tags.
+- **Checks the result.** The final MKV is verified against the plan: video, audio, subtitles, chapters and IDs.
 - **Writes the description.** Sources, comparisons, notes and encoder logs become BBCode, ready to copy.
 
 The pictures on this page show invented numbers on old films.
@@ -42,8 +42,8 @@ Clone this repository, choose **I have the tools already**, and fill in the fold
 1. **Create it.** Press `Ctrl+N` and drop the remux in the window. With a TMDb key (**Settings → API keys**), the title, year and IDs are filled in. Keep **Transparent** and **Queue tests**.
 2. **Check the picture.** On **Video**, press **Before/after crop** and make sure no black bars are left.
 3. **Choose the CRF.** When the film moves to **Needs you**, open **Tests** and press **Use CRF**. A ratio of about 1.00 is the target.
-4. **Check the tracks.** Look through **Audio** and **Subtitles**. **Check sync** tells you which subtitle files are out of time.
-5. **Encode.** On **Encode**, start it or add it to the queue. The mux is tried on two seconds first, so a bad subtitle does not cost you hours. Queued films go on to audio and mux by themselves.
+4. **Check the tracks.** Look through **Audio**, **Subtitles** and **Mux**: tracks, IDs and chapters. **Add / check → Check sync** tells you which subtitle files are out of time.
+5. **Encode.** This comes last because an encode goes on to audio and mux by itself. On **Encode**, start it or add it to the queue. The mux is tried on two seconds first, so a bad subtitle does not cost you hours.
 6. **Release.** On **Final**, read the checks, finish the description, and press **Copy BBCode**.
 
 The large button on each film always shows the next step.

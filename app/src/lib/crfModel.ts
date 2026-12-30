@@ -25,6 +25,10 @@ export interface CrfModel {
   calibration: CrfCalibration | null;
   /** The CRF the tests recommend; it is never applied without the user. */
   recommended: number | null;
+  /** The CRF that gives ratio 1.0; null when the curve never reaches it. */
+  ratioCrf: number | null;
+  /** The recommendation stops at 75% of the source bitrate, so it gives fewer bits than ratio 1.0. */
+  limited: boolean;
   /** One measured CRF only: the slopes are the averages of the codec. */
   averageSlope: boolean;
   curve: { crf0: number; kbps0: number; qp0: number; kbpsSlope: number; qpSlope: number };
@@ -87,8 +91,10 @@ export function curveAt(
   };
 }
 
-/** engine recommend_crf: ratio 1.0, but never above 75% of the source bitrate. */
-function recommend(model: Omit<CrfModel, "recommended">): number | null {
+type Curve = Omit<CrfModel, "recommended" | "ratioCrf" | "limited">;
+
+/** engine crf_for_ratio: the CRF where the film gets exactly enough bits. */
+function crfForRatio(model: Curve): number | null {
   const ratioAt = (crf: number) => {
     const { kbps, qpB } = curveAt(model, crf);
     return kbps / 1000 / qpB - 1;
@@ -101,12 +107,15 @@ function recommend(model: Omit<CrfModel, "recommended">): number | null {
     if (ratioAt(low) * ratioAt(middle) <= 0) high = middle;
     else low = middle;
   }
-  const byRatio = round1((low + high) / 2);
+  return round1((low + high) / 2);
+}
+
+/** The lowest CRF that stays under 75% of the source bitrate. */
+function crfForCap(model: Curve): number | null {
   const { srcKbps, curve } = model;
-  if (!srcKbps || curve.kbpsSlope >= 0) return byRatio;
+  if (!srcKbps || curve.kbpsSlope >= 0) return null;
   const start = curveAt(model, curve.crf0).kbps;
-  const byCap = round1(curve.crf0 + Math.log((SOURCE_CAP * srcKbps) / start) / curve.kbpsSlope);
-  return Math.max(byRatio, byCap);
+  return round1(curve.crf0 + Math.log((SOURCE_CAP * srcKbps) / start) / curve.kbpsSlope);
 }
 
 export function buildCrfModel(input: {
@@ -117,6 +126,9 @@ export function buildCrfModel(input: {
   seconds?: number | null;
   /** What the engine recommended; computed here when it is not known. */
   recommended?: number | null;
+  /** ratio_crf and limited of tests/crf_points.json; undefined for tests of an older engine. */
+  ratioCrf?: number | null;
+  limited?: boolean;
 }): CrfModel | null {
   const points = input.points
     .filter((point) => Number.isFinite(point.crf) && point.kbps > 0 && point.qpB > 0)
@@ -130,7 +142,14 @@ export function buildCrfModel(input: {
     averageSlope: new Set(points.map((point) => point.crf)).size < 2,
     curve: fitCurve(points, input.codec),
   };
-  return { ...base, recommended: input.recommended ?? recommend(base) };
+  const byRatio = crfForRatio(base);
+  const byCap = crfForCap(base);
+  // engine recommend_crf: ratio 1.0, but never above 75% of the source bitrate.
+  const recommended = input.recommended ?? (byRatio === null ? null : Math.max(byRatio, byCap ?? byRatio));
+  const ratioCrf = input.ratioCrf === undefined ? byRatio : input.ratioCrf;
+  // A tenth is rounding, not a limit.
+  const limited = input.limited ?? (byRatio !== null && byCap !== null && recommended !== null && recommended - byRatio > 0.15);
+  return { ...base, recommended, ratioCrf, limited: limited && recommended !== null && ratioCrf !== null };
 }
 
 function between(points: CrfPoint[], crf: number, key: "vmaf" | "low5"): number | null {

@@ -265,7 +265,9 @@ def apply_offset(clip, offset, name):
         return clip[offset:]
     if offset < 0:
         cl._report(f"{name}: {-offset} black frames prepended")
-        return cl._core().std.BlankClip(clip, length=-offset) + clip
+        std = cl._core().std
+        # with the colour properties of the film: the first frame says how a clip is shown
+        return std.CopyFrameProps(std.BlankClip(clip, length=-offset), clip) + clip
     return clip
 
 
@@ -309,6 +311,8 @@ def main():
             continue
         clip = open_fast(path)
         orig_total = clip.num_frames
+        if cl.color_plan(clip)["kind"] == "sdr":
+            clip = cl.to_bt709(clip)        # before any resize: an untagged DVD is known by its size
         clip = apply_offset(clip, offset, name)
         left, right, top, bottom = plan_crop(clip, pcrop if pcrop is not None else crop_mode)
         items.append({"i": i, "name": name, "clip": clip,
@@ -332,18 +336,19 @@ def main():
             if extra == 0:
                 continue
             if extra % 2 == 0 and extra <= MAX_ALIGN:
-                # YUV420: the left/top offset must be even. At extra=2
-                # (1038 vs 1036) the half is 1, so we put the even part on the
-                # left/top and the rest on the right/bottom (it stays even overall).
-                first = (extra // 2) & ~1
+                first = extra // 2
                 x[a] += first
                 x[b] += extra - first
                 x[dim] = target
 
     # step 3: crop, match the size and send to VSView
-    core = cl._vs().core
+    vs = cl._vs()
+    core = vs.core
     for x in items:
         clip = x["clip"]
+        if any(x[side] % 2 for side in "lrtb"):
+            # 4:2:0 cannot be cut at an odd pixel (1038 vs 1036: one row on each side)
+            clip = core.resize.Spline36(clip, format=vs.YUV444P16)
         if x["l"] or x["r"] or x["t"] or x["b"]:
             clip = core.std.Crop(clip, left=x["l"], right=x["r"],
                                  top=x["t"], bottom=x["b"])
@@ -351,7 +356,11 @@ def main():
             bw, bh = clip.width, clip.height
             clip = core.resize.Spline36(clip, tw, th)
             cl._report(f"{x['name']}: resize {bw}x{bh} -> {tw}x{th} (Spline36)")
-        rgb = cl.to_rgb(clip)
+        x["clip"] = clip
+    reference = next((x["clip"] for x in items if cl.clip_kind(x["clip"]) == "pq"), None)
+    for x in items:
+        clip = x["clip"]
+        rgb = cl.to_rgb(clip, reference)
         if label != "off":
             extra = None
             if label == "full":

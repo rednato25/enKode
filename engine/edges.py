@@ -10,8 +10,8 @@ from pathlib import Path
 
 from . import edgescan, indexing, paths
 from .core import _py_str, _vsview_open, die, progress_line
-from .config import load_film, save_film, update_film
-from .vpy import _filter_imports, edge_script, target_size, write_vpy
+from .config import fps_ratio, load_film, save_film, update_film
+from .vpy import _filter_imports, edge_script, source_lines, target_size, write_vpy
 
 # ---------------------------------------------------------------- edges (dirty lines)
 MARGIN_GENTLE = 6.0    # bbmod alone is enough up to here; above it, rektlvls first
@@ -160,6 +160,17 @@ def _run_lines(clip, filters):
     return names["clip"]
 
 
+def moved_ranges(ranges, ratio):
+    """edge_ranges in another frame count: fps_ratio(cfg) from source frames to those of the encode, 1 / it back.
+
+    The edges are measured on the source, while video.vpy repairs them after deinterlacing, which can drop one frame
+    in five. Neighbouring parts stay next to each other."""
+    if ratio == 1:
+        return [dict(r) for r in ranges]
+    out = [dict(r, **{"from": int(r["from"] * ratio), "to": int((r["to"] + 1) * ratio) - 1}) for r in ranges]
+    return [r for r in out if r["to"] >= r["from"]]
+
+
 AUTOCROP_SAMPLES = 60
 
 
@@ -301,9 +312,7 @@ def build_edges_view_vpy(cfg):
     out += imports
     out.append("")
     out += indexing.script_lines(cfg)
-    out.append('clip = core.std.SetFrameProp(clip, prop="_FieldBased", intval=0)')
-    if not (v.get("hdr") or v.get("dv")):
-        out.append("clip = core.std.SetFrameProps(clip, _Matrix=1, _Transfer=1, _Primaries=1)   # SDR BT.709")
+    out += source_lines(cfg)        # deinterlaced like the encode: its frame numbers are the ones of the parts
     out.append("")
     out.append('# ---- custom filters: before crop ----')
     for line in (f.get("pre") or []):
@@ -317,7 +326,7 @@ def build_edges_view_vpy(cfg):
     out.append("after = clip")
     out.append("")
     out.append('set_output(cl.to_rgb(before), "Before")')
-    out.append('set_output(cl.to_rgb(after), "After (edges)")')
+    out.append('set_output(cl.to_rgb(after, before), "After (edges)")')
     out.append("")
     return "\n".join(out)
 
@@ -403,9 +412,10 @@ def cmd_edges(a):
     kept = [r for r in f.get("edge_ranges") or [] if not r.get("auto")]      # written by hand: never replaced
     ranges = [{"from": s, "to": e, "lines": fixes[k] or ["pass"], "auto": True}
               for k, v in kinds.items() if k != base and fixes[k] != fixes[base] for s, e, _ in v]
-    ranges = [r for r in ranges if not any(r["from"] <= m["to"] and m["from"] <= r["to"] for m in kept)]
+    ratio = fps_ratio(cfg)
+    ranges = [r for r in moved_ranges(ranges, ratio) if not any(r["from"] <= m["to"] and m["from"] <= r["to"] for m in kept)]
     found = {"edges": fixes[base], "edge_ranges": sorted(ranges + kept, key=lambda r: r["from"])}
-    after = _run_lines(before, found)
+    after = _run_lines(before, dict(found, edge_ranges=moved_ranges(found["edge_ranges"], 1 / ratio)))
 
     out = ["edges: %dx%d (crop %s), %d frames measured, one every %.0f s" % (
         w, h, list(crop), len(frames), before.num_frames / fps / len(frames)), ""]

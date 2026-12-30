@@ -261,6 +261,82 @@ describe("mux and encode", () => {
     expect(fake.actions).toEqual([]);
   });
 
+  /** Alpha has a finished video at CRF 18 and no final MKV. */
+  function finishedVideo() {
+    fake.engineFeatures = [...REQUIRED_FEATURES, "encode_resume", "encode_reuse_only"];
+    const stats = { frames: 164889, fps: 20, kbps: 18000, b_qp: 18.3 };
+    const [film] = fake.films;
+    film.bundle.encodeJson = JSON.stringify({ rc: "crf", crf: 18, started: "2026-12-22 19:00", finished: "2026-12-22 21:00", stats });
+    film.state.encode = { running: false, started: "2026-12-22 19:00", finished: "2026-12-22 21:00", stats, video_ready: true, final: false };
+  }
+
+  it("resumes audio and mux without any way to encode", async () => {
+    finishedVideo();
+    const user = await renderApp();
+    await user.click(tab("Encode"));
+    expect(document.querySelector(".releasefacts")?.textContent).toContain("CRF 18");
+    await user.click(screen.getByRole("button", { name: "Resume audio + mux" }));
+    await user.click(within(await dialog("Resume audio + mux?")).getByRole("button", { name: "Resume" }));
+    expect(actionFor("encode")?.args).toEqual(["encode", "--dir", ALPHA_DIR, "--crf", "18", "--reuse-only"]);
+  });
+
+  it("keeps what was typed on Encode while the IDs are added on Mux", async () => {
+    finishedVideo();
+    const user = await renderApp();
+    await user.click(tab("Encode"));
+    await user.click(screen.getByRole("button", { name: "Encode again…" }));
+    const crf = () => screen.getByLabelText<HTMLInputElement>("CRF");
+    const goesOn = () => screen.getByRole<HTMLInputElement>("checkbox", { name: "Continue with audio and mux" });
+    await user.clear(crf());
+    await user.type(crf(), "19.5");
+    await user.click(screen.getByRole("button", { name: "Start encode" }));
+    await user.click(within(await dialog("Encode again?")).getByRole("button", { name: "Change" }));
+    await waitFor(() => expect(activeTab()).toBe("Mux"));
+    await user.click(tab("Encode"));
+    expect(crf().value).toBe("19.5");
+    await user.click(goesOn());
+    await user.click(sidebarFilm("Beta Film"));
+    await user.click(sidebarFilm("Alpha Film"));
+    expect([crf().value, goesOn().checked]).toEqual(["19.5", false]);
+    // Another rate was saved meanwhile: the draft was typed over the old one.
+    await user.click(tab("Audio"));
+    fake.films[0] = { ...fake.films[0], state: { ...fake.films[0].state, crf: 17 } };
+    fake.jobs = [engineJob({ dir: BETA_DIR, folder: BETA })];
+    await advance(9000);
+    await user.click(tab("Encode"));
+    expect(screen.queryByLabelText("CRF")).toBeNull();
+    expect(screen.getByRole("button", { name: "Encode again…" })).toBeTruthy();
+  });
+
+  it("forgets the draft once the encode starts", async () => {
+    finishedVideo();
+    const user = await renderApp();
+    await user.click(tab("Encode"));
+    await user.click(screen.getByRole("button", { name: "Encode again…" }));
+    await user.click(screen.getByRole("button", { name: "Start encode" }));
+    await user.click(within(await dialog("Encode again?")).getByRole("button", { name: "Encode again" }));
+    await waitFor(() => expect(actionFor("encode")).toBeTruthy());
+    expect(screen.queryByRole("button", { name: "Back to the finished encode" })).toBeNull();
+  });
+
+  it("asks before it encodes over the finished video, also without audio and mux", async () => {
+    finishedVideo();
+    const user = await renderApp();
+    await user.click(tab("Encode"));
+    await user.click(screen.getByRole("button", { name: "Encode again…" }));
+    await user.click(screen.getByRole("checkbox", { name: "Continue with audio and mux" }));
+    await user.click(screen.getByRole("button", { name: "Start encode" }));
+    const ask = await dialog("Encode again?");
+    expect(ask.textContent).toContain("The finished video is overwritten.");
+    expect(ask.textContent).toContain("Audio and mux stay for you to run.");
+    expect(actionFor("encode")).toBeUndefined();
+    await user.click(within(ask).getByRole("button", { name: "Encode again" }));
+    expect(actionFor("encode")?.args).toEqual(["encode", "--dir", ALPHA_DIR, "--crf", "20", "--no-mux", "--force"]);
+    // No final MKV was written, so there is no receipt that says so.
+    await finish(actionFor("encode"), "0");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("starts an encode at the chosen CRF after the preflight", async () => {
     fake.films[0].state.encode.video_ready = false;
     const user = await renderApp();
@@ -403,10 +479,10 @@ describe("command palette", () => {
       "Open video.vpy in VSView",
       "Open Overview",
       "Open Video",
+      "Open Tests",
       "Open Audio",
       "Open Subtitles",
       "Open Mux",
-      "Open Tests",
       "Open Encode",
       "Open Final",
       "Open job history",
@@ -602,6 +678,29 @@ describe("comparisons", () => {
     expect(jobBar()?.textContent).toContain("Run audio");
   });
 
+  it("opens the crop previews and the dirty lines beside another film's job", async () => {
+    const json = JSON.parse(fake.films[1].bundle.filmJson ?? "{}");
+    json.video.filters.edges = ["clip = copy_edges(clip, left=1)"];
+    fake.films[1].bundle.filmJson = JSON.stringify(json);
+    const user = await renderApp();
+    await runCommand(user, "Run audio");
+    await user.keyboard("{Escape}");
+    await user.click(sidebarFilm("Beta Film"));
+    await user.click(tab("Video"));
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Detect" }).disabled).toBe(true);
+    for (const [name, prefix] of [["View source", ["view"]], ["Before/after crop", ["view"]], ["View before/after", ["edges", "--view"]]] as const) {
+      const before = fake.actions.length;
+      await user.click(screen.getByRole("button", { name }));
+      await waitFor(() => expect(fake.actions).toHaveLength(before + 1));
+      const action = fake.actions[before];
+      if (prefix[0] === "edges") expect(action.args).toEqual(["edges", "--view", "--dir", BETA_DIR]);
+      expect(action.args).toContain(BETA_DIR);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      await finish(action, "0");
+    }
+    expect(jobBar()?.textContent).toContain("Run audio");
+  });
+
   it("opens the deinterlace proof beside another film's encode", async () => {
     const film = fake.films[1];
     const json = JSON.parse(film.bundle.filmJson ?? "{}");
@@ -613,7 +712,7 @@ describe("comparisons", () => {
     await user.keyboard("{Escape}");
     await user.click(sidebarFilm("Beta Film"));
     await user.click(tab("Final"));
-    await user.click(screen.getByRole("button", { name: "Raw vs QTGMC vs encode proof" }));
+    await user.click(screen.getByRole("button", { name: "QTGMC proof" }));
     await waitFor(() => expect(actionFor("deinterlace")).toBeTruthy());
     expect(actionFor("deinterlace")?.args).toEqual(["deinterlace", "--preview", "--dir", BETA_DIR]);
     await waitFor(() => expect(screen.getAllByRole("region", { name: "Active job" })).toHaveLength(2));
@@ -629,8 +728,8 @@ describe("subtitle sync", () => {
     fake.answer = (args) => (args[0] === "subs-check" ? new Promise(() => {}) : undefined);
     const user = await renderApp();
     await user.click(tab("Subtitles"));
-    await user.click(screen.getByRole("button", { name: "Check sync" }));
-    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Checking…" }).disabled).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Add / check" }));
+    await user.click(screen.getByRole("menuitem", { name: "Check sync" }));
 
     const strip = await screen.findByRole("region", { name: "Subtitle sync status" });
     expect(strip.textContent).toContain("Checking subtitles");
@@ -644,7 +743,9 @@ describe("subtitle sync", () => {
     const panel = await screen.findByRole("region", { name: "Subtitle sync" });
     expect(within(panel).getByRole("status").textContent).toContain("Listening to the film");
     expect(within(panel).getByRole("button", { name: "Stop" })).toBeTruthy();
-    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Checking…" }).disabled).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Add / check" }));
+    expect(screen.getByRole<HTMLButtonElement>("menuitem", { name: "Checking sync…" }).disabled).toBe(true);
+    await user.keyboard("{Escape}");
 
     await user.click(tab("Video"));
     const again = await screen.findByRole("region", { name: "Subtitle sync status" });
@@ -654,7 +755,6 @@ describe("subtitle sync", () => {
     await waitFor(() => expect(screen.queryByRole("region", { name: "Subtitle sync status" })).toBeNull());
 
     await user.click(tab("Subtitles"));
-    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Check sync" }).disabled).toBe(false);
     expect(
       within(screen.getByRole("region", { name: "Subtitle sync" })).getByRole("status").textContent,
     ).toBe("Check stopped. Nothing was changed.");

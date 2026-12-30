@@ -63,10 +63,14 @@ def x265_block(cfg, crf, preset, qpfile=None, dv_rpu=None, rc=None, chromaloc=No
          "--range", "limited"]
     if hdr:
         a += ["--colorprim", "bt2020", "--transfer", "smpte2084", "--colormatrix", "bt2020nc",
-              "--chromaloc", str(chromaloc),
-              "--master-display", v.get("master_display") or MASTER_DISPLAY,
-              "--max-cll", v.get("max_cll") or "1000,400",
-              "--hdr10", "--hdr10-opt"]
+              "--chromaloc", str(chromaloc)]
+        # What the source does not say is left out, not made up. x265 refuses Dolby Vision 8.1 without a display.
+        display = v.get("master_display") or (MASTER_DISPLAY if v.get("dv") else "")
+        if display:
+            a += ["--master-display", display]
+        if v.get("max_cll"):
+            a += ["--max-cll", v["max_cll"]]
+        a += ["--hdr10", "--hdr10-opt"]
     else:
         a += ["--colorprim", "bt709", "--transfer", "bt709", "--colormatrix", "bt709",
               "--chromaloc", str(chromaloc)]
@@ -507,7 +511,8 @@ def x265_stats(log_path: Path):
     return d
 
 
-def print_stats(st):
+def print_stats(st, limited=False):
+    """limited: the CRF was chosen by the 75%-of-source limit, so a low ratio is expected."""
     if not st:
         print('   (log has no final x265 line)')
         return
@@ -519,7 +524,8 @@ def print_stats(st):
         line += ' | B QP %.2f -> ratio %.2f' % (st["b_qp"], ratio)
         crf = st.get("rc") != "2pass"   # with 2-pass the bitrate is fixed: the ratio is only informative
         if ratio < 0.9:
-            line += ' (too few bits%s)' % (', lower CRF' if crf else '; normal for Compact')
+            line += ' (%s)' % ('few bits: the limit of 75% of the source chose this CRF' if limited and crf else
+                               'too few bits' + (', lower CRF' if crf else '; normal for Compact'))
         elif ratio > 1.1 and crf:
             line += ' (plenty of bits; you can raise CRF if it looks the same in VSView)'
         else:

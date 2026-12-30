@@ -54,14 +54,18 @@ export function needsCrf(film: Film, rateKnown: boolean): boolean {
 }
 
 const NEXT: Record<string, string> = {
-  edges: "Check edges",
+  edges: "Check dirty lines",
   test: "Choose tests",
   audio: "Convert audio",
   mux: "Review mux",
-  tags: "Add tags",
+  tags: "Add IDs",
   compare: "Compare",
   descriere: "Write description",
 };
+
+/** The finished video no longer matches the settings, so converting audio or muxing now would be for nothing. */
+const videoOutdated = (film: Film): boolean =>
+  Boolean(film.videoReady && film.finalFreshness?.video_stale) && (film.nextKey === "audio" || film.nextKey === "mux");
 
 /** Where a film stands, and in which part of the sidebar it belongs. */
 export function filmStage(film: Film, { place, failure, failedJob, rateKnown, paused }: StageContext): FilmStage {
@@ -83,6 +87,7 @@ export function filmStage(film: Film, { place, failure, failedJob, rateKnown, pa
   if (film.encode?.interrupted) return stage("needsYou", "Encode interrupted", "wait");
   if (film.movedFinal) return stage("needsYou", "Final MKV renamed", "wait");
   if (needsCrf(film, rateKnown)) return stage("needsYou", "Choose CRF", "wait");
+  if (videoOutdated(film)) return stage("needsYou", "Video settings changed", "wait");
   if (film.section === "finished") {
     return stage("finished", film.nextKey === "done" ? "" : (NEXT[film.nextKey ?? ""] ?? ""), "neutral");
   }
@@ -112,9 +117,10 @@ export function nextStep(film: Film, { place, rateKnown }: Pick<StageContext, "p
   }
   if (place?.encode) return { label: `Queued #${place.encode}`, target: "queue", quiet: true };
   if (place?.test) return { label: `Tests queued #${place.test}`, target: "queue", quiet: true };
-  if (film.encode?.interrupted) return { label: "Continue encode", target: "encode", quiet: false };
+  if (film.encode?.interrupted) return { label: "Start encode again", target: "encode", quiet: false };
   if (film.movedFinal) return null; // the banner asks which name to keep
   if (needsCrf(film, rateKnown)) return { label: "Choose CRF", target: "tests", quiet: false };
+  if (videoOutdated(film)) return { label: "Check the encode", target: "encode", quiet: false };
   if (!film.nextTab || film.nextKey === "done") return null;
   const label = film.nextKey === "encode" ? encodeLabel(film) : NEXT[film.nextKey ?? ""];
   return label ? { label, target: film.nextTab, quiet: false } : null;

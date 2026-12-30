@@ -61,7 +61,7 @@ class ComparePersistence(unittest.TestCase):
         def fake_save(current: dict, _d: Path) -> None:
             saved.append(copy.deepcopy(current))
 
-        def fake_run(command: list[str], capture: bool = False) -> None:
+        def fake_run(command: list[str], capture: bool = False, check: bool = False) -> None:
             commands.append(command)
 
         with (
@@ -89,6 +89,27 @@ class ComparePersistence(unittest.TestCase):
             },
         )
         self.assertIn(f"{extra_path.resolve()}|Alt group|-8", commands[0])
+
+    def test_the_tool_gets_the_source_the_encode_and_the_crop(self) -> None:
+        cfg = copy.deepcopy(self.cfg)
+        cfg["video"]["crop"] = [240, 238, 4, 6]     # left, right, top, bottom
+        _saved, (command,) = self.run_compare(cfg, [])
+        self.assertEqual(Path(command[1]).name, "compare_tool.py")
+        final = self.d / (self.cfg["name"] + ".mkv")
+        inputs = [command[at + 1] for at, word in enumerate(command) if word == "--input"]
+        self.assertEqual(inputs, [f"{self.source}|Source", f"{final}|Clear"])
+        self.assertEqual(command[command.index("--crop") + 1], "4,6,240,238")
+        self.assertEqual(command[command.index("--out-dir") + 1], str(self.d))
+        self.assertTrue({"--crop-first", "--no-open"} <= set(command))
+
+    def test_a_number_as_a_name_stays_a_name(self) -> None:
+        names = [item["label"] for item in compare.compare_items({"extra": [
+            r"F:\a.mkv|1080", r"F:\a.mkv|1080|+0", r"F:\a.mkv|Film|24", r"F:\Film.2020-GRP.mkv|+24"]})]
+        self.assertEqual(names, ["1080", "1080", "Film", "GRP"])
+        script = "\n".join([r'c0 = core.ffms2.Source(r"F:\Alt.mkv", threads=4)',
+                            '_out(clips[0], 0, "1080" + _sfx[0])'])
+        (self.d / "compare.vpy").write_text(script, encoding="utf-8")
+        self.assertEqual(film.compare_config_from_vpy(self.cfg, self.d)["extra"], [r"F:\Alt.mkv|1080|+0"])
 
     def test_an_explicit_empty_list_clears_the_saved_extras(self) -> None:
         cfg = copy.deepcopy(self.cfg)

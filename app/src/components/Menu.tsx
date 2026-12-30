@@ -6,12 +6,21 @@ export interface MenuItem {
   onSelect: () => void;
   danger?: boolean;
   disabled?: boolean;
+  /** Why it is disabled, or what it does. */
+  title?: string;
 }
 
 const OPTIONS = '[role="menuitem"]:not(:disabled)';
 
-/** A small button that opens a list of actions. Arrow keys move, Escape closes. */
-export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
+interface MenuProps {
+  label: string;
+  items: MenuItem[];
+  /** Shown as text with an arrow instead of the three dots. */
+  text?: string;
+}
+
+/** A button that opens a list of actions. Arrow keys move, Escape closes. */
+export function Menu({ label, items, text }: MenuProps) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -56,15 +65,16 @@ export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
       <button
         ref={buttonRef}
         type="button"
-        className="iconbtn"
-        aria-label={label}
-        title={label}
+        className={text ? "btn menubtn" : "iconbtn"}
+        aria-label={text ? undefined : label}
+        title={text ? undefined : label}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => setOpen((current) => !current)}
       >
-        <Icon name="more" size={15} />
+        {text}
+        <Icon name={text ? "chevron" : "more"} size={text ? 12 : 15} />
       </button>
       {open ? (
         <div className="menulist" role="menu" id={id} aria-label={label}>
@@ -75,6 +85,7 @@ export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
               role="menuitem"
               className={item.danger ? "danger" : undefined}
               disabled={item.disabled}
+              title={item.title}
               onClick={() => {
                 close();
                 item.onSelect();

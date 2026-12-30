@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import type { Film, TabKey } from "../data/types";
+import { savedRate } from "../lib/batch";
 import { IS_DESKTOP } from "../lib/bridge";
 import type { DialogActions } from "./useAppDialogs";
 import { useShallowStable } from "../lib/useStable";
@@ -29,6 +30,17 @@ export interface BatchRequest {
   intent?: BatchIntent;
 }
 
+/** What was typed on Encode and is not saved yet; it survives a visit to another tab, for example to add IDs. */
+export interface EncodeDraft {
+  rate?: string;
+  noMux?: boolean;
+  /** The start form is open over a finished encode. */
+  reencode?: boolean;
+}
+
+/** A draft belongs to the rate it was typed over and to the encode it would replace. */
+const encodeDraftBase = (film: Film) => [film.encodeRc, savedRate(film), film.encodeFinishedAt ?? ""].join("|");
+
 export type NavigationController = ReturnType<typeof useNavigation>;
 
 /** Moves between films, tabs, the queue page and the Batch page. */
@@ -49,15 +61,10 @@ export function useNavigation({
   // Read when needed, so progress updates do not make new callbacks.
   const knownFilms = useRef(films);
   knownFilms.current = films;
-  /** The film whose finished encode is replaced by the start form. */
-  const [reencodeFilmId, setReencodeFilmId] = useState<string | null>(null);
+  const [encodeDrafts, setEncodeDrafts] = useState<Record<string, EncodeDraft & { base: string }>>({});
   const activeTab = selectedFilm
     ? (tabsByFilm[selectedFilm.id] ?? selectedFilm.defaultTab)
     : undefined;
-
-  useEffect(() => {
-    setReencodeFilmId(null);
-  }, [selectedFilm?.id]);
 
   // The next step picks the tab once, when a film is opened. After that only the
   // user changes it: a job that ends must not swap the page being read.
@@ -74,7 +81,6 @@ export function useNavigation({
       guard(() => {
         dialog.close("queue");
         dialog.close("batch");
-        setReencodeFilmId(null);
         setSelectedFilmId(filmId);
       });
     },
@@ -89,7 +95,6 @@ export function useNavigation({
         dialog.close("queue");
         dialog.close("batch");
         setTabsByFilm((current) => ({ ...current, [selectedFilm.id]: tab }));
-        if (tab !== "encode") setReencodeFilmId(null);
       });
     },
     [activeTab, dialog, guard, pageOpen, selectedFilm],
@@ -147,11 +152,25 @@ export function useNavigation({
     else openBatch();
   }, [batchOpen, dialog, guard, openBatch]);
 
-  const openReencode = useCallback(
-    () => setReencodeFilmId(selectedFilm?.id ?? null),
-    [selectedFilm?.id],
+  const draftId = selectedFilm?.id;
+  const draftBase = selectedFilm ? encodeDraftBase(selectedFilm) : "";
+  const stored = draftId ? encodeDrafts[draftId] : undefined;
+  const encodeDraft = stored?.base === draftBase ? stored : undefined;
+  const changeEncodeDraft = useCallback(
+    (patch: EncodeDraft) => {
+      if (!draftId) return;
+      setEncodeDrafts((current) => {
+        const known = current[draftId];
+        return { ...current, [draftId]: { ...(known?.base === draftBase ? known : {}), ...patch, base: draftBase } };
+      });
+    },
+    [draftBase, draftId],
   );
-  const closeReencode = useCallback(() => setReencodeFilmId(null), []);
+  const openReencode = useCallback(() => changeEncodeDraft({ reencode: true }), [changeEncodeDraft]);
+  /** The encode starts, or the user goes back to the finished one: nothing of the form is left. */
+  const closeReencode = useCallback(() => {
+    if (draftId) setEncodeDrafts(({ [draftId]: _done, ...rest }) => rest);
+  }, [draftId]);
 
   return useShallowStable({
     activeTab,
@@ -164,7 +183,9 @@ export function useNavigation({
     openBatch,
     toggleBatch,
     batchRequest,
-    reencoding: selectedFilm !== undefined && reencodeFilmId === selectedFilm.id,
+    encodeDraft,
+    changeEncodeDraft,
+    reencoding: Boolean(encodeDraft?.reencode),
     openReencode,
     closeReencode,
   });

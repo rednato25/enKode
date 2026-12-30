@@ -26,7 +26,7 @@ export function MuxReceiptDialog({ mode, film, onClose }: MuxReceiptDialogProps)
       </div>
       <div className="mbody">
         <p className="preflightwhat">The final MKV is written and passed the checks.</p>
-        <FinalContents rows={[{ label: "File", value: file }, ...finalContents(film)]} />
+        <FinalContents rows={[{ label: "File", value: file }, ...finalContents(film, mode === "mux")]} />
         <div className="mfoot">
           <div className="spacer" />
           <Button variant="primary" onClick={onClose}>
