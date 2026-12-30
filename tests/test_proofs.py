@@ -70,7 +70,7 @@ class ProofStore(unittest.TestCase):
     def test_a_stored_link_is_shown_only_for_its_own_files(self):
         self.store("bitrate", "https://slow.pics/c/bitrate1")
         self.assertEqual(proofs.proof_lines(self.release()), [
-            "[color=#1abc9c]▲[/color] [url=https://slow.pics/c/bitrate1]Bitrate Source vs Encode[/url] [color=#1abc9c]▲[/color]"])
+            "[url=https://slow.pics/c/bitrate1]Bitrate comparison[/url]"])
         (self.d / "plot_bitrate_source.png").unlink()
         self.assertEqual(proofs.proof_lines(self.release()), [])
 
@@ -368,7 +368,7 @@ class ReupscaledProof(unittest.TestCase):
         release = SimpleNamespace(
             films=[SimpleNamespace(d=self.d, cfg=read_film(self.d), episode=None)], series=False)
         self.assertEqual(proofs.proof_lines(release), [
-            "[color=#3498db]◆[/color] [url=https://slow.pics/c/reup123]Reupscaled Downscale[/url] [color=#3498db]◆[/color]",
+            "[url=https://slow.pics/c/reup123]Reupscaled Downscale[/url]",
         ])
         self.assertTrue(proofs.is_proof_title("Reupscaled Downscale"))
 
@@ -392,7 +392,7 @@ class ReupscaledProof(unittest.TestCase):
         release = SimpleNamespace(
             films=[SimpleNamespace(d=self.d, cfg=read_film(self.d), episode=None)], series=False)
         self.assertEqual(proofs.proof_lines(release), [
-            "[color=#9b59b6]↕[/color] [url=https://slow.pics/c/deint123]Deinterlace QTGMC vs raw[/url] [color=#9b59b6]↕[/color]",
+            "[url=https://slow.pics/c/deint123]Deinterlace QTGMC vs raw[/url]",
         ])
         self.assertTrue(proofs.is_proof_title("Deinterlace QTGMC vs raw"))
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.1 (2026-12-30)
+
+- The release description has one style from top to bottom: a red **▼ TITLE** and plain text under it, without boxes, bullets or a color per part. The parts are **SOURCES**, **VIDEO**, **AUDIO**, **SUBTITLES**, **OTHER NOTES**, **COMPARISONS** and the logs, with **REPACK REASON** first for a repack.
+- Comparisons are plain links: the ones you made, then **Bitrate comparison**, **HDR plots** and the other proofs. The title field suggests the usual ones, such as **Blu-ray version comparison**.
+- The form uses the same parts in the same order, without the colors. Notes from 0.10.0 under Tools, Commentary or Chapters move to the part they belong to, and descriptions of every older version are still read.
+
 ## 0.10.0 (2026-12-30)
 
 A review of the whole way from remux to release. Finished films stay finished: nothing has to be encoded or muxed again because of this version.

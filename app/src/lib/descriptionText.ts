@@ -29,27 +29,19 @@ export function shownRows(draft: DescriptionDraft) {
 function rowBlocks(draft: DescriptionDraft, proofs: readonly string[]): Record<string, string> {
   const { sources, comps, notes } = shownRows(draft);
   const texts = (section: NoteSection) => notes.filter((row) => row.section === section).map((row) => clean(row.text));
-  const list = (section: NoteSection) => texts(section).map((text) => `[*]${text}`).join("\n");
-  const topics = NOTE_TOPICS.filter((topic) => texts(topic.id).length);
+  const sections: NoteSection[] = ["repack", ...NOTE_TOPICS.map((topic) => topic.id)];
   return {
     sources: sources
       .map(({ name, provides, credit }, index) => {
-        const what = clean(provides) ? ` • ${clean(provides)}` : "";
-        const thanks = clean(credit) ? ` • thanks ${clean(credit).replace(/!+$/, "")}!` : "";
-        return `[b]Source ${index + 1}:[/b] [color=#B4C0CC]${clean(name)}[/color]${what}${thanks}`;
+        const what = clean(provides) ? ` (${clean(provides)})` : "";
+        const thanks = clean(credit) ? ` - thanks ${clean(credit).replace(/!+$/, "")}!` : "";
+        return `[b]Source ${index + 1}:[/b] [color=#8c8c8c]${clean(name)}[/color]${what}${thanks}`;
       })
       .join("\n"),
-    comps: [
-      ...comps.map(
-        ({ title, url }) => `[color=#e74c3c]▼[/color] [url=${clean(url)}]${clean(title)}[/url] [color=#e74c3c]▼[/color]`,
-      ),
-      ...proofs,
-    ].join("\n"),
-    notes: [list("repack"), ...topics.map((topic) => list(topic.id))].filter(Boolean).join("\n"),
-    notes_by_topic: topics
-      .map(({ id, heading, color }) => `[b][color=${color}]// ${heading} //[/color][/b]\n[list]\n${list(id)}\n[/list]`)
-      .join("\n"),
-    repack: texts("repack").map((text) => text.replace(REPACK_NOTE, "")).join(" ").replace(/\.+$/, ""),
+    comps: [...comps.map(({ title, url }) => `[url=${clean(url)}]${clean(title)}[/url]`), ...proofs].join("\n"),
+    ...Object.fromEntries(NOTE_TOPICS.map(({ id }) => [`notes_${id}`, texts(id).join("\n")])),
+    notes: sections.flatMap(texts).map((text) => `[*]${text}`).join("\n"),
+    repack: texts("repack").map((text) => text.replace(REPACK_NOTE, "")).join("\n"),
   };
 }
 
@@ -66,12 +58,6 @@ function fillFrame(frame: string, rows: Record<string, string>): string {
 /** The text of the draft, as the engine will write it. An older engine sends no layout: then its own text, until the save. */
 export function composeText(result: Pick<DescribeResult, "text" | "frame" | "proofs">, draft: DescriptionDraft): string {
   return result.frame === undefined ? normalText(result.text) : fillFrame(result.frame, rowBlocks(draft, result.proofs ?? []));
-}
-
-/** Links the engine owns among the comparisons: the slow.pics proof pages for plots and bitrate. */
-export function proofLines(text: string): string[] {
-  const proof = /\[url=[^\]]+\](?:(?:Plots|Bitrate) Source vs Encode|Reupscaled Downscale|Deinterlace (?:QTGMC|TIVTC) vs raw)(?: Episode \d+)?\[\/url\]/;
-  return text.split(/\r?\n/).map((line) => line.trim()).filter((line) => proof.test(line));
 }
 
 const CODE = /\[code\][\s\S]*?\[\/code\]/g;

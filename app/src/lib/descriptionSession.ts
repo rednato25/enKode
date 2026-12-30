@@ -13,7 +13,7 @@ import {
   type DescribeResult,
   type DescriptionDraft,
 } from "./description";
-import { isCurrent, normalText, proofLines } from "./descriptionText";
+import { isCurrent, normalText } from "./descriptionText";
 import { errorText } from "./errors";
 
 export interface DescriptionTools {
@@ -406,7 +406,7 @@ export class DescriptionSession {
       const result = await this.describe(["--upload-plots"]);
       this.take(result);
       const failed = (result as UploadAnswer).proof_upload_errors ?? [];
-      const missing = proofLines(result.text).filter((line) => !this.state.text.includes(line));
+      const missing = (result.proofs ?? []).filter((line) => !this.state.text.includes(line));
       this.set({ uploadError: failed.join(" ") || null, linksToAdd: this.state.mode === "text" ? missing : [] });
     } catch (caught) {
       this.set({ uploadError: errorText(caught, "Could not upload the plots.").replace(/^ERROR:\s*/, "") });

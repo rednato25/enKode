@@ -28,7 +28,7 @@ import {
   type NoteSection,
 } from "../description";
 import { descriptionStage, filmGroup, formWarnings, missingParts, noteTextWarnings, subtitleNotes } from "../descriptionHints";
-import { composeText, proofLines, updateNumbers } from "../descriptionText";
+import { composeText, updateNumbers } from "../descriptionText";
 import { describeResult, descriptionText } from "../../test/describeFixture";
 import golden from "../../test/descriptionGolden.json";
 
@@ -113,9 +113,9 @@ describe("composeText gives the engine's text", () => {
     expect(composeText(result, draft)).toBe(
       descriptionText({
         sources: [
-          "[b]Source 1:[/b] [color=#B4C0CC]iTunes[/color] • Subtitles • thanks alice!",
-          "[b]Source 2:[/b] [color=#B4C0CC]Film.1990.REMUX-LHD[/color] • Video, audio, subtitles and chapters • thanks LHD!",
-          "[b]Source 3:[/b] [color=#B4C0CC]Film.1990.x264-GRP[/color] • Comparisons • thanks GRP!",
+          "[b]Source 1:[/b] [color=#8c8c8c]iTunes[/color] (Subtitles) - thanks alice!",
+          "[b]Source 2:[/b] [color=#8c8c8c]Film.1990.REMUX-LHD[/color] (Video, audio, subtitles and chapters) - thanks LHD!",
+          "[b]Source 3:[/b] [color=#8c8c8c]Film.1990.x264-GRP[/color] (Comparisons) - thanks GRP!",
         ],
         notes: ["Chapters included from source.", "English subtitles OCR-ed from Source 1.", "AUDIO 1 stayed untouched (lossy source)."],
       }),
@@ -126,7 +126,7 @@ describe("composeText gives the engine's text", () => {
     const none = updateRow(base, "comps", "comp-1", { hidden: true });
     expect(composeText(result, none)).toBe(descriptionText({ comps: [] }));
     expect(composeText({ ...result, proofs: golden.proofs }, none)).toBe(descriptionText({ comps: golden.proofs }));
-    expect(composeText({ ...result, proofs: golden.proofs }, base)).toContain(`Source vs Encode[/url] [color=#e74c3c]▼[/color]\n${golden.proofs[0]}`);
+    expect(composeText({ ...result, proofs: golden.proofs }, base)).toContain(`Source vs Encode[/url]\n${golden.proofs[0]}`);
   });
 
   it("follows the user's own template, and never reads what was typed as one", () => {
@@ -139,10 +139,6 @@ describe("composeText gives the engine's text", () => {
 
   it("shows the engine's own text when it sends no layout", () => {
     expect(composeText({ text: "old\r\n" }, base)).toBe("old\n");
-  });
-
-  it("finds the proof links of the engine in a text", () => {
-    expect(proofLines(golden.text)).toEqual(golden.proofs);
   });
 });
 
@@ -231,8 +227,8 @@ describe("note sections", () => {
     expect(noteSectionFor("crop")).toBe("video");
     expect(noteSectionFor("video-share-e02")).toBe("video");
     expect(noteSectionFor("audio-1")).toBe("audio");
-    expect(noteSectionFor("chapters")).toBe("chapters");
-    expect(noteSectionFor("qpfile")).toBe("chapters");
+    expect(noteSectionFor("chapters")).toBe("other");
+    expect(noteSectionFor("qpfile")).toBe("other");
     expect(noteSectionFor("custom-1")).toBe("other");
   });
 
@@ -241,9 +237,8 @@ describe("note sections", () => {
     expect(inferNoteSection("Audio track was downmixed from the 5.1 mix.")).toBe("audio");
     expect(inferNoteSection("Cropped and resized to the active picture.")).toBe("video");
     expect(inferNoteSection("REPACK: re-encoded with more B-Frames.")).toBe("repack");
-    expect(inferNoteSection("The commentary track is from Source 2.")).toBe("commentary");
-    expect(inferNoteSection("Chapters were synced to I-frames.")).toBe("chapters");
-    expect(inferNoteSection("eac3to for demuxing, ffsubsync for subs.")).toBe("tools");
+    expect(inferNoteSection("The commentary track is from Source 2.")).toBe("audio");
+    expect(inferNoteSection("Chapters were synced to I-frames.")).toBe("other");
     expect(inferNoteSection("Subtitles synced with ffsubsync.")).toBe("subtitles");
     expect(inferNoteSection("Audio and subtitles were both checked.")).toBe("other");
     const legacy = describeResult();
@@ -261,8 +256,8 @@ describe("note sections", () => {
   it("adds a note at the end of its section, before the later sections", () => {
     expect(base.notes.map((row) => [row.id, row.section])).toEqual([
       ["audio-1", "audio"],
-      ["chapters", "chapters"],
-      ["qpfile", "chapters"],
+      ["chapters", "other"],
+      ["qpfile", "other"],
     ]);
     expect(noteInsertIndex(base.notes, "video")).toBe(0);
     expect(noteInsertIndex(base.notes, "audio")).toBe(1);
@@ -273,13 +268,13 @@ describe("note sections", () => {
   it("moves only an own note, between the rows of its new section", () => {
     const own = newNote("French subtitles from Source 2.", "subtitles");
     let draft = insertRow(base, "notes", own, noteInsertIndex(base.notes, "subtitles"));
-    expect(draft.notes.map((row) => row.section)).toEqual(["audio", "subtitles", "chapters", "chapters"]);
+    expect(draft.notes.map((row) => row.section)).toEqual(["audio", "subtitles", "other", "other"]);
     draft = moveNoteToSection(draft, own.uid, "video");
     expect(draft.notes.map((row) => [row.uid, row.section])).toEqual([
       [own.uid, "video"],
       ["audio-1", "audio"],
-      ["chapters", "chapters"],
-      ["qpfile", "chapters"],
+      ["chapters", "other"],
+      ["qpfile", "other"],
     ]);
     expect(moveNoteToSection(base, "chapters", "video")).toBe(base);
   });

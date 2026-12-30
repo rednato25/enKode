@@ -281,6 +281,10 @@
   align-items: center;
 }
 
+.dcomp .suggest {
+  flex: 1 1 0;
+}
+
 .dcomp .durl {
   flex: 0 0 42%;
   font-family: var(--mono);
@@ -307,32 +311,7 @@
 }
 
 .dnotegroup {
-  --note-accent: var(--muted);
   min-width: 0;
-}
-
-.dnotegroup[data-section="tools"] {
-  --note-accent: #95a5a6;
-}
-
-.dnotegroup[data-section="video"] {
-  --note-accent: #e74c3c;
-}
-
-.dnotegroup[data-section="audio"] {
-  --note-accent: #1abc9c;
-}
-
-.dnotegroup[data-section="commentary"] {
-  --note-accent: #3498db;
-}
-
-.dnotegroup[data-section="subtitles"] {
-  --note-accent: #f1c40f;
-}
-
-.dnotegroup[data-section="chapters"] {
-  --note-accent: #9b59b6;
 }
 
 .dnotehead {
@@ -346,14 +325,6 @@
   letter-spacing: 0.08em;
   line-height: 1.4;
   text-transform: uppercase;
-}
-
-.dnotehead::before {
-  width: 3px;
-  height: 12px;
-  border-radius: 2px;
-  background: var(--note-accent);
-  content: "";
 }
 
 .dnotesection {

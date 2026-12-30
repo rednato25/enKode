@@ -168,16 +168,17 @@ Use `"any"` for one group in both tiers. Without the file, the groups are `Clear
 
 **For one film:** use the form on **Final**. It saves by itself. **Edit the BBCode by hand** opens the raw text.
 
-The text reads from top to bottom like this: title and specs, the reason of a repack, **SOURCES USED**, **RELEASE NOTES**, **COMPARISONS** and **TECHNICAL LOGS**. A part without content is left out with its heading.
+Every part looks the same: a red **▼ TITLE** and plain text under it. From top to bottom: the name and bitrate, **REPACK REASON**, **SOURCES**, **VIDEO**, **AUDIO**, **SUBTITLES**, **OTHER NOTES**, **COMPARISONS** and the logs. A part without content is left out with its title.
 
-The notes stand under small labels: `// TOOLS //`, `// VIDEO //`, `// AUDIO //`, `// COMMENTARY //`, `// SUBS //`, `// CHAPTERS //` and `// OTHER //`. enKode writes the notes about what it did itself: crop and resize, deinterlacing, filters, dirty lines, Dolby Vision and HDR10, the video bitrate share, every audio track, chapters. Edit or hide any of them; the app warns when the film changes underneath an edit.
+enKode writes the notes about what it did itself: crop and resize, deinterlacing, filters, dirty lines, Dolby Vision and HDR10, the video bitrate share, every audio track, chapters. Edit or hide any of them; the app warns when the film changes underneath an edit.
 
-- **Your own note:** type it in **Add note** and press Enter. **Auto** files it by what it says; choose a label yourself beside the field, or move the note later with the picker on its row.
-- **A repack:** when the release name says `REPACK` or `PROPER`, the form asks for the reason. It becomes the banner under the title.
+- **Your own note:** type it in **Add note** and press Enter. **Auto** files it by what it says; choose a part yourself beside the field, or move the note later with the picker on its row.
+- **A comparison:** pick a usual title such as **Blu-ray version comparison**, or type one.
+- **A repack:** when the release name says `REPACK` or `PROPER`, the form asks for the reason.
 
 **For every film:** copy [`description_template.txt`](../description_template.txt) to `description_template.local.txt` in the same folder and edit the copy. An update never touches it, and the preview in the app follows it. It is plain BBCode:
 
-- `{{ title }}`, `{{ year }}`, `{{ specs }}`, `{{ repack }}`, `{{ sources }}`, `{{ notes_by_topic }}`, `{{ comps }}` and `{{ logs }}` are filled in for you. Keep the ones you want. `{{ notes }}` gives all notes as one list without labels.
+- `{{ title }}`, `{{ year }}`, `{{ tail }}`, `{{ repack }}`, `{{ sources }}`, `{{ notes_video }}`, `{{ notes_audio }}`, `{{ notes_subtitles }}`, `{{ notes_other }}`, `{{ comps }}` and `{{ logs }}` are filled in for you. Keep the ones you want. `{{ notes }}` gives all notes as one bulleted list, for a `[list]` of your own.
 - Text between `{% if … %}` and `{% endif %}` appears only when there is something to show.
 - Colors such as `#6aaccf`, the headings and the closing line are yours to change.
 

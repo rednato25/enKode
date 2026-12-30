@@ -37,7 +37,7 @@ from .compare import (
 )
 from .description import (
     NOTE_SECTIONS, SIZE_NOTE, VIDEO_SHARE_NOTE, _summary_line, episode_number, film_facts, film_head, format_note,
-    generated_notes, infer_note_section, is_placeholder, load_template, note_key, note_section, note_style_warnings,
+    generated_notes, infer_note_section, is_placeholder, known_section, load_template, note_key, note_section, note_style_warnings,
     description_frame, parse_description, render_description, resolution_tail, template_credits,
 )
 
@@ -304,11 +304,11 @@ def merge_notes(saved, autos):
         value = edited.get(key) or auto
         rows[key] = {"key": key, "origin": "auto", "auto": auto, "text": value,
                      "edited": bool(edited.get(key)) and value != auto, "hidden": key in hidden,
-                     "section": note_section(key, auto)}
+                     "section": note_section(key)}
     for key, text in edited.items():
         if key not in rows and text:           # the film no longer generates it; the user's text stays
             rows[key] = {"key": key, "origin": "auto", "auto": None, "text": text, "edited": True,
-                         "hidden": key in hidden, "section": note_section(key, text)}
+                         "hidden": key in hidden, "section": note_section(key)}
     video_share = {key for key, _text in autos if key.startswith("video-share")}
     own = 0
     for position, text in enumerate(_strings(saved.get("custom"))):
@@ -317,9 +317,7 @@ def merge_notes(saved, autos):
             continue
         own += 1
         key = "custom-%d" % own
-        section = saved_sections[position] if position < len(saved_sections) else ""
-        if section not in NOTE_SECTIONS:
-            section = infer_note_section(text)
+        section = known_section(saved_sections[position] if position < len(saved_sections) else "") or infer_note_section(text)
         rows[key] = {"key": key, "origin": "custom", "auto": None, "text": format_note(text),
                      "edited": False, "hidden": key in hidden, "section": section}
     # The sections always follow each other in the same order; the saved order counts inside a section.
@@ -718,8 +716,8 @@ def save_notes(rows, current):
         hidden = row.get("hidden", base["hidden"] if base else False)
         if not isinstance(hidden, bool):
             die("notes: hidden must be true or false")
-        section = str(row.get("section") or "other")
-        if section not in NOTE_SECTIONS:
+        section = known_section(row.get("section") or "other")
+        if not section:
             die("notes: section must be one of %s" % ", ".join(NOTE_SECTIONS))
         if base and base["origin"] == "auto":
             unchanged = text == base["auto"] or (row.get("auto") == text and not base["edited"])

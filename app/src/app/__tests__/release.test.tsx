@@ -79,7 +79,7 @@ describe("description form", () => {
     await user.click(screen.getByLabelText("Add source"));
     await user.click(screen.getByRole("option", { name: /iTunes, MUBI/ }));
     expect(screen.getByRole("complementary", { name: "Description preview" }).textContent).toContain(
-      "Source 3: iTunes, MUBI • Subtitles • thanks alice!",
+      "Source 3: iTunes, MUBI (Subtitles) - thanks alice!",
     );
     await settle();
     expect(saves()).toEqual([["describe", "--json", "--dir", ALPHA_DIR, "--save", "@payload"]]);
@@ -103,13 +103,13 @@ describe("description form", () => {
     const user = await openFinal();
     const topics = () => within(document.querySelector<HTMLElement>(".dnotegroups")!).getAllByRole("heading").map((item) => item.textContent);
     // Only what has notes, and Subtitles for its suggestions
-    expect(topics()).toEqual(["Audio", "Subtitles", "Chapters"]);
+    expect(topics()).toEqual(["Audio", "Subtitles", "Other notes"]);
     const preview = screen.getByRole("complementary", { name: "Description preview" });
 
     // Auto: filed by what it says
     await user.type(screen.getByLabelText("Add note"), "French subtitles from Source 2.{Enter}");
-    expect(preview.textContent).toContain("// SUBS //");
-    expect(topics()).toEqual(["Audio", "Subtitles", "Chapters"]);
+    expect(preview.textContent).toContain("▼ SUBTITLES");
+    expect(topics()).toEqual(["Audio", "Subtitles", "Other notes"]);
     expect(preview.textContent).toContain("French subtitles from Source 2.");
     await settle();
     expect(saves()).toHaveLength(1);
@@ -117,8 +117,8 @@ describe("description form", () => {
       .toMatchObject({ section: "subtitles" });
 
     await user.selectOptions(screen.getByLabelText("Section for note: French subtitles from Source 2."), "video");
-    expect(preview.textContent).toContain("// VIDEO //");
-    expect(preview.textContent).not.toContain("// SUBS //");
+    expect(preview.textContent).toContain("▼ VIDEO");
+    expect(preview.textContent).not.toContain("▼ SUBTITLES");
     await settle();
     await waitFor(() => expect(saves()).toHaveLength(2));
     expect(lastPayload().notes.find((row: { text: string }) => row.text === "French subtitles from Source 2."))
@@ -133,7 +133,7 @@ describe("description form", () => {
     engine = { ...engine, name: "Film.1990.1080p.REPACK.BluRay.x264-Clear" };
     const user = await openFinal();
     await user.type(screen.getByLabelText("Repack reason"), "New source, more subtitles");
-    expect(screen.getByRole("complementary", { name: "Description preview" }).textContent).toContain("█ REPACK REASON - New source, more subtitles █");
+    expect(screen.getByRole("complementary", { name: "Description preview" }).textContent).toContain("▼ REPACK REASONNew source, more subtitles");
     await settle();
     expect(lastPayload().notes[0]).toMatchObject({ section: "repack", text: "New source, more subtitles" });
   });
@@ -161,11 +161,11 @@ describe("description form", () => {
     const user = await openFinal();
     const preview = screen.getByRole("complementary", { name: "Description preview" });
     await user.click(screen.getByRole("button", { name: "Leave Film.1990.x264-GRP out of the description" }));
-    expect(preview.textContent).not.toContain("GRP • Comparisons");
+    expect(preview.textContent).not.toContain("GRP (Comparisons)");
     await user.click(screen.getByRole("button", { name: "Show Film.1990.x264-GRP in the description" }));
-    expect(preview.textContent).toContain("Film.1990.x264-GRP • Comparisons");
+    expect(preview.textContent).toContain("Film.1990.x264-GRP (Comparisons)");
     await user.type(screen.getByLabelText("Add source"), "F:\\subs\\Arc de Feu-mHDgz.mkv{Enter}");
-    expect(preview.textContent).toContain("Source 3: Arc de Feu-mHDgz • Subtitles • thanks mHDgz!");
+    expect(preview.textContent).toContain("Source 3: Arc de Feu-mHDgz (Subtitles) - thanks mHDgz!");
     await user.click(screen.getByRole("button", { name: "Remove Arc de Feu-mHDgz" }));
     expect(preview.textContent).not.toContain("Arc de Feu");
     await user.click(screen.getByRole("button", { name: "Undo" }));
@@ -179,7 +179,7 @@ describe("description form", () => {
     await user.keyboard("{Escape}");
     expect(screen.getByText("No credit.")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Copy BBCode" }));
-    expect(write.mock.calls[0][0]).toContain("[color=#B4C0CC]Film.1990.x264-GRP[/color] • Comparisons\n");
+    expect(write.mock.calls[0][0]).toContain("[color=#8c8c8c]Film.1990.x264-GRP[/color] (Comparisons)[/size]\n");
     expect(screen.getByText(/^Copied without/).textContent).toContain("credit for Source 2, link for Source vs Encode vs GRP");
     await waitFor(() => expect(saves()).toHaveLength(1));
     await user.click(screen.getByRole("button", { name: "Thank GRP" }));
@@ -239,7 +239,7 @@ describe("description form", () => {
 describe("Upload plots", () => {
   const waiting = [{ dir: ALPHA_DIR, kind: "bitrate", label: "Bitrate", started: false }];
   const uploads = () => fake.queries.filter((args) => args.includes("--upload-plots"));
-  const link = "[color=#1abc9c]▲[/color] [url=https://slow.pics/c/rate]Bitrate Source vs Encode[/url] [color=#1abc9c]▲[/color]";
+  const link = "[url=https://slow.pics/c/rate]Bitrate comparison[/url]";
   let failure: string[];
 
   beforeEach(() => {
@@ -248,7 +248,7 @@ describe("Upload plots", () => {
     fake.answer = (args) => {
       if (!args.includes("--upload-plots")) return describeAnswer(args);
       if (!failure.length) {
-        const text = engine.text.replace("Source vs Encode[/url] [color=#e74c3c]▼[/color]", `Source vs Encode[/url] [color=#e74c3c]▼[/color]\n${link}`);
+        const text = engine.text.replace("Source vs Encode[/url]", `Source vs Encode[/url]\n${link}`);
         engine = { ...engine, text, proofs: [link], current: engine.edited_by_hand ? engine.current : text, plots_to_upload: [] } as DescribeResult;
       }
       return { ...engine, proof_upload_errors: failure };
@@ -262,7 +262,7 @@ describe("Upload plots", () => {
     await user.click(screen.getByRole("button", { name: "Upload plots" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Upload plots" })).toBeNull());
     expect(uploads()).toEqual([["describe", "--json", "--dir", ALPHA_DIR, "--upload-plots"]]);
-    expect(screen.getByRole("complementary", { name: "Description preview" }).textContent).toContain("Bitrate Source vs Encode");
+    expect(screen.getByRole("complementary", { name: "Description preview" }).textContent).toContain("Bitrate comparison");
   });
 
   it("is not there when every plot has a link or the engine cannot upload", async () => {

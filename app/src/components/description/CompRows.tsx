@@ -19,7 +19,11 @@ import { openExternal } from "../../lib/openExternal";
 import { Button } from "../Button";
 import { Icon } from "../Icon";
 import { RowButton, RowButtons, RowGrip, RowWarnings, type RemoveRow } from "./RowParts";
+import { SuggestInput, type Suggestion } from "./SuggestInput";
 import { useRowOrder } from "./useRowOrder";
+
+/** The usual comparisons; anything else can be typed. */
+const TITLES: readonly Suggestion[] = ["Source vs Encode", "Blu-ray version comparison", "Audio comparison", "HDR comparison"].map((value) => ({ value }));
 
 interface CompRowsProps {
   rows: CompRow[];
@@ -101,14 +105,13 @@ export function CompRows({ rows, warnings, session, onRemove }: CompRowsProps) {
                 <span className="dhidden">{row.title || row.url || "Comparison"}</span>
               ) : (
                 <div className="dfields dcomp">
-                  <input
-                    className="dinput"
-                    value={row.title}
-                    title={row.title}
-                    aria-label="Comparison title"
+                  <SuggestInput
+                    label="Comparison title"
                     placeholder="Source vs Encode"
-                    spellCheck={false}
-                    onChange={(event) => patch({ title: event.target.value })}
+                    value={row.title}
+                    onChange={(title) => patch({ title })}
+                    options={TITLES}
+                    onPick={(option) => patch({ title: option.value })}
                   />
                   <input
                     className="dinput durl"

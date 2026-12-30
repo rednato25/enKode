@@ -501,8 +501,7 @@ function describe(dir: string): DescribeResult {
   });
   const swap = (part: string) =>
     part
-      .replace("Film (1990)", "His Girl Friday (1940)")
-      .replace("1080p • BluRay • FLAC2.0 • x264-Clear", "1080p • BluRay • FLAC1.0 • x264-Clear")
+      .replace("Film (1990) — 1080p BluRay FLAC2.0", "His Girl Friday (1940) — 1080p BluRay FLAC1.0")
       .replace("Film.1990.1080p.x264-Clear", FRIDAY)
       .replace("21626 kbps", "20842 kbps")
       .replace("encoded 100 frames, 10.00 fps, 21626.91 kb/s", "encoded 132170 frames, 18.60 fps, 20842.00 kb/s");

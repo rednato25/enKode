@@ -54,14 +54,8 @@ GROUPS = {
 }
 KINDS = ("plots", "bitrate")
 LABELS = {"plots": "Plots", "bitrate": "Bitrate"}
-PROOF_STYLES = {
-    "deinterlace": ("↕", "#9b59b6"),
-    "reupscaled": ("◆", "#3498db"),
-    "plots": ("★", "#f1c40f"),
-    "bitrate": ("▲", "#1abc9c"),
-}
 PROOF_TITLE = re.compile(
-    r"^(?:(?:Plots|Bitrate) Source vs Encode|Reupscaled Downscale|Deinterlace (?:QTGMC|TIVTC) vs raw)(?: Episode \d+)?$")
+    r"^(?:(?:Plots|Bitrate) Source vs Encode|Bitrate comparison|HDR plots|Reupscaled Downscale|Deinterlace (?:QTGMC|TIVTC) vs raw)(?: Episode \d+)?$")
 
 
 class ProofUploadError(RuntimeError):
@@ -170,16 +164,14 @@ def proof_lines(release):
             if not url:
                 continue
             episode = " Episode %d" % film.episode if release.series and film.episode else ""
-            symbol, colour = PROOF_STYLES[kind]
-            mark = "[color=%s]%s[/color]" % (colour, symbol)
             if kind == "reupscaled":
                 label = "Reupscaled Downscale"
             elif kind == "deinterlace":
                 method = str((stored.get(kind) or {}).get("method") or "qtgmc").upper()
                 label = "Deinterlace %s vs raw" % method
             else:
-                label = "%s Source vs Encode" % LABELS[kind]
-            out.append("%s [url=%s]%s%s[/url] %s" % (mark, url, label, episode, mark))
+                label = {"plots": "HDR plots", "bitrate": "Bitrate comparison"}[kind]
+            out.append("[url=%s]%s%s[/url]" % (url, label, episode))
     return out
 
 

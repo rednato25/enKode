@@ -6,10 +6,10 @@ import golden from "./descriptionGolden.json";
 export const FRAME = golden.frame;
 
 const SOURCES = [
-  "[b]Source 1:[/b] [color=#B4C0CC]Film.1990.REMUX-LHD[/color] • Video, audio, subtitles and chapters • thanks LHD!",
-  "[b]Source 2:[/b] [color=#B4C0CC]Film.1990.x264-GRP[/color] • Comparisons • thanks GRP!",
+  "[b]Source 1:[/b] [color=#8c8c8c]Film.1990.REMUX-LHD[/color] (Video, audio, subtitles and chapters) - thanks LHD!",
+  "[b]Source 2:[/b] [color=#8c8c8c]Film.1990.x264-GRP[/color] (Comparisons) - thanks GRP!",
 ];
-const COMPS = ["[color=#e74c3c]▼[/color] [url=https://slow.pics/c/one]Source vs Encode[/url] [color=#e74c3c]▼[/color]"];
+const COMPS = ["[url=https://slow.pics/c/one]Source vs Encode[/url]"];
 const NOTES = [
   "AUDIO 1 stayed untouched (lossy source).",
   "Chapters included from source.",
@@ -22,14 +22,17 @@ export function descriptionText({
   comps = COMPS,
   notes = NOTES,
 }: { sources?: readonly string[]; comps?: readonly string[]; notes?: readonly string[] } = {}): string {
-  const heading = (name: string, rows: string) => (rows ? `[size=18][b][color=#6aaccf]█ ${name}[/color][/b][/size]\n${rows}` : "");
-  const topics = NOTE_TOPICS.flatMap(({ id, heading: label, color }) => {
-    const rows = notes.filter((note) => (note.startsWith("Set IDR") ? "chapters" : inferNoteSection(note)) === id);
-    return rows.length ? [`[b][color=${color}]// ${label} //[/color][/b]\n[list]\n${rows.map((row) => `[*]${row}`).join("\n")}\n[/list]`] : [];
-  });
-  const [head, file] = FRAME.split("{% if ")[0].trim().split("\n\n").concat(FRAME.match(/\[quote\].*\[\/quote\]/)![0]);
-  const logs = FRAME.slice(FRAME.indexOf("[size=18][b][color=#6aaccf]█ TECHNICAL LOGS")).trim();
-  return `${[head, file, heading("SOURCES USED", sources.join("\n")), heading("RELEASE NOTES", topics.join("\n")), heading("COMPARISONS", comps.join("\n")), logs]
+  const part = (title: string, rows: readonly string[]) =>
+    rows.length ? `[size=14][b][color=#e74c3c]▼ ${title}[/color][/b][/size]\n[size=12]${rows.join("\n")}[/size]` : "";
+  const lead = FRAME.split("{% if ")[0].trim();
+  const logs = FRAME.slice(FRAME.lastIndexOf("{% endif %}") + "{% endif %}".length).trim();
+  return `${[
+    lead,
+    part("SOURCES", sources),
+    ...NOTE_TOPICS.map(({ id, label }) => part(label.toUpperCase(), notes.filter((note) => inferNoteSection(note) === id))),
+    part("COMPARISONS", comps),
+    logs,
+  ]
     .filter(Boolean)
     .join("\n\n")}\n`;
 }
