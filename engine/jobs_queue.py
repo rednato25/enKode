@@ -23,7 +23,9 @@ from datetime import datetime
 from pathlib import Path
 
 from . import paths
-from .core import LockTimeout, _read_json, _retry_busy, _spawn_kwargs, atomic_write_text, die, file_lock, lock_is_held, num
+from .core import (
+    LockTimeout, _read_json, _retry_busy, _spawn_kwargs, atomic_write_text, die, file_lock, final_check_reason, lock_is_held, num,
+)
 from .config import film_lock, film_rc, film_tier, rc_str, read_film, save_film, strip_jsonc
 from .encoder import encode_can_resume
 from .state import JobScanError, running_jobs
@@ -899,7 +901,7 @@ def _queue_child(step, args, dd, log):
         if r.returncode == 0:
             return None
         if r.returncode == EXIT_VERIFY and step in ("encode", "mux"):
-            reason = _final_check_reason(dd)
+            reason = final_check_reason(dd)
             log('ERROR: %s rc=%d in %s: %s (the final .mkv is written)' % (step, r.returncode, dd.name, reason))
             return reason
         log('ERROR: %s rc=%d in %s (see the log in the folder)' % (step, r.returncode, dd.name))
@@ -911,21 +913,3 @@ def _queue_child(step, args, dd, log):
     finally:
         with contextlib.suppress(OSError):
             os.unlink(report)
-
-
-def _final_check_reason(dd):
-    """The first errors of the last final verification, for the failed queue entry."""
-    data = _read_json(Path(dd) / "final_verify.json")
-    output = data.get("output") if isinstance(data, dict) else None
-    errors = []
-    for line in str(output or "").splitlines():
-        m = re.match(r"^\s*(?:ERROR|EROARE)\b[\s:;-]*(.*)$", line, re.I)
-        if m and m.group(1).strip():
-            errors.append(m.group(1).strip().rstrip("."))
-    if errors:
-        more = " (+%d more)" % (len(errors) - 2) if len(errors) > 2 else ""
-        return "final check failed: %s%s" % ("; ".join(errors[:2]), more)
-    count = data.get("errors") if isinstance(data, dict) else None
-    if isinstance(count, int) and count > 0:
-        return "final check failed with %d error%s" % (count, "" if count == 1 else "s")
-    return "the final .mkv is written, but the final check found errors"

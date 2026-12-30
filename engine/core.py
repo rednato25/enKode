@@ -403,6 +403,24 @@ def _read_json(path):
         return {}
 
 
+def final_check_reason(d):
+    """The first errors of the last final verification of a film, in one line."""
+    data = _read_json(Path(d) / "final_verify.json")
+    output = data.get("output") if isinstance(data, dict) else None
+    errors = []
+    for line in str(output or "").splitlines():
+        m = re.match(r"^\s*(?:ERROR|EROARE)\b[\s:;-]*(.*)$", line, re.I)
+        if m and m.group(1).strip():
+            errors.append(m.group(1).strip().rstrip("."))
+    if errors:
+        more = " (+%d more)" % (len(errors) - 2) if len(errors) > 2 else ""
+        return "final check failed: %s%s" % ("; ".join(errors[:2]), more)
+    count = data.get("errors") if isinstance(data, dict) else None
+    if isinstance(count, int) and count > 0:
+        return "final check failed with %d error%s" % (count, "" if count == 1 else "s")
+    return "the final .mkv is written, but the final check found errors"
+
+
 def ask(prompt, default):
     if not sys.stdin.isatty() and os.environ.get("FILM_ASK") != "1":
         return str(default)
