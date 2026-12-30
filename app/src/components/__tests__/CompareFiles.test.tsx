@@ -45,3 +45,30 @@ it("keeps the points out of the name field and through a rename", async () => {
   await user.type(name, "DL");
   expect(text).toBe("F:\\a.mkv|WebDL @460=512");
 });
+
+it.each([
+  ["1080p", "F:\\a.mkv|1080p"],
+  ["4K Remux", "F:\\a.mkv|4K Remux"],
+  ["1080", "F:\\a.mkv|1080|+0"],
+  ["2 + 2 @ GRP", "F:\\a.mkv|2 + 2 @ GRP"],
+])("keeps the name %s as it is typed", async (typed, line) => {
+  const user = userEvent.setup();
+  render(<Editor start={"F:\\a.mkv"} />);
+  const name = screen.getByLabelText("Name for a.mkv");
+  for (let end = 1; end <= typed.length; end += 1) {
+    await user.type(name, typed[end - 1]);
+    expect(name).toHaveProperty("value", typed.slice(0, end));
+  }
+  expect(text).toBe(line);
+  await user.tab();
+  expect(name).toHaveProperty("value", typed);
+  expect(screen.getByRole("textbox", { name: `Offset of ${typed}` })).toHaveProperty("value", "0");
+});
+
+it("shows a name that was changed from outside", async () => {
+  const user = userEvent.setup();
+  const { rerender } = render(<CompareFiles text={"F:\\a.mkv|One"} onChange={() => {}} />);
+  await user.click(screen.getByLabelText("Name for a.mkv"));
+  rerender(<CompareFiles text={"F:\\a.mkv|Two"} onChange={() => {}} />);
+  expect(screen.getByLabelText("Name for a.mkv")).toHaveProperty("value", "Two");
+});

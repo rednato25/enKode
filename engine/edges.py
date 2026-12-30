@@ -326,7 +326,7 @@ def build_edges_view_vpy(cfg):
     out.append("after = clip")
     out.append("")
     out.append('set_output(cl.to_rgb(before), "Before")')
-    out.append('set_output(cl.to_rgb(after), "After (edges)")')
+    out.append('set_output(cl.to_rgb(after, before), "After (edges)")')
     out.append("")
     return "\n".join(out)
 

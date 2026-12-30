@@ -1,9 +1,10 @@
-//! Film-free video comparison: picks are handed to `compare-tool.ps1` on
-//! Windows or the cross-platform `compare_tool.py` shipped with the engine.
-//! Both write a VSView script into an app-local run folder.
+//! Film-free video comparison: picks are handed to the `compare_tool.py`
+//! shipped with the engine, which writes a VSView script into an app-local run
+//! folder.
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
+use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -122,7 +123,7 @@ except Exception as exc:
 "##;
 
 /// Accepts the dialog's comma-separated order (top,bottom,left,right) and returns
-/// the canonical form compare-tool.ps1 expects.
+/// the canonical form compare_tool.py expects.
 fn normalize_crop(value: &str) -> Result<String, String> {
     let trimmed = value.trim();
     if trimmed.is_empty() {
@@ -153,8 +154,9 @@ fn normalize_crop(value: &str) -> Result<String, String> {
         .join(","))
 }
 
-/// compare-tool.ps1 parses `path|Name|+N`; +N skips N frames at the start,
-/// -N prepends black frames. A zero offset is omitted.
+/// compare_tool.py parses `path|Name|+N`; +N skips N frames at the start,
+/// -N prepends black frames. A zero offset is omitted, except after a name that
+/// is a number, which would be read as the offset.
 fn compare_argument(file: &SourceCompareFile) -> Result<String, String> {
     let label = file.label.trim();
     if label.is_empty() {
@@ -163,11 +165,43 @@ fn compare_argument(file: &SourceCompareFile) -> Result<String, String> {
     if label.contains('|') || label.contains('\n') || label.contains('\r') {
         return Err("Labels cannot contain | or line breaks.".to_string());
     }
-    if file.offset == 0 {
+    let digits = label.strip_prefix(['+', '-']).unwrap_or(label);
+    let numeric = !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit());
+    if file.offset == 0 && !numeric {
         Ok(format!("{}|{label}", file.path))
     } else {
         Ok(format!("{}|{label}|{:+}", file.path, file.offset))
     }
+}
+
+fn tool_arguments(
+    tool: &Path,
+    out_dir: &Path,
+    crop: &str,
+    inputs: &[String],
+    request: &SourceCompareRequest,
+) -> Vec<OsString> {
+    let mut arguments: Vec<OsString> = vec![
+        tool.into(),
+        "--out-dir".into(),
+        out_dir.into(),
+        "--crop".into(),
+        crop.into(),
+        "--no-open".into(),
+    ];
+    for input in inputs {
+        arguments.extend(["--input".into(), input.into()]);
+    }
+    for (wanted, option) in [
+        (!request.burn_labels, "--no-labels"),
+        (!request.tonemap, "--no-tonemap"),
+        (request.interleave, "--interleave"),
+    ] {
+        if wanted {
+            arguments.push(option.into());
+        }
+    }
+    arguments
 }
 
 fn create_run_dir(base: &Path, stamp: u128) -> Result<PathBuf, String> {
@@ -198,7 +232,7 @@ fn create_run_dir(base: &Path, stamp: u128) -> Result<PathBuf, String> {
     Err("Could not allocate a compare folder.".to_string())
 }
 
-/// Validates the request and starts compare-tool.ps1 in the background.
+/// Validates the request and starts compare_tool.py in the background.
 /// stdout/stderr go to a live log beside the generated script, and a tiny exit
 /// marker tells the frontend when to open VSView or report a failure.
 #[tauri::command]
@@ -224,14 +258,15 @@ fn start_compare(
     }
 
     let tools_dir = PathBuf::from(&request.tools_dir);
-    let ps_tool = tools_dir.join("compare-tool.ps1");
-    let py_tool = tools_dir.join("compare_tool.py");
-    let use_powershell = cfg!(windows) && ps_tool.is_file();
-    if !use_powershell && !py_tool.is_file() {
+    let tool = tools_dir.join("compare_tool.py");
+    if !tool.is_file() {
         return Err(format!(
             "compare_tool.py was not found in the tools folder: {}",
-            py_tool.display()
+            tool.display()
         ));
+    }
+    if request.python.trim().is_empty() {
+        return Err("The Python path is not configured for compare_tool.py.".to_string());
     }
     let crop = normalize_crop(&request.crop)?;
 
@@ -265,64 +300,8 @@ fn start_compare(
     let log_path = out_dir.join("compare.log");
     let exit_path = out_dir.join("compare.exit");
 
-    let tool_label;
-    let mut command;
-    if use_powershell {
-        tool_label = "compare-tool.ps1";
-        command = Command::new("powershell.exe");
-        command.args([
-            "-NoLogo",
-            "-NoProfile",
-            "-NonInteractive",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-File",
-        ]);
-        command.arg(&ps_tool);
-        for argument in &arguments {
-            command.arg(argument);
-        }
-        command
-            .arg("-OutDir")
-            .arg(&out_dir)
-            .arg("-Crop")
-            .arg(&crop)
-            .arg("-NoOpen");
-        if !request.burn_labels {
-            command.arg("-NoLabels");
-        }
-        if !request.tonemap {
-            command.arg("-NoTonemap");
-        }
-        if request.interleave {
-            command.arg("-Interleave");
-        }
-    } else {
-        tool_label = "compare_tool.py";
-        if request.python.trim().is_empty() {
-            return Err("The Python path is not configured for compare_tool.py.".to_string());
-        }
-        command = Command::new(&request.python);
-        command
-            .arg(&py_tool)
-            .arg("--out-dir")
-            .arg(&out_dir)
-            .arg("--crop")
-            .arg(&crop);
-        for argument in &arguments {
-            command.arg("--input").arg(argument);
-        }
-        command.arg("--no-open");
-        if !request.burn_labels {
-            command.arg("--no-labels");
-        }
-        if !request.tonemap {
-            command.arg("--no-tonemap");
-        }
-        if request.interleave {
-            command.arg("--interleave");
-        }
-    }
+    let mut command = Command::new(&request.python);
+    command.args(tool_arguments(&tool, &out_dir, &crop, &arguments, request));
     let stdout = fs::OpenOptions::new()
         .create(true)
         .write(true)
@@ -340,7 +319,7 @@ fn start_compare(
 
     let mut child = command
         .spawn()
-        .map_err(|error| format!("Could not start {tool_label}: {error}"))?;
+        .map_err(|error| format!("Could not start compare_tool.py: {error}"))?;
     let pid = child.id();
     let started_at = crate::process::start_time_of(pid);
     let exit_path_for_thread = exit_path.clone();
@@ -372,7 +351,7 @@ fn start_compare(
 }
 
 /// Finds the frame offset of `other` relative to `source` using the same FFMS2
-/// indexes as compare-tool.ps1. Positive means `other` has extra frames at the start.
+/// indexes as compare_tool.py. Positive means `other` has extra frames at the start.
 #[tauri::command]
 pub async fn find_source_offset(
     python: String,
@@ -457,6 +436,61 @@ mod tests {
         assert_eq!(
             compare_argument(&file(r"G:\b.mkv", "Remux B", -8)).unwrap(),
             r"G:\b.mkv|Remux B|-8"
+        );
+    }
+
+    #[test]
+    fn a_number_as_a_label_keeps_an_explicit_offset() {
+        for (label, expected) in [
+            ("1080", r"F:\a.mkv|1080|+0"),
+            ("+5", r"F:\a.mkv|+5|+0"),
+            ("1080p", r"F:\a.mkv|1080p"),
+        ] {
+            assert_eq!(
+                compare_argument(&file(r"F:\a.mkv", label, 0)).unwrap(),
+                expected
+            );
+        }
+        assert_eq!(
+            compare_argument(&file(r"F:\a.mkv", "1080", -3)).unwrap(),
+            r"F:\a.mkv|1080|-3"
+        );
+    }
+
+    #[test]
+    fn the_python_tool_gets_every_choice_of_the_dialog() {
+        let mut request = SourceCompareRequest {
+            tools_dir: String::new(),
+            python: "python".to_string(),
+            files: Vec::new(),
+            crop: String::new(),
+            burn_labels: true,
+            tonemap: true,
+            interleave: false,
+        };
+        let inputs = ["a.mkv|A".to_string(), "b.mkv|B|+2".to_string()];
+        let arguments = |request: &SourceCompareRequest| {
+            tool_arguments(
+                Path::new("compare_tool.py"),
+                Path::new("out"),
+                "4,4,0,0",
+                &inputs,
+                request,
+            )
+            .iter()
+            .map(|value| value.to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+            .join(" ")
+        };
+        let plain = "compare_tool.py --out-dir out --crop 4,4,0,0 --no-open \
+                     --input a.mkv|A --input b.mkv|B|+2";
+        assert_eq!(arguments(&request), plain);
+        request.burn_labels = false;
+        request.tonemap = false;
+        request.interleave = true;
+        assert_eq!(
+            arguments(&request),
+            format!("{plain} --no-labels --no-tonemap --interleave")
         );
     }
 

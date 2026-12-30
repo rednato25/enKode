@@ -112,7 +112,10 @@ fn uploads_from_cached_log(
     let mut loaded = String::new();
     for line in cached.raw.lines() {
         if let Some(start) = line.find("load_content called: path=") {
-            loaded = line[start..].replace('\\', "/").to_lowercase();
+            loaded = line[start..]
+                .replace("\\\\", "/")
+                .replace('\\', "/")
+                .to_lowercase();
         }
         let Some(position) = line.find("Upload complete: ") else {
             continue;
@@ -136,7 +139,17 @@ fn uploads_from_cached_log(
         }
         uploads.push(VsviewUpload {
             url: url.to_string(),
-            film_dirs: matched.iter().map(|(_, film)| film.clone()).collect(),
+            // One window can show several films, one after the other: the upload
+            // is from the script it has loaded now. Older logs do not name it.
+            film_dirs: if loaded.is_empty() {
+                matched.iter().map(|(_, film)| film.clone()).collect()
+            } else {
+                known
+                    .iter()
+                    .filter(|(_, film)| loaded.contains(&format!("{film}/")))
+                    .map(|(original, _)| original.clone())
+                    .collect()
+            },
             proof: if loaded.contains("/deinterlace/compare.vpy") {
                 Some("deinterlace".to_string())
             } else if loaded.contains("/reupscaled/compare.vpy") {
@@ -500,6 +513,49 @@ mod tests {
             assert_eq!(uploads[0].proof.as_deref(), kind);
             assert_eq!(uploads[0].film_dirs, vec!["D:\\films\\_work\\Film"]);
         }
+    }
+
+    #[test]
+    fn an_upload_belongs_to_the_film_of_the_loaded_script() {
+        let known: Vec<(String, String)> = ["A", "B"]
+            .iter()
+            .map(|film| (format!("D:\\w\\{film}"), format!("d:/w/{}", film.to_lowercase())))
+            .collect();
+        let raw = concat!(
+            "load_content called: path=WindowsPath('D:/w/A/compare.vpy'), frame=None\n",
+            "Upload complete: https://slow.pics/c/First\n",
+            "load_content called: path=WindowsPath('D:/w/B/compare.vpy'), frame=None\n",
+            "Upload complete: https://slow.pics/c/Second\n",
+            "load_content called: path=WindowsPath('D:/w/B/deinterlace/compare.vpy'), frame=None\n",
+            "Upload complete: https://slow.pics/c/Third\n",
+            "load_content called: path='D:\\\\w\\\\A\\\\video.vpy', frame=None\n",
+            "Upload complete: https://slow.pics/c/Fourth\n",
+            // Compare sources, or a film that is not in the list: nobody's comparison
+            "load_content called: path=WindowsPath('D:/local/source-compare/compare.vpy'), frame=None\n",
+            "Upload complete: https://slow.pics/c/Fifth\n",
+        );
+        let cached = VsviewCachedLog {
+            len: raw.len() as u64,
+            modified: 0,
+            normalized: raw.replace('\\', "/").to_lowercase(),
+            raw: raw.to_string(),
+        };
+        let uploads = uploads_from_cached_log(&cached, &known, &mut HashSet::new());
+        let found: Vec<(Vec<String>, Option<&str>)> = uploads
+            .iter()
+            .map(|upload| (upload.film_dirs.clone(), upload.proof.as_deref()))
+            .collect();
+        let film = |name: &str| vec![format!("D:\\w\\{name}")];
+        assert_eq!(
+            found,
+            vec![
+                (film("A"), None),
+                (film("B"), None),
+                (film("B"), Some("deinterlace")),
+                (film("A"), None),
+                (Vec::new(), None),
+            ]
+        );
     }
 
     #[test]

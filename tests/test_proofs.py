@@ -327,12 +327,13 @@ class ReupscaledProof(unittest.TestCase):
         self.assertEqual(run.call_count, 1)
         cmd = run.call_args.args[0]
         joined = " ".join(cmd)
-        self.assertIn("-Width 3840", joined)
-        self.assertIn("-OutDir %s" % (self.d / "reupscaled"), joined)
-        self.assertIn(str(self.source) + "|Source", joined)
-        self.assertIn(str(self.final) + "|Encode (reupscaled)", joined)
-        self.assertIn("-Crop 0,0,0,0", joined)
-        self.assertIn("-CropFirst", joined)
+        self.assertEqual(Path(cmd[1]).name, "compare_tool.py")
+        self.assertIn("--width 3840", joined)
+        self.assertIn("--out-dir %s" % (self.d / "reupscaled"), joined)
+        self.assertIn("--input %s|Source --input %s|Encode (reupscaled)" % (self.source, self.final), joined)
+        self.assertIn("--crop 0,0,0,0", joined)
+        self.assertIn("--crop-first", cmd)
+        self.assertNotIn("--no-open", cmd)
         self.assertTrue((self.d / "reupscaled").is_dir())
 
     def test_crop_is_applied_before_the_reupscale(self):
@@ -341,10 +342,10 @@ class ReupscaledProof(unittest.TestCase):
             proofs.cmd_reupscaled(self.args(no_tonemap=True, no_labels=True))
         cmd = run.call_args.args[0]
         joined = " ".join(cmd)
-        self.assertIn("-Width 3836", joined)
-        self.assertIn("-Crop 4,4,2,2", joined)
-        self.assertIn("-NoTonemap", cmd)
-        self.assertIn("-NoLabels", cmd)
+        self.assertIn("--width 3836", joined)
+        self.assertIn("--crop 4,4,2,2", joined)
+        self.assertIn("--no-tonemap", cmd)
+        self.assertIn("--no-labels", cmd)
 
     def test_refuses_a_release_the_same_size_as_its_source(self):
         self.write_config(info=(1920, 1080), video=(1920, 1080))

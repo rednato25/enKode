@@ -251,7 +251,7 @@ def build_vpy(cfg, src=None, fmt=None, view=None, scene_frames=0, scene_starts=N
     out.append("")
     if view == "crop":
         out.append('set_output(cl.to_rgb(_before_crop), "Before (uncropped)")')
-        out.append('set_output(cl.to_rgb(clip), "After (cropped)")')
+        out.append('set_output(cl.to_rgb(clip, _before_crop), "After (cropped)")')
     else:
         out.append("clip.set_output()")
     out.append("")

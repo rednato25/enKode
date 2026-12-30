@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cross-platform port of compare-tool.ps1 for VSView comparisons.
+"""Writes the script of a VSView comparison.
 
 Creates ``compare.vpy`` with one tab per input plus an optional interleaved
 COMPARE tab. It uses only the Python standard library. VapourSynth work
@@ -11,14 +11,14 @@ CLI (used by film.py):
         --input "path|Label|+N" [--input ...] [--width N] [--no-labels] \
         [--no-tonemap] [--interleave] [--no-open]
 
-``--crop`` is top,bottom,left,right, matching compare-tool.ps1 -Crop and
-film.py's saved video.crop mapping ``ct,cb,cl,cr``.
+``--crop`` is top,bottom,left,right, in film.json's video.crop terms ``ct,cb,cl,cr``.
 """
 
 from __future__ import annotations
 
 import argparse
 import importlib.util
+import inspect
 import json
 import math
 import os
@@ -34,7 +34,7 @@ from typing import Any, Callable, Iterable, Mapping, Sequence
 DEFAULT_FPS = (24000, 1001)
 VIDEO_EXTENSIONS = {".mkv", ".mp4", ".m2ts", ".ts", ".mov", ".webm"}
 
-# Label defaults copied from compare-tool.ps1. Sizes are relative to image height.
+# The label. Sizes are relative to image height.
 LABEL_SIZE = 30
 LABEL_SMALL = 0.50
 LABEL_PAD = 0.45
@@ -74,7 +74,7 @@ class CompareError(RuntimeError):
 
 @dataclass(frozen=True)
 class Crop:
-    """Crop in top,bottom,left,right order (the compare-tool.ps1 -Crop order)."""
+    """Crop in top,bottom,left,right order."""
 
     top: int = 0
     bottom: int = 0
@@ -108,29 +108,28 @@ class MediaInfo:
 
 @dataclass(frozen=True)
 class FileGeometry:
+    """How one file gets to the size of the comparison.
+
+    ``cuts`` (left, right, top, bottom) are whole pixels of the file. ``crop`` shows what is left pixel for
+    pixel. ``resize`` scales it, or only its ``window`` (left, top, width, height), to the target size.
+    """
+
     index: int
-    same_format: bool
-    # crop_resize: src_left/src_top/src_width/src_height crop-resize the full frame.
-    # margin_resize: src_top/src_height crop or extend margins by at most 16 px.
-    # resize: straight Spline36 to the target size.
     kind: str
-    src_left: float = 0.0
-    src_top: float = 0.0
-    src_width: float | None = None
-    src_height: float | None = None
+    cuts: tuple[int, int, int, int] = (0, 0, 0, 0)
+    window: tuple[float, float, float, float] | None = None
 
 
 @dataclass(frozen=True)
 class GeometryPlan:
     reference_index: int
-    max_w: int
-    max_h: int
-    has_crop: bool
     fps_num: int
     fps_den: int
     target_w: int
     target_h: int
     files: tuple[FileGeometry, ...]
+    # 4:2:0 cannot be cut at an odd pixel; then every tab is 4:4:4.
+    chroma444: bool = False
 
 
 @dataclass(frozen=True)
@@ -167,7 +166,9 @@ def parse_crop(text: str | None) -> Crop:
 
 
 def parse_input_arg(value: str) -> InputSpec:
-    """Parse PS1-style ``path|Label|+N`` input (label and offset are optional).
+    """Parse ``path|Label|+N`` input (label and offset are optional).
+
+    A number without a sign right after the path is a label (``path|1080``); after a label it is the offset.
 
     ``Label @46000=46120``: from frame 46000 on, show the picture seen at 46120 in this file's tab.
     """
@@ -180,7 +181,7 @@ def parse_input_arg(value: str) -> InputSpec:
         raise ValueError(f"Input has no file path before '|': {value!r}")
     rest = parts[1:]
     offset = 0
-    if rest and re.fullmatch(r"[+-]?\d+", rest[-1].strip()):
+    if rest and re.fullmatch(r"[+-]?\d+" if len(rest) > 1 else r"[+-]\d+", rest[-1].strip()):
         offset = int(rest.pop().strip())
     label = "|".join(rest).strip()
     moves: tuple[tuple[int, int], ...] = ()
@@ -191,12 +192,15 @@ def parse_input_arg(value: str) -> InputSpec:
     return InputSpec(path_text=path_text, label=label, offset=offset, moves=moves)
 
 
-def collect_inputs(values: Sequence[str]) -> list[InputSpec]:
-    """Resolve input files/folders, validate them, and remove duplicates."""
+def collect_inputs(values: Sequence[str], needed: int = 0) -> list[InputSpec]:
+    """Resolve input files/folders, validate them, and remove duplicates.
+
+    A file that is gone is left out with a warning, but not one of the first ``needed`` ones.
+    """
 
     specs: list[InputSpec] = []
     seen: set[str] = set()
-    for raw in values:
+    for number, raw in enumerate(values):
         parsed = parse_input_arg(raw)
         candidate = Path(parsed.path_text).expanduser()
         if candidate.is_dir():
@@ -216,7 +220,10 @@ def collect_inputs(values: Sequence[str]) -> list[InputSpec]:
                     specs.append(InputSpec(path_text=str(resolved)))
             continue
         if not candidate.is_file():
-            raise CompareError(f"Input does not exist: {parsed.path_text}")
+            if number < needed:
+                raise CompareError(f"Input does not exist: {parsed.path_text}")
+            print(f"  WARNING: does not exist, left out: {parsed.path_text}")
+            continue
         resolved = candidate.resolve()
         key = os.path.normcase(str(resolved))
         if key in seen:
@@ -235,7 +242,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="compare_tool.py",
         description=(
-            "Create a VSView comparison script (cross-platform port of compare-tool.ps1). "
+            "Create a VSView comparison script. "
             "Crop order is top,bottom,left,right."
         ),
     )
@@ -248,7 +255,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--crop-first",
         action="store_true",
-        help="The crop is in the first input's pixels (default: the largest input's)",
+        help="The inputs are a film's source and its encode, then others: the crop is in the source's pixels, "
+        "the picture is shown at the scale of the encode, and only the others may be missing",
     )
     parser.add_argument(
         "--input",
@@ -282,7 +290,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def short_name(path: Path | str) -> str:
-    """Short tab/label name, matching compare-tool.ps1 ShortName."""
+    """Short tab/label name."""
 
     stem = Path(path).stem
     match = re.fullmatch(r"(crf|abr)[_-]?(\d+(?:[.,]\d+)?)", stem, re.IGNORECASE)
@@ -299,7 +307,7 @@ def short_name(path: Path | str) -> str:
 
 
 def clean_tab_name(name: str) -> str:
-    """VSView treats braces specially; PS1 strips them from tab names."""
+    """VSView treats braces specially."""
 
     return name.replace("{", "").replace("}", "")
 
@@ -314,6 +322,17 @@ def parse_fps(value: str | None) -> tuple[int, int] | None:
         return None
     num, den = int(match.group(1)), int(match.group(2))
     return (num, den) if num > 0 and den > 0 else None
+
+
+def frame_rate(rate: str, field_order: str | None) -> str:
+    """Frames per second as ``num/den``. A 1080i stream can count fields, and some files round that (19001/317)."""
+
+    fps = parse_fps(rate)
+    if fps and field_order in ("tt", "bb", "tb", "bt") and fps[0] / fps[1] > 31:
+        half = fps[0] / fps[1] / 2
+        fps = min(((25, 1), (30000, 1001), (30, 1)), key=lambda x: abs(x[0] / x[1] - half))
+        return "%d/%d" % fps
+    return rate
 
 
 def frame_speed(info: MediaInfo, first: MediaInfo) -> float:
@@ -341,106 +360,190 @@ def ffms2_expected_frames(fps_text: str | None, duration: float) -> int:
 # --------------------------------------------------------------------- geometry
 
 
+# Scales one release can have against another: 2160p, 1440p, 1080p and 720p.
+SCALES = (1.0, 2.0, 0.5, 1.5, 2 / 3, 3.0, 1 / 3, 4 / 3, 0.75)
+Span = tuple[float, float]      # start and length
+
+
+@dataclass(frozen=True)
+class _Axis:
+    """Where one side of a file lies on the grid: ``start + pixel * scale``."""
+
+    start: float
+    scale: float
+    cropped: bool = False
+
+
+def _place(size: int, scale: float, frame: Span, picture: Span) -> _Axis:
+    """One side at a known scale, centred on what it is nearest to: the whole frame or the cropped picture."""
+
+    got = size * scale
+    cropped = abs(got - picture[1]) <= abs(got - frame[1])
+    start, length = picture if cropped else frame
+    cropped = cropped and picture != frame
+    if scale != 1 and abs(length / scale - size) < 2:       # the same side, rounded to an even size
+        return _Axis(start, length / size, cropped)
+    middle = start + (length - got) / 2
+    # Whole pixels at the same scale: half a pixel would blur the file.
+    return _Axis(math.floor(middle + 0.499) if scale == 1 else middle, scale, cropped)
+
+
+def _locate(size: tuple[int, int], frame: tuple[Span, Span], picture: tuple[Span, Span]) -> tuple[_Axis, _Axis]:
+    """Find a file on the grid of another one, from the sizes alone.
+
+    The grid has the uncropped ``frame`` and, inside it, the ``picture`` the crop leaves. Other releases have the
+    same scale and a crop of their own, or another scale.
+    """
+
+    spans = tuple(zip(frame, picture))
+    few = 16 * max(1.0, frame[1][1] / 1080)
+
+    def distance(scale: float) -> tuple[float, float]:
+        if any(got * scale > whole[1] + 2 * max(scale, 1) for got, (whole, _cut) in zip(size, spans)):
+            return math.inf, math.inf
+        x, y = (min(abs(got * scale - span[1]) for span in pair) for got, pair in zip(size, spans))
+        return x, y
+
+    def at(scale: float) -> tuple[_Axis, _Axis]:
+        x, y = (_place(got, scale, *pair) for got, pair in zip(size, spans))
+        return x, y
+
+    # A DVD has pixels that are not square: its size says nothing about the scale.
+    sd, grid_sd = (w <= 720 and h <= 576 for w, h in (size, (frame[0][1], frame[1][1])))
+    other_tv = sd and grid_sd and {size[1], round(frame[1][1])} == {480, 576}
+    if sd == grid_sd and not other_tv:
+        if max(distance(1)) <= few:
+            return at(1)
+        best = min(SCALES, key=lambda scale: sum(distance(scale)))
+        if max(distance(best)) <= few:
+            return at(best)
+    if not other_tv:
+        for x, y in (picture, frame):       # an unusual size, resized as a whole
+            if abs(y[1] * size[0] / x[1] - size[1]) < 2:
+                cut = (x, y) != frame
+                return _Axis(x[0], x[1] / size[0], cut), _Axis(y[0], y[1] / size[1], cut)
+    if sd == grid_sd and not other_tv:
+        # One side fits, the other lost much more: black bars this crop does not know about.
+        best = min(SCALES, key=lambda scale: (min(distance(scale)), scale != 1))
+        if min(distance(best)) <= few:
+            return at(best)
+    x, y = min((picture, frame), key=lambda pair: abs(math.log(size[0] / size[1] * pair[1][1] / pair[0][1])))
+    cut = (x, y) != frame
+    return _Axis(x[0], x[1] / size[0], cut), _Axis(y[0], y[1] / size[1], cut)
+
+
+def _whole(value: float) -> float | int:
+    return round(value) if abs(value - round(value)) < 1e-6 else value
+
+
 def plan_geometry(
     infos: Sequence[MediaInfo],
     crop: Crop = Crop(),
     width_override: int = 0,
     crop_first: bool = False,
 ) -> GeometryPlan:
-    """Port of compare-tool.ps1's target geometry/crop selection.
+    """Which pixels of each file are shown.
 
-    - reference = the largest image by area, or the first input with crop_first
-      (an already cropped 2160p release can be larger than the uncropped source);
-    - crop applies only to inputs whose aspect ratio is within 0.01 of the reference;
-    - target width = smallest active width (or --width), rounded down to even;
-    - target height = even-rounded aspect-correct height from the first input's active size.
+    The crop is in the pixels of the reference: the largest image, or the first input with crop_first (an already
+    cropped 2160p release can be larger than the uncropped source). The scale is that of the film's own encode,
+    the second input with crop_first, otherwise the smallest one. Files of that scale are only cut, in whole
+    pixels, to the area they have in common; the others are resized to it.
     """
 
     if not infos:
         raise ValueError("At least one input is needed for geometry.")
+    sizes = [(info.width, info.height) for info in infos]
     for info in infos:
         if info.width <= 0 or info.height <= 0:
             raise ValueError(f"Invalid image geometry {info.width}x{info.height} for {info.path}.")
-    ref_index = max(range(len(infos)), key=lambda i: infos[i].width * infos[i].height)
-    if crop_first:
-        ref_index = 0
-    max_w, max_h = infos[ref_index].width, infos[ref_index].height
-    ref_ratio = max_w / max_h
-    has_crop = crop.any()
-    same_format = tuple(abs(info.width / info.height - ref_ratio) < 0.01 for info in infos)
+    count = len(infos)
+    ref = 0 if crop_first else max(range(count), key=lambda i: sizes[i][0] * sizes[i][1])
+    frame: tuple[Span, Span] = ((0, sizes[ref][0]), (0, sizes[ref][1]))
+    picture: tuple[Span, Span] = (
+        (crop.left, sizes[ref][0] - crop.left - crop.right),
+        (crop.top, sizes[ref][1] - crop.top - crop.bottom),
+    )
+    if picture[0][1] < 2 or picture[1][1] < 2:
+        raise ValueError(f"The crop leaves nothing of {sizes[ref][0]}x{sizes[ref][1]}.")
 
-    def active_w(index: int) -> float:
-        info = infos[index]
-        if has_crop and same_format[index]:
-            return info.width - (crop.left + crop.right) * info.height / max_h
-        return float(info.width)
+    whole = (_Axis(0, 1), _Axis(0, 1))
+    placed = [whole if i == ref else _locate(sizes[i], frame, picture) for i in range(count)]
+    if width_override and width_override // 2 == picture[0][1] // 2:
+        base = ref
+    elif crop_first and count > 1:
+        base = 1
+    else:
+        square = [i for i in range(count) if abs(placed[i][0].scale / placed[i][1].scale - 1) < 0.02]
+        base = max(square, key=lambda i: placed[i][0].scale)
 
-    def active_h(index: int) -> float:
-        info = infos[index]
-        if has_crop and same_format[index]:
-            return info.height - (crop.top + crop.bottom) * info.height / max_h
-        return float(info.height)
+    # From here on in the pixels of the base file.
+    def on_base(spans: tuple[Span, Span]) -> tuple[Span, Span]:
+        x, y = (
+            ((start - axis.start) / axis.scale, length / axis.scale) for (start, length), axis in zip(spans, placed[base])
+        )
+        return x, y
 
-    min_w = min(active_w(index) for index in range(len(infos)))
-    fps = parse_fps(infos[0].fps_text) or DEFAULT_FPS
-    if width_override > 0:
-        min_w = float(width_override)
-    target_w = int(math.floor(min_w / 2.0) * 2)
-    first_active_w = active_w(0)
-    first_active_h = active_h(0)
-    if first_active_w <= 0:
-        raise ValueError("The first input has no active width after crop.")
-    target_h = int(round((first_active_h * target_w / first_active_w) / 2.0) * 2)
-    if target_w < 2 or target_h < 2:
-        raise ValueError(f"Calculated target geometry is invalid: {target_w}x{target_h}.")
-
-    files: list[FileGeometry] = []
-    for index, info in enumerate(infos):
-        if has_crop and same_format[index]:
-            scale = info.height / max_h
-            left = crop.left * scale
-            right = crop.right * scale
-            top = crop.top * scale
-            bottom = crop.bottom * scale
-            files.append(
-                FileGeometry(
-                    index=index,
-                    same_format=True,
-                    kind="crop_resize",
-                    src_left=left,
-                    src_top=top,
-                    src_width=info.width - left - right,
-                    src_height=info.height - top - bottom,
-                )
-            )
-        elif (
-            info.width == target_w
-            and info.height != target_h
-            and abs(info.height - target_h) <= 16
-        ):
-            files.append(
-                FileGeometry(
-                    index=index,
-                    same_format=same_format[index],
-                    kind="margin_resize",
-                    src_top=(info.height - target_h) / 2.0,
-                    src_height=float(target_h),
-                )
-            )
+    frame, picture, files = on_base(frame), on_base(picture), []
+    for i in range(count):
+        if i == base:
+            files.append(tuple(_Axis(0, 1, axis.cropped) for axis in placed[base]))
+        elif i == ref:
+            files.append(tuple(_Axis(start, length / size) for (start, length), size in zip(frame, sizes[ref])))
         else:
-            files.append(
-                FileGeometry(index=index, same_format=same_format[index], kind="resize")
-            )
+            files.append(_locate(sizes[i], frame, picture))
+
+    common: list[tuple[int, int]] = []
+    for side in (0, 1):
+        ends = [(axis[side].start, axis[side].start + size[side] * axis[side].scale) for axis, size in zip(files, sizes)]
+        if not any(axis[side].cropped for axis in files):       # nobody took the bars away yet
+            ends.append((picture[side][0], sum(picture[side])))
+        low = math.ceil(max(start for start, _end in ends) - 0.02)
+        common.append((low, (math.floor(min(end for _start, end in ends) + 0.02) - low) // 2 * 2))
+    target = [length for _low, length in common]
+    if width_override > 0 and base != ref:
+        target = [width_override // 2 * 2, round(target[1] * (width_override // 2 * 2) / max(1, target[0]) / 2) * 2]
+    if min(target) < 2 or min(length for _low, length in common) < 2:
+        raise ValueError(f"Calculated target geometry is invalid: {target[0]}x{target[1]}.")
+
+    result: list[FileGeometry] = []
+    for i, axes in enumerate(files):
+        cuts: list[int] = []
+        window: list[tuple[float, float, int]] = []     # start, length, what is there after the cuts
+        native = True
+        for side, axis in enumerate(axes):
+            size, (low, length) = sizes[i][side], common[side]
+            start, shown = _whole((low - axis.start) / axis.scale), _whole(length / axis.scale)
+            native = native and isinstance(start, int) and shown == target[side]
+            window.append((start, shown, size))
+        if native:
+            for start, shown, size in window:
+                cuts += [int(start), int(size - start - shown)]
+            result.append(FileGeometry(i, "crop", (cuts[0], cuts[1], cuts[2], cuts[3])))
+            continue
+        left: list[float] = []
+        for side, (start, shown, size) in enumerate(window):
+            first, last = 0, size
+            if not axes[side].cropped:      # the bars must not bleed into the edge of the picture
+                edges = [(edge - axes[side].start) / axes[side].scale for edge in (picture[side][0], sum(picture[side]))]
+                first = max(0, min(math.floor(edges[0] + 1e-6), math.floor(start)))
+                last = min(size, max(math.ceil(edges[1] - 1e-6), math.ceil(start + shown)))
+            cuts += [first, size - last]
+            window[side] = (start - first, shown, last - first)
+            left.append(start - first)
+        full = all(not start and shown == size for start, shown, size in window)
+        result.append(FileGeometry(
+            i, "resize", (cuts[0], cuts[1], cuts[2], cuts[3]),
+            None if full else (left[0], left[1], window[0][1], window[1][1])))
+
+    fps = parse_fps(infos[0].fps_text) or DEFAULT_FPS
     return GeometryPlan(
-        reference_index=ref_index,
-        max_w=max_w,
-        max_h=max_h,
-        has_crop=has_crop,
+        reference_index=ref,
         fps_num=fps[0],
         fps_den=fps[1],
-        target_w=target_w,
-        target_h=target_h,
-        files=tuple(files),
+        target_w=target[0],
+        target_h=target[1],
+        files=tuple(result),
+        chroma444=any(item.kind == "crop" and any(cut % 2 for cut in item.cuts) for item in result),
     )
 
 
@@ -534,7 +637,7 @@ def load_tool_paths(engine_root: Path) -> dict[str, str]:
     """Read engine-root tool_paths.json; malformed/missing files mean no overrides."""
 
     try:
-        raw = (Path(engine_root) / "tool_paths.json").read_text(encoding="utf-8")
+        raw = (Path(engine_root) / "tool_paths.json").read_text(encoding="utf-8-sig")
         data = json.loads(raw)
     except (OSError, ValueError):
         return {}
@@ -672,6 +775,9 @@ def discover_tools(
     config = load_tool_paths(engine_root)
     explicit = {key: value for key, value in (explicit or {}).items() if value}
     tools_root = _config_path(config.get("tools_dir"), engine_root) or engine_root
+    live = engine_root.parent / "_tools"        # a dev checkout uses the tools of the live folder next to it
+    if not (tools_root / "vsplugins").is_dir() and (live / "vsplugins").is_dir():
+        tools_root = live
     plugins_dir = (
         _cli_path(explicit.get("vsplugins_dir"))
         or _config_path(config.get("vsplugins_dir"), tools_root)
@@ -768,6 +874,7 @@ def discover_tools(
                 ffprobe_candidates.append(Path(found))
         ffprobe_candidates.extend(
             [
+                tools_root / "audio" / ("ffprobe.exe" if os.name == "nt" else "ffprobe"),
                 tools_root / "bin" / ("ffprobe.exe" if os.name == "nt" else "ffprobe"),
                 tools_root / ("ffprobe.exe" if os.name == "nt" else "ffprobe"),
             ]
@@ -905,7 +1012,7 @@ def parse_ffprobe_payload(data: Mapping[str, Any]) -> tuple[int, int, str, float
         raise CompareError("ffprobe returned an invalid video geometry.") from exc
     if width <= 0 or height <= 0:
         raise CompareError(f"ffprobe returned invalid video geometry {width}x{height}.")
-    fps = str(stream.get("r_frame_rate") or "").strip()
+    fps = frame_rate(str(stream.get("r_frame_rate") or "").strip(), stream.get("field_order"))
     fmt = data.get("format")
     duration_raw = fmt.get("duration") if isinstance(fmt, dict) else None
     try:
@@ -962,7 +1069,7 @@ def probe_media(path: Path, ffprobe: Path | None) -> tuple[int, int, str, float]
         "-select_streams",
         "v:0",
         "-show_entries",
-        "stream=width,height,r_frame_rate:format=duration",
+        "stream=width,height,r_frame_rate,field_order:format=duration",
         "-of",
         "json",
         str(path),
@@ -1055,7 +1162,7 @@ def _clean(value):
     return str(value).replace("\t", " ").replace("\r", " ").replace("\n", " ")[:700]
 
 # BestSource indexing can decode the whole source. Keep it in the background
-# priority class like the PS1 helper did, but use APIs available on each OS.
+# priority class, with the API of each OS.
 try:
     if os.name == "nt":
         import ctypes
@@ -1122,14 +1229,14 @@ def bestsource_preindex_frames(vspy: Path, bestsource: Path, path: Path) -> tupl
     return _helper_frames(vspy, _BESTSOURCE_PREINDEX_CODE, [path, bestsource])
 
 
-def _run_ffmsindex(ffmsindex: Path, path: Path, index: Path) -> tuple[bool, str]:
+def _run_ffmsindex(ffmsindex: Path, path: Path, index: Path) -> None:
+    """Make the index. Its percentage goes straight to our output, where the app reads it; the caller checks the index."""
+
+    sys.stdout.flush()
     try:
-        proc = _run_process([str(ffmsindex), "-f", str(path), str(index)], timeout=7200)
-    except CompareError as exc:
-        return False, str(exc)
-    if proc.returncode != 0:
-        return False, _process_detail(proc)
-    return True, ""
+        subprocess.run([str(ffmsindex), "-f", str(path), str(index)], stderr=subprocess.STDOUT, timeout=7200, check=False)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        print(f"  ffmsindex: {exc}")
 
 
 def prepare_sources(
@@ -1138,7 +1245,7 @@ def prepare_sources(
     *,
     echo: Callable[[str], None] = print,
 ) -> list[bool]:
-    """Pre-index media with FFMS2, falling back to BestSource like the PS1 tool.
+    """Pre-index media with FFMS2, falling back to BestSource.
 
     Returns one boolean per input: True means the generated script should open
     that input with ``core.bs.VideoSource``; False (for media) means FFMS2.
@@ -1185,7 +1292,7 @@ def prepare_sources(
                         index_path.unlink(missing_ok=True)
                     except OSError:
                         pass
-                elif expected <= 0 or abs(got - expected) <= expected * 0.01:
+                elif expected <= 0 or abs(got - expected) <= max(1, expected * 0.01):
                     valid = True
                     echo(f"  FFMS2 index ok: {got} frames")
                     break
@@ -1244,7 +1351,7 @@ except Exception:
 
 
 def _label(c, name, hdr):
-    m = "2020ncl" if hdr else "709"
+    # The text is laid over the picture; everything around it keeps its own pixels.
     c = _fix(c, hdr)
     if _np is None:
         try:
@@ -1252,7 +1359,6 @@ def _label(c, name, hdr):
         except Exception:
             return c
     total = c.num_frames
-    rgb = core.resize.Bicubic(c, format=vs.RGB24, matrix_in_s=m)
     size = max(16, round(c.height / _L["size"]))
     small = max(12, round(size * _L["small"]))
     pad = round(size * _L["pad"])
@@ -1263,34 +1369,58 @@ def _label(c, name, hdr):
     except OSError:
         fnt = _ImgF.load_default()
         fnt_s = fnt
+    first = pad + size + round(size * _L["gap"])
+    step = round(small * _L["line"])
+    high = min(c.height, (first + (2 * step if _L["info"] else 0) + small + 3) // 4 * 4)
 
     def draw(n, f):
-        out = f.copy()
-        planes = []
-        for pl in range(3):
-            ptr = out.get_write_ptr(pl)
-            stride = out.get_stride(pl)
-            buf = _np.ctypeslib.as_array(_ct.cast(ptr, _ct.POINTER(_ct.c_uint8)), shape=(stride * out.height,))
-            planes.append(buf.reshape(out.height, stride)[:, :out.width])
-        img = _Img.fromarray(_np.dstack(planes))
-        d = _ImgD.Draw(img)
-        d.text((pad, pad), name, font=fnt, fill=_L["color"], stroke_width=stroke, stroke_fill=(0, 0, 0))
-        pt = f.props.get("_PictType", "?")
+        out = f[0].copy()
+        pt = f[1].props.get("_PictType", "?")
         if isinstance(pt, bytes):
             pt = pt.decode("ascii", "replace")
-        y = pad + size + round(size * _L["gap"])
-        for line in (("Frame %d of %d" % (n, total), "Picture type: %s" % pt) if _L["info"] else ()):
-            d.text((pad, y), line, font=fnt_s, fill=_L["color_s"], stroke_width=max(1, stroke - 1), stroke_fill=(0, 0, 0))
-            y += round(small * _L["line"])
-        arr = _np.asarray(img)
-        for i in range(3):
-            planes[i][:, :] = arr[:, :, i]
+        text = [(pad, name, fnt, _L["color"], stroke)]
+        if _L["info"]:
+            for i, line in enumerate(("Frame %d of %d" % (n, total), "Picture type: %s" % pt)):
+                text.append((first + i * step, line, fnt_s, _L["color_s"], max(1, stroke - 1)))
+        # above the grey of the letters and their black outline, below where they cover the picture
+        both = _np.ctypeslib.as_array(_ct.cast(out.get_write_ptr(0), _ct.POINTER(_ct.c_uint8)),
+                                      shape=(out.height, out.get_stride(0)))
+        for top, cover in ((0, False), (high, True)):
+            img = _Img.new("L", (c.width, high))
+            d = _ImgD.Draw(img)
+            for y, line, font, color, width in text:
+                d.text((pad, y), line, font=font, fill=255 if cover else sum(color) // 3, stroke_width=width,
+                       stroke_fill=255 if cover else 0)
+            both[top:top + high, :c.width] = _np.asarray(img)
         return out
 
-    rgb = core.std.ModifyFrame(rgb, rgb, draw)
-    out = core.resize.Bicubic(rgb, format=vs.YUV420P10, matrix_s=m)
-    return _fix(out, hdr)
+    drawn = core.std.BlankClip(format=vs.GRAY8, width=c.width, height=2 * high, length=total, fpsnum=c.fps_num or 1,
+                               fpsden=c.fps_den or 1, keep=True)
+    drawn = core.std.ModifyFrame(drawn, [drawn, c], draw)
+    bits = c.format.bits_per_sample
+    gray = c.format.replace(color_family=vs.GRAY, subsampling_w=0, subsampling_h=0).id
+    letters = core.resize.Point(core.std.Crop(drawn, bottom=high), format=gray, range_in_s="full", range_s="limited")
+    cover = core.resize.Point(core.std.Crop(drawn, top=high), format=gray, range_in_s="full", range_s="full")
+    corner = core.std.Crop(c, bottom=c.height - high)
+    plain = core.std.BlankClip(corner, color=[0, 1 << (bits - 1), 1 << (bits - 1)], keep=True)
+    letters = core.std.ShufflePlanes([letters, plain, plain], [0, 1, 2], vs.YUV)
+    corner = core.std.MaskedMerge(corner, letters, cover, first_plane=True)
+    return _fix(core.std.StackVertical([corner, core.std.Crop(c, top=high)]) if high < c.height else corner, hdr)
 '''.strip("\n")
+
+
+def _colour_helpers() -> str:
+    """The colour code of vs/comparelib.py, copied into the script so that it keeps working on its own."""
+
+    path = Path(__file__).resolve().parent / "vs" / "comparelib.py"
+    spec = importlib.util.spec_from_file_location("enkode_comparelib", path)
+    if spec is None or spec.loader is None:
+        raise CompareError(f"Missing file: {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return "\n\n\n".join(
+        inspect.getsource(function).rstrip() for function in (module.clip_kind, module.to_bt709, module.tonemap)
+    )
 
 
 def _path_expr(path: Path | None) -> str:
@@ -1393,9 +1523,8 @@ def build_compare_script(
 ) -> str:
     """Build the compare.vpy text.
 
-    The generated script is standalone and mirrors the PS1 script's
-    Spline36 geometry, YUV420P10, AssumeFPS, offsets, HDR tonemapping,
-    labels, and named VSView outputs.
+    The script is standalone: geometry, frame rate, offsets, colours, labels
+    and named VSView outputs.
     """
 
     count = len(infos)
@@ -1405,7 +1534,7 @@ def build_compare_script(
     need_bs = any(not info.is_vpy and use_bestsource[index] for index, info in enumerate(infos))
     bold_font, regular_font = fonts
     lines: list[str] = [
-        '"""Generated by compare_tool.py (cross-platform compare-tool.ps1 port)."""',
+        '"""Generated by compare_tool.py."""',
         "from pathlib import Path",
         "import vapoursynth as vs",
         "",
@@ -1430,20 +1559,12 @@ def build_compare_script(
             "",
         ]
     lines += [
-        "def _hdr(c):",
-        "    try:",
-        '        return int(c.get_frame(0).props.get("_Transfer", 2)) == 16',
-        "    except Exception:",
-        "        return False",
+        _colour_helpers(),
         "",
         "",
         "def _fix(c, hdr):",
-        "    pr = (9, 16, 9) if hdr else (1, 1, 1)",
-        '    c = core.std.SetFrameProp(c, prop="_Matrix", intval=pr[0])',
-        '    c = core.std.SetFrameProp(c, prop="_Transfer", intval=pr[1])',
-        '    c = core.std.SetFrameProp(c, prop="_Primaries", intval=pr[2])',
-        '    c = core.std.SetFrameProp(c, prop="_ChromaLocation", intval=0)',
-        "    return c",
+        "    # hdr: the transfer (16 or 18) of a tab that shows raw HDR, else 0",
+        "    return core.std.SetFrameProps(c, _Matrix=9 if hdr else 1, _Transfer=hdr or 1, _Primaries=9 if hdr else 1)",
         "",
         "",
         (
@@ -1482,6 +1603,12 @@ def build_compare_script(
         _FOLLOW_HELPER,
         "",
         "",
+        "def _format(c, **size):",
+        "    # the format of every tab; without a size the brightness of every pixel stays as it is",
+        f"    return core.resize.Spline36(c, format=vs.{'YUV444P10' if geometry.chroma444 else 'YUV420P10'}, "
+        'dither_type="error_diffusion", **size)',
+        "",
+        "",
         "clips = []",
     ]
     for index, (info, file_geo) in enumerate(zip(infos, geometry.files)):
@@ -1501,31 +1628,30 @@ def build_compare_script(
                 f"cachefile=str(Path({cache_file!r})))"
             )
 
-        if file_geo.kind == "crop_resize":
-            assert file_geo.src_width is not None and file_geo.src_height is not None
-            lines.append(
-                f"c{index} = core.resize.Spline36(c{index}, {geometry.target_w}, {geometry.target_h}, "
-                f"format=vs.YUV420P10, src_left={_num(file_geo.src_left)}, "
-                f"src_top={_num(file_geo.src_top)}, src_width={_num(file_geo.src_width)}, "
-                f"src_height={_num(file_geo.src_height)})"
-            )
-        elif file_geo.kind == "margin_resize":
-            assert file_geo.src_height is not None
-            lines.append(
-                f"c{index} = core.resize.Spline36(c{index}, {geometry.target_w}, {geometry.target_h}, "
-                f"format=vs.YUV420P10, src_top={_num(file_geo.src_top)}, "
-                f"src_height={_num(file_geo.src_height)})"
-            )
+        lines += [
+            f"c{index} = core.std.SetFrameProps(c{index}, _FieldBased=0)",
+            # Read here: the black frames of a negative offset have no colour properties.
+            f"_k{index} = clip_kind(c{index})",
+            f'if _k{index} == "sdr":',
+            f"    c{index} = to_bt709(c{index})",
+        ]
+        cut = "c{0} = core.std.Crop(c{0}, left={1}, right={2}, top={3}, bottom={4})".format(index, *file_geo.cuts)
+        if file_geo.kind == "crop":
+            lines.append(f"c{index} = _format(c{index})")
+            if any(file_geo.cuts):
+                lines.append(cut)
         else:
-            lines.append(
-                f"c{index} = core.resize.Spline36(c{index}, {geometry.target_w}, {geometry.target_h}, "
-                "format=vs.YUV420P10)"
-            )
+            if any(value % 2 for value in file_geo.cuts):
+                lines.append(f"c{index} = core.resize.Spline36(c{index}, format=vs.YUV444P16)")
+            if any(file_geo.cuts):
+                lines.append(cut)
+            part = ""
+            if file_geo.window:
+                part = ", src_left={}, src_top={}, src_width={}, src_height={}".format(*map(_num, file_geo.window))
+            lines.append(f"c{index} = _format(c{index}, width={geometry.target_w}, height={geometry.target_h}{part})")
         lines.append(
             f"c{index} = core.std.AssumeFPS(c{index}, fpsnum={geometry.fps_num}, fpsden={geometry.fps_den})"
         )
-        # Before offsets: a pad with BlankClip has no _Transfer, so frame 0 would look SDR.
-        lines.append(f"_h{index} = _hdr(c{index})")
         offset = int(info.offset)
         speed = frame_speed(info, infos[0])
         if index and (info.moves or speed != 1):
@@ -1536,7 +1662,6 @@ def build_compare_script(
             lines.append(f"c{index} = c{index}[{offset}:]")
         elif offset < 0:
             lines.append(f"c{index} = core.std.BlankClip(c{index}, length={-offset}) + c{index}")
-        lines.append(f'c{index} = core.std.SetFrameProp(c{index}, prop="_ChromaLocation", intval=0)')
         lines.append(f"clips.append(c{index})")
     lines.append("")
     if tools.placebo is not None:
@@ -1546,35 +1671,22 @@ def build_compare_script(
             "        core.std.LoadPlugin(str(_PLUGIN_PLACEBO))",
         ]
     lines += [
-        "_hs = [" + ", ".join(f"_h{index}" for index in range(count)) + "]",
-        "_ref = next((c for c, h in zip(clips, _hs) if h), None)   # HDR source: luminance is measured on it",
-        "def _tm(c):",
-        "    # HDR10 -> SDR: awsmfunc.DynamicTonemap, else libplacebo directly",
-        "    try:",
-        "        import awsmfunc as awf",
-        "        from awsmfunc.types.placebo import PlaceboTonemapOpts",
-        "        t = awf.DynamicTonemap(c) if c is _ref else awf.DynamicTonemap(c, reference=_ref)",
-        "    except Exception:",
-        '        if not hasattr(core, "placebo"):',
-        '            raise RuntimeError("placebo plugin is unavailable for HDR tonemapping; install libvs_placebo or pass --no-tonemap")',
-        "        r = core.resize.Spline36(c, format=vs.RGB48)",
-        "        t = core.placebo.Tonemap(r, src_csp=1, dst_csp=0, dst_max=203, dynamic_peak_detection=1, gamut_mapping=1)",
-        '    t = core.resize.Spline36(t, format=vs.YUV420P10, matrix_s="709")',
-        "    return core.std.SetFrameProps(t, _Matrix=1, _Transfer=1, _Primaries=1)",
-        f"_tmall = {not no_tonemap!r}",
-        "_tmd = [bool(h and (_tmall or not all(_hs))) for h in _hs]",
-        "clips = [_tm(c) if t else c for c, t in zip(clips, _tmd)]",
+        "_kinds = [" + ", ".join(f"_k{index}" for index in range(count)) + "]",
+        "_ref = next((c for c, k in zip(clips, _kinds) if k == \"pq\"), None)   # brightness is measured on this one",
+        # Raw HDR only when nothing beside it is SDR.
+        f"_tmd = [k != \"sdr\" and ({not no_tonemap!r} or \"sdr\" in _kinds) for k in _kinds]",
+        "clips = [_format(tonemap(c, k, _ref)) if t else c for c, k, t in zip(clips, _kinds, _tmd)]",
         '_sfx = [" (tonemapped)" if t else "" for t in _tmd]',
-        "_h = any(h and not t for h, t in zip(_hs, _tmd))",
+        '_raw = [0 if t else {"pq": 16, "hlg": 18}.get(k, 0) for k, t in zip(_kinds, _tmd)]',
     ]
     if not no_labels:
         for index, name in enumerate(names):
             label_text = name.replace('"', "")
             lines.append(
-                f"clips[{index}] = _label(clips[{index}], {label_text!r} + _sfx[{index}], _h)"
+                f"clips[{index}] = _label(clips[{index}], {label_text!r} + _sfx[{index}], _raw[{index}])"
             )
     lines += [
-        "clips = [_fix(c, _h) for c in clips]",
+        "clips = [_fix(c, raw) for c, raw in zip(clips, _raw)]",
         "n = min([c.num_frames for c in clips])",
         "clips = [c[:n] for c in clips]",
         "",
@@ -1624,7 +1736,8 @@ def launch_vsview(vsview: Path | None, vpy: Path) -> bool:
         "stderr": subprocess.DEVNULL,
     }
     if os.name == "nt":
-        kwargs["creationflags"] = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(
+        # vsview.exe is a console program: a detached one opens a black window for its Python.
+        kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(
             subprocess, "CREATE_NEW_PROCESS_GROUP", 0
         )
     else:
@@ -1646,7 +1759,6 @@ def _probe_inputs(specs: Sequence[InputSpec], tools: ToolPaths) -> list[MediaInf
         try:
             if path.suffix.lower() == ".vpy":
                 width, height, frames = probe_vpy(path, tools.vspy)
-                # PS1's vspipe probe assumed 24000/1001 for .vpy sources.
                 fps_text = "24000/1001"
                 duration = frames * 1001 / 24000.0
                 is_vpy = True
@@ -1676,19 +1788,25 @@ def _write_script(path: Path, script: str) -> None:
         handle.write(script)
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def prepare_output() -> None:
+    """UTF-8, and every line at once: the app follows the log while a file is indexed."""
+
     for stream in (sys.stdout, sys.stderr):
         try:
-            stream.reconfigure(encoding="utf-8", errors="replace")
+            stream.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
         except (AttributeError, OSError):
             pass
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    prepare_output()
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
         crop = parse_crop(args.crop)
         if args.width < 0:
             raise CompareError("--width must be zero or a positive integer.")
-        specs = collect_inputs(args.inputs)
+        specs = collect_inputs(args.inputs, 2 if args.crop_first else 0)
         engine_root = Path(__file__).resolve().parent
         explicit = {
             "vspy": args.vspy,

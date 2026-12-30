@@ -384,7 +384,7 @@ def main():
     tg.add_argument("--file", default=None, help='the .mkv file (default: <name>.mkv from folder)')
     tg.set_defaults(func=cmd_tags)
 
-    cp = sub.add_parser("compare", parents=[common], help='compare-tool: source + final encode (VSView)')
+    cp = sub.add_parser("compare", parents=[common], help='source + final encode + other releases in VSView')
     cp.add_argument("extra", nargs="*", help='other files: "path.mkv" or "path.mkv|Name" (e.g. another group\'s encode)')
     cp.add_argument("--names", nargs="+", default=None, help='names for the source and your release (e.g. --names Source Encode)')
     cp.add_argument("--crop", default=None)

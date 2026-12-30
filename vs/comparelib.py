@@ -14,7 +14,7 @@ from pathlib import Path
 def _tool_path_value(key: str, default: str) -> Path:
     try:
         p = Path(__file__).resolve().parents[1] / "tool_paths.json"
-        data = json.loads(p.read_text(encoding="utf-8"))
+        data = json.loads(p.read_text(encoding="utf-8-sig"))
         value = data.get(key) if isinstance(data, dict) else None
         if isinstance(value, str) and value.strip():
             return Path(value)
@@ -33,9 +33,6 @@ def _plugin(windows: str, linux: str) -> str:
 BESTSOURCE = _tool_path_value("bestsource", _plugin("bestsource.dll", "libbestsource.so"))
 FFMS2 = _tool_path_value("ffms2", _plugin("ffms2/ffms2.dll", "ffms2/libffms2.so"))
 PLACEBO = _tool_path_value("placebo", _plugin("libvs_placebo.dll", "libvs_placebo.so"))
-
-# _Matrix from frame props -> the name for zimg
-MATRIX_NAMES = {1: "709", 5: "470bg", 6: "170m", 9: "2020ncl", 10: "2020cl"}
 
 # Per-work-folder flags: <folder>\.compare_flags, written by colorcheck.py.
 # The environment variable takes priority, so a forgotten flag in the folder does not block another film.
@@ -106,37 +103,100 @@ def tonemap_mode() -> str:
     return (os.environ.get("COMPARE_TONEMAP") or FLAGS.get("COMPARE_TONEMAP") or "auto").lower()
 
 
+# clip_kind, to_bt709 and tonemap use nothing else from this module: compare_tool.py copies them into compare.vpy.
+def clip_kind(clip):
+    """"pq", "hlg" or "sdr", from the first frame."""
+    return {16: "pq", 18: "hlg"}.get(int(clip.get_frame(0).props.get("_Transfer", 2)), "sdr")
+
+
+def to_bt709(clip):
+    """SDR of another matrix converted to BT.709, not only labelled so. Untagged SD counts as BT.601."""
+    import vapoursynth as vs
+
+    props = clip.get_frame(0).props
+    matrix = int(props.get("_Matrix", 2))
+    if matrix == 2:
+        matrix = 6 if clip.height <= 576 and clip.width <= 1024 else 1
+    if matrix != 1:
+        change = {"matrix_in": matrix, "matrix": 1}
+        if int(props.get("_Primaries", 2)) == 9:
+            change.update(transfer_in=1, transfer=1, primaries_in=9, primaries=1)
+        clip = vs.core.resize.Spline36(clip, format=vs.YUV444P16, **change)
+    return vs.core.std.SetFrameProps(clip, _Matrix=1, _Transfer=1, _Primaries=1)
+
+
+def tonemap(clip, kind, reference):
+    """HDR -> BT.709 SDR for 203 nits. The same input gives the same picture in every file of a comparison.
+
+    libplacebo's own peak detection looks at each file, so an encode that lost a highlight became brighter than its
+    source. Here the brightness of every PQ frame is measured on the same frame of the reference.
+    """
+    import vapoursynth as vs
+    core = vs.core
+
+    if not hasattr(core, "placebo"):
+        raise RuntimeError("the libvs_placebo plugin is missing: HDR cannot be tonemapped (film compare --no-tonemap shows it raw)")
+
+    def prepare(c):
+        # The metadata of a file changes its tonemapping too, and an encode can have other values or none.
+        c = core.std.RemoveFrameProps(c, ["MasteringDisplay*", "ContentLight*", "DolbyVision*", "HDR10Plus*"])
+        return core.resize.Spline36(c, format=vs.YUV444P16, matrix_in=9)
+
+    clip = prepare(clip)
+    if kind == "hlg":
+        out = core.placebo.Tonemap(clip, src_csp=2, dst_csp=0, dst_max=203, dynamic_peak_detection=0)
+    else:
+        reference = prepare(reference)
+        missing = clip.num_frames - reference.num_frames
+        if missing > 0:
+            reference = reference + core.std.Loop(reference[-1], missing)
+        reference = reference[:clip.num_frames]
+        try:
+            import awsmfunc
+            from awsmfunc.types.placebo import PlaceboTonemapOpts
+
+            # With peak_detect=True, its default, awsmfunc ignores the reference.
+            out = awsmfunc.DynamicTonemap(clip, reference=reference, src_fmt=True,
+                                          placebo_opts=PlaceboTonemapOpts(peak_detect=False))
+        except Exception:
+            out = core.placebo.Tonemap(clip, src_csp=1, src_max=1000, dst_csp=0, dst_max=203, dynamic_peak_detection=0)
+    return core.std.SetFrameProps(out, _Matrix=1, _Transfer=1, _Primaries=1)
+
+
 def color_plan(clip):
-    """What to_rgb() will do with this clip, and why: (matrix, transfer, tonemap, tag).
+    """What to_rgb() will do with this clip, and why: kind, matrix, transfer, tonemap, tag.
 
     `tag` ends up in the VSView tab title, so there is no need to read
     the console to know which path each file took.
     """
     props = clip.get_frame(0).props
-    matrix = MATRIX_NAMES.get(int(props.get("_Matrix", 1)), "709")
+    matrix = int(props.get("_Matrix", 2))
     transfer = int(props.get("_Transfer", 1))
     mode = tonemap_mode()
-    do_tonemap = mode != "0"
     force = mode in ("force", "1", "yes", "on")
-    is_hdr = transfer in (16, 18)
-    tonemap = bool(do_tonemap and (is_hdr or (force and transfer not in (1,))) and _placebo() is not None)
-    if tonemap:
-        tag = "HDR>%s" % ("SDR")
-        why = f"tonemap HDR->SDR (transfer={transfer}, matrix={matrix}, mode={mode})"
+    kind = clip_kind(clip)
+    if force and kind == "sdr" and transfer != 1:
+        kind = "pq"
+    tonemapped = mode != "0" and kind != "sdr" and _placebo() is not None
+    if tonemapped:
+        tag = "HDR>SDR"
+        why = f"tonemap {kind.upper()}->SDR (transfer={transfer}, matrix={matrix}, mode={mode})"
     else:
-        tag = "SDR"
-        why = f"SDR passthrough (transfer={transfer}, matrix={matrix}, mode={mode})"
-    return {"matrix": matrix, "transfer": transfer, "tonemap": tonemap,
+        tag = "SDR" if kind == "sdr" else "HDR raw"
+        why = f"{tag} passthrough (transfer={transfer}, matrix={matrix}, mode={mode})"
+    return {"kind": kind, "matrix": matrix, "transfer": transfer, "tonemap": tonemapped,
             "mode": mode, "tag": tag, "why": why}
 
 
 def describe(clip) -> str:
-    """The tab title: 'SDR' or 'HDR>SDR', so the decision is visible at a glance."""
+    """The tab title: 'SDR', 'HDR>SDR' or 'HDR raw', so the decision is visible at a glance."""
     return color_plan(clip)["tag"]
 
 
-def to_rgb(clip):
+def to_rgb(clip, reference=None):
     """RGB24 for VSView. Tonemap ONLY when the signal is really HDR (PQ/HLG).
+
+    `reference` = the PQ file on which the brightness is measured, the same one for all files of a comparison.
 
     The decision is made from each file's props, so it is not the same for the source
     and for the encode: a Blu-ray remux without tags (_Transfer=2) and an x264
@@ -152,19 +212,11 @@ def to_rgb(clip):
     plan = color_plan(clip)
     _report(f"to_rgb: {plan['why']}")
     if plan["tonemap"]:
-        # PQ (16) or HLG (18): 16-bit YUV -> placebo tonemap -> BT.709 SDR
-        c16 = core.resize.Bicubic(clip, format=vs.YUV444P16)
-        tm = core.placebo.Tonemap(c16, src_csp=1, dst_csp=0)
-        tm = core.std.SetFrameProps(tm, _Matrix=1, _Transfer=1, _Primaries=1)
-        rgb = core.resize.Bicubic(tm, format=vs.RGB24, matrix_in_s="709")
-        return core.std.SetFrameProps(
-            rgb,
-            _Matrix=vs.MATRIX_RGB,
-            _Transfer=vs.TRANSFER_BT709,
-            _Primaries=vs.PRIMARIES_BT709,
-        )
-
-    clip = core.resize.Bicubic(clip, format=vs.RGB24, matrix_in_s=plan["matrix"])
+        clip = tonemap(clip, plan["kind"], clip if reference is None else reference)
+    elif plan["kind"] == "sdr":
+        clip = to_bt709(clip)
+    clip = core.resize.Bicubic(clip, format=vs.RGB24, matrix_in=9 if plan["tag"] == "HDR raw" else 1,
+                               dither_type="error_diffusion")
     return core.std.SetFrameProps(
         clip,
         _Matrix=vs.MATRIX_RGB,

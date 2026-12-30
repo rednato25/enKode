@@ -9,7 +9,7 @@ New here? Start with the [main README](../README.md). To change a setting, a def
 | Path | What |
 |---|---|
 | `film.py`, `engine/` | Engine. `film.py` is the entry point and needs `engine/` next to it |
-| `_engines/`, `vs/`, `compare-tool.ps1` | Verifier, VapourSynth scripts, comparison tool |
+| `_engines/`, `vs/`, `compare_tool.py` | Verifier, VapourSynth scripts, comparison tool |
 | `tests/` | Engine unit tests; `tests/manual/x265_flow.py` is the end-to-end x265 check |
 | `app/src/` | React UI: `app/` hooks, `screens/`, `components/`, `lib/` (pure logic) |
 | `app/src-tauri/` | Rust shell |

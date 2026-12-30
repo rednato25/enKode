@@ -70,12 +70,12 @@ describe("source compare helpers", () => {
     );
   });
 
-  it("summarises compare-tool output, preferring the error stream and keeping the tail", () => {
+  it("summarises compare_tool.py output, preferring the error stream and keeping the tail", () => {
     const stdout = Array.from({ length: 12 }, (_, index) => `stdout line ${index + 1}`).join("\n");
     expect(sourceCompareFailure(stdout, "  cannot open remux B  \n", 1)).toBe(
       "stdout line 4\nstdout line 5\nstdout line 6\nstdout line 7\nstdout line 8\nstdout line 9\nstdout line 10\nstdout line 11\nstdout line 12\ncannot open remux B",
     );
-    expect(sourceCompareFailure("", "", null)).toBe("compare-tool.ps1 exited with code unknown.");
+    expect(sourceCompareFailure("", "", null)).toBe("compare_tool.py exited with code unknown.");
   });
 
   it("restores the last comparison draft with labels, offsets and options", () => {
