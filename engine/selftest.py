@@ -53,7 +53,7 @@ print("ALIGN outs=%d frames={%s} fps=%d worst=%.2f" % (len(ks), ",".join(sorted(
 
 def cmd_selftest(a):
     """The full test on two short clips (D:/films/_tests/filmdev): x264 Compact 2-pass and x265 FEL bake
-    with CLL measurement, up to the .mkv. ~5 min, lowest priority, no notifications and no 08-verify."""
+    with CLL measurement, up to the .mkv. ~5 min, lowest priority, no notifications and no final verifier."""
     if paths.IS_WINDOWS:
         import ctypes
         ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), 0x40)

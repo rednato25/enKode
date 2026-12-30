@@ -194,22 +194,9 @@ def moved_final(cfg, d):
 
 
 def run_final_verify(cfg, d, out):
-    """Run the final verifier, save its text and JSON summary, and print it.
-
-    Windows keeps the historical PowerShell helper; other platforms use the
-    stdlib Python port so they do not depend on PowerShell.
-    """
-    ps = paths.ENGINE_DIR / "_engines" / "08-verify.ps1"
-    py = paths.ENGINE_DIR / "_engines" / "verify_final.py"
-    if paths.IS_WINDOWS and ps.is_file():
-        rv = run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ps),
-                  "-File", str(out), "-NoPrompt", "-WorkRoot", str(paths.WORKROOT)], capture=True)
-    elif py.is_file():
-        rv = run([sys.executable, str(py), "--file", str(out), "--no-prompt", "--work-root", str(paths.WORKROOT)],
-                 capture=True)
-    else:
-        print('verification: missing %s' % (ps if paths.IS_WINDOWS else py))
-        return 1, "", {}
+    """Run the final verifier, save its text and JSON summary, and print it."""
+    rv = run([sys.executable, str(paths.ENGINE_DIR / "_engines" / "verify_final.py"), "--file", str(out), "--no-prompt",
+              "--work-root", str(paths.WORKROOT)], capture=True)
     text = ((rv.stdout or "") + (rv.stderr or "")).strip()
     clean = re.sub(r"\x1b\[[0-9;]*m", "", text)
     errors = sum(1 for line in clean.splitlines() if re.match(r"^\s*(?:EROARE|ERROR)\b", line, re.I))
@@ -742,7 +729,7 @@ def cmd_mux(a):
 
 
 def cmd_verify(a):
-    """Run 08-verify on the final MKV and write final_verify.json (for the app / recheck)."""
+    """Run the verifier on the final MKV and write final_verify.json (for the app / recheck)."""
     cfg, d = load_film(a.dir)
     out = d / (cfg["name"] + ".mkv")
     if not out.is_file():

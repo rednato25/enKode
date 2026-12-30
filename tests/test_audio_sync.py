@@ -95,6 +95,16 @@ class LateTracks(unittest.TestCase):
                 self.command(mux.cmd_mux)
                 self.assertEqual(self.starts(), [7300, 0, 0])
 
+    def test_a_track_that_starts_before_the_picture_is_cut_there(self):
+        early = self.d / "early.mkv"
+        mkvmerge("-o", early, "--default-duration", "0:24p", "--sync", "0:1000", self.t / "v.264", self.t / "a.ac3")
+        self.film({}, source=early)
+        self.command(audio.cmd_audio)
+        self.assertEqual(config.read_film(self.d)["audio"][0]["delay_ms"], -1000)
+        self.command(mux.cmd_mux)
+        self.assertLess(self.starts()[0], 32)                       # one AC-3 frame
+        self.assertAlmostEqual(audio._source_track(self.d / (NAME + ".mkv"), 0)[1], 9.0, delta=0.05)
+
     def test_an_added_late_track_is_not_moved_twice(self):
         self.film({"added_from": {"file": str(self.t / "src.mkv"), "track": 0, "name": "other"}}, source="remuxed.mkv")
         self.command(audio.cmd_audio)

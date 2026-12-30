@@ -343,11 +343,12 @@ class VerifyCommand(unittest.TestCase):
             def run(cmd, **kw):
                 seen.append([str(x) for x in cmd])
                 return types.SimpleNamespace(returncode=0, stdout="", stderr="")
-            for windows, flag in ((True, "-WorkRoot"), (False, "--work-root")):
+            for windows in (True, False):
                 with mock.patch.object(mux, "run", run), mock.patch.object(paths, "WORKROOT", Path(td)), \
                         mock.patch.object(paths, "IS_WINDOWS", windows), contextlib.redirect_stdout(io.StringIO()):
                     mux.run_final_verify({}, Path(td), Path(td) / "x.mkv")
-                self.assertEqual(seen[-1][seen[-1].index(flag) + 1], str(Path(td)))
+                self.assertEqual(seen[-1], [sys.executable, str(ROOT / "_engines" / "verify_final.py"), "--file", str(Path(td) / "x.mkv"),
+                                            "--no-prompt", "--work-root", str(Path(td))])
 
     def test_the_verifier_text_is_saved_as_log_for_show_log(self) -> None:
         with tempfile.TemporaryDirectory() as td:
