@@ -33,6 +33,7 @@ import {
   setVideoArgs,
 } from "./filmCommands";
 import type { ActionKind } from "./types";
+import type { FilmCompareController } from "./useFilmCompare";
 import type { VsviewController } from "./useVsviewLoad";
 import type { StartAction, StartOptions } from "./useJobRunner";
 import type { RequestMuxPreflight } from "./useMuxPreflight";
@@ -42,7 +43,7 @@ interface FilmActionsOptions {
   films: readonly Film[];
   paths: BridgeSettings;
   startAction: StartAction;
-  startCompare: (film: Film, args: string[], label?: string) => Promise<boolean>;
+  startCompare: FilmCompareController["start"];
   requestPreflight: RequestMuxPreflight;
   /** Leave the "encode again" form once an encode starts. */
   closeReencode: () => void;
@@ -78,6 +79,10 @@ export function useFilmActions({
       options?: StartOptions,
     ) => {
       if (dir) void startAction(label, kind, args(dir), options);
+    };
+    /** Writes a script and opens VSView: safe beside another film's encode, so it runs in the lane of Compare. */
+    const preview = (label: string, args: (dir: string) => string[]) => {
+      if (film?.path) void startCompare(film, args(film.path), { label, log: false });
     };
     /**
      * Resolves once film.py has written the values and the film shows them.
@@ -138,27 +143,20 @@ export function useFilmActions({
 
       // Video
       saveVideo: (pairs: string[]) => save("Save video", (path) => setVideoArgs(path, pairs)),
-      runEdges: () => start("Run edges", "final", (path) => edgesArgs(path), { log: true }),
+      runEdges: () => start("Detect dirty lines", "final", (path) => edgesArgs(path), { log: true }),
       clearEdges: () =>
-        start("Clear edges", "final", (path) => edgesArgs(path, "--clear"), { log: true }),
-      viewEdges: () =>
-        start("View edges before/after", "final", (path) => edgesArgs(path, "--view"), { log: true }),
-      viewSource: () => start("View uncropped source", "final", sourceViewArgs),
+        start("Clear dirty lines", "final", (path) => edgesArgs(path, "--clear"), { log: true }),
+      viewEdges: () => preview("View dirty lines", (path) => edgesArgs(path, "--view")),
+      viewSource: () => preview("View source", sourceViewArgs),
       previewCrop: (crop: Crop, width: number, height: number, resize: string) =>
-        start("Preview crop before/after", "final", (path) =>
-          cropPreviewArgs(path, crop, width, height, resize),
-        ),
+        preview("Before/after crop", (path) => cropPreviewArgs(path, crop, width, height, resize)),
       analyzeDeinterlace: () =>
         start("Analyze source fields", "final", (path) => deinterlaceArgs(path, "analyze"), { log: true }),
       analyzeDeinterlaceThorough: () =>
         start("Analyze source fields thoroughly", "final", (path) => deinterlaceArgs(path, "thorough"), { log: true }),
       applyDeinterlace: () =>
         start("Apply recommended deinterlace", "final", (path) => deinterlaceArgs(path, "apply"), { log: true }),
-      previewDeinterlace: () => {
-        if (!film?.path) return;
-        // Writing this script and opening VSView is safe beside another film's encode, like Compare.
-        void startCompare(film, ["deinterlace", "--preview", "--dir", film.path], "Open deinterlace proof in VSView");
-      },
+      previewDeinterlace: () => preview("Deinterlace proof", (path) => ["deinterlace", "--preview", "--dir", path]),
 
       // Tests
       runTests: (value: string, variants: string[], mode: "crf" | "bitrate" = "crf", sample?: SampleRequest) =>
@@ -185,12 +183,9 @@ export function useFilmActions({
           closeReencode();
           void startAction("Start encode", "encode", encodeArgs(dir, options));
         };
-        if (options.noMux) {
-          run();
-          return;
-        }
         requestPreflight("encode", run, {
           resume: options.resume,
+          noMux: options.noMux,
           encodeCrf:
             options.crf !== null && Number.isFinite(Number(options.crf)) ? Number(options.crf) : null,
         });
@@ -219,10 +214,6 @@ export function useFilmActions({
 
       // Final
       runFinal,
-      saveTags: (pairs: string[]) => {
-        if (dir && !pairs.length) return Promise.resolve(true);
-        return save("Save IDs", (path) => setArgs(path, pairs));
-      },
       /** The form or the text editor wrote descriere.txt: the tracker keeps the same text. */
       descriptionSaved: (filmDirs: string[], text: string) => {
         // The app only follows the selected film on its own; the other episodes changed too.

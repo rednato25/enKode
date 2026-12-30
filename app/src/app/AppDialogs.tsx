@@ -80,7 +80,6 @@ interface AppDialogsProps {
   onConfirmStop: () => void;
   trayExit: TrayExitController;
   mux: MuxPreflightController;
-  onSaveTags: (film: Film, pairs: string[]) => Promise<void>;
   leave: LeaveGuardController;
   canSaveEditor: boolean;
   history: JobHistoryEntry[];
@@ -113,7 +112,6 @@ export function AppDialogs({
   onConfirmStop,
   trayExit,
   mux,
-  onSaveTags,
   leave,
   canSaveEditor,
   history,
@@ -187,14 +185,17 @@ export function AppDialogs({
         <MuxPreflightDialog
           mode={mux.preflight.mode}
           resume={mux.preflight.resume}
+          noMux={mux.preflight.noMux}
           film={mux.preflight.film}
           check={mux.preflight.check}
           diskFree={mux.preflight.diskFree}
           loading={mux.preflight.loading}
           error={mux.preflight.error}
-          tmdbApiKey={paths.tmdbApiKey}
-          tvdbApiKey={paths.tvdbApiKey}
-          onSaveTags={onSaveTags}
+          onChangeIds={() => {
+            const { id } = mux.preflight!.film;
+            mux.cancelPreflight();
+            navigation.openFilmTab(id, "mux");
+          }}
           onConfirm={mux.confirmPreflight}
           onCancel={mux.cancelPreflight}
         />

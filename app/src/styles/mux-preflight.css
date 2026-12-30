@@ -42,19 +42,71 @@
   font-size: 12.5px;
 }
 
-.preflighttags {
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
-}
-
-.preflighttags h3 {
-  margin: 0 0 8px;
-  font-size: 13px;
-  font-weight: 640;
-}
-
-.preflighttags .video-warning {
-  margin-top: 8px;
+/* The IDs as one line; an amber block while IMDb or TMDb is missing. */
+.idsline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  color: var(--muted);
   font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.idsline > b {
+  color: var(--dim);
+  font-weight: 400;
+}
+
+.idsline-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: var(--text);
+}
+
+.idsline-text .mono {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.idsline-text svg {
+  flex: 0 0 auto;
+  color: var(--green);
+}
+
+.idsline.is-missing {
+  padding: 9px 12px;
+  border: 1px solid rgba(239, 178, 92, 0.3);
+  border-radius: var(--radius-field);
+  background: var(--amber-soft);
+}
+
+.idsline.is-missing > b {
+  display: none;
+}
+
+.idsline.is-missing .idsline-text {
+  display: block;
+  flex: 1;
+  color: #e2cfae;
+}
+
+.idsline.is-missing strong {
+  color: var(--amber);
+  font-weight: 600;
+}
+
+.preflight .idsline {
+  margin-top: 3px;
+}
+
+/* Same columns as the list above it. */
+.preflight .idsline:not(.is-missing) > b {
+  width: 82px;
+}
+
+.preflight .idsline.is-missing {
+  margin-top: 12px;
 }

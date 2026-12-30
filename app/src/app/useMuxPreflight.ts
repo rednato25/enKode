@@ -16,6 +16,8 @@ interface MuxPreflightState {
   mode: MuxPreflightMode;
   /** Only audio and mux are left. */
   resume: boolean;
+  /** The encode stops before audio and mux. */
+  noMux: boolean;
   film: Film;
   check: CommandResult | null;
   diskFree: number | null;
@@ -42,6 +44,8 @@ export interface MuxPreflightRequest {
   encodeCrf?: number | null;
   /** Continue a finished video with audio and mux. */
   resume?: boolean;
+  /** Stop after the video. */
+  noMux?: boolean;
 }
 
 export type RequestMuxPreflight = (
@@ -79,6 +83,7 @@ export function useMuxPreflight(paths: BridgeSettings, selectedFilm: Film | unde
       setPreflight({
         mode,
         resume: Boolean(request.resume),
+        noMux: Boolean(request.noMux),
         film: withPreview(film),
         check: null,
         diskFree: null,
@@ -111,8 +116,9 @@ export function useMuxPreflight(paths: BridgeSettings, selectedFilm: Film | unde
 
   const confirmPreflight = useCallback(() => {
     if (!preflight) return;
-    const { mode, film } = preflight;
-    if (mode !== "queue" && mode !== "queueMux") pendingReceipt.current = { mode, film };
+    const { mode, film, noMux } = preflight;
+    // Without a mux there is no final MKV to show.
+    if (mode !== "queue" && mode !== "queueMux" && !noMux) pendingReceipt.current = { mode, film };
     setPreflight(null);
     preflight.pending();
   }, [preflight]);

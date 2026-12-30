@@ -190,7 +190,7 @@ describe("TestsScreen", () => {
     expect(container.querySelector("tr.rec, .testmark")).toBeNull();
     expect(screen.getByText("No recommendation: the ratio stays above 1.0 at every tested CRF.")).toBeTruthy();
     const ratio = screen.getByText("1.0 or more = enough bits").parentElement!;
-    expect(ratio.title).toBe("kb/s ÷ 1000 ÷ QP B. 1.0 and up means enough bits; below 1.0, lower the CRF.");
+    expect(ratio.title).toBe("kb/s ÷ 1000 ÷ QP B. 1.0 and up means enough bits, below 1.0 too few.");
     expect(screen.getByRole("columnheader", { name: "Ratio" }).title).toBe(ratio.title);
   });
 
@@ -243,6 +243,48 @@ describe("TestsScreen", () => {
     expect(button("Add to queue").className).toContain("primary");
   });
 
+  const encodedAt = (made: number, saved: number) => ({
+    ...tested(saved, { rate_set: "2026-12-22 21:00:00" }),
+    videoReady: true,
+    encodeResult: { crf: made, bitrate: null, frames: 1, fps: 1, kbps: 18000, qpB: 18.4, elapsed: null },
+  });
+
+  it("says a CRF was used only when the finished video has it", () => {
+    const view = render(tests(encodedAt(17, 17)));
+    expect(screen.getByText("Used for the encode")).toBeTruthy();
+    expect(within(screen.getByRole("table")).getByText("Encoded")).toBeTruthy();
+    view.rerender(tests(encodedAt(16, 17)));
+    expect(screen.queryByText("Used for the encode")).toBeNull();
+    expect(screen.getByText("Saved; needs a new encode").title).toBe("The finished video has CRF 16.");
+    const row = screen.getByRole("row", { name: /^CRF 17 / });
+    expect(row.textContent).toContain("Saved");
+    expect(row.textContent).not.toContain("In use");
+  });
+
+  it("offers both CRFs when the 75% limit leaves too few bits", async () => {
+    const user = userEvent.setup();
+    const film = tested(19);
+    const points = { src_kbps: 20000, points: [[16, 17995, 18.39], [17, 15390, 19.43]], recommended: 17.1, ratio_crf: 15.9, limited: true };
+    const limited = testFilm(
+      { video: { crf: 19 } },
+      {
+        bundle: { testsResultTxt: TABLE.replace("CRF 15.9  -> for the full film ~18700 kb/s, QP B ~18.4, ratio ~1.00", "CRF 17.1  -> for the full film ~15151 kb/s, QP B ~19.5, ratio ~0.77"), testsCrfPointsJson: JSON.stringify(points) },
+        state: { crf: 19, tests: { logs: ["crf_16.log"], has_results: true, at: "2026-12-22 20:00:00" }, encode: { running: false, started: null, finished: null, stats: null, video_ready: false, final: false } },
+      },
+    );
+    const view = render(tests(limited));
+    expect(screen.getByText(/^This source does not compress well\. CRF 17\.1 stays under 75% of the source, but gives too few bits/)).toBeTruthy();
+    expect(screen.getByRole<HTMLInputElement>("radio", { name: /CRF 17\.1.*recommended/ }).checked).toBe(true);
+    await user.click(screen.getByRole("radio", { name: /CRF 15\.9/ }));
+    expect(screen.getByLabelText<HTMLInputElement>("CRF").value).toBe("15.9");
+    expect(screen.getByText(/keeping the remux may make more sense/)).toBeTruthy();
+    await user.click(button("Use CRF 15.9"));
+    expect(onUseCrf).toHaveBeenLastCalledWith("15.9");
+    expect(document.body.textContent).not.toMatch(/lower the CRF|lower CRF/);
+    view.rerender(tests(film));
+    expect(screen.queryByText(/does not compress well/)).toBeNull();
+  });
+
   it("runs tests when free, queues them while anything runs, and knows auto", async () => {
     const user = userEvent.setup();
     const film = testFilm({}, { bundle: { planTxt: "film test 18,19" } });
@@ -283,7 +325,7 @@ describe("EncodeScreen", () => {
     );
   };
   const encode = (film: Film, props: object = {}) => (
-    <EncodeScreen film={film} busy={false} canResume onLog={none} onStop={none} onReencode={none} onFinish={none} {...props} />
+    <EncodeScreen film={film} busy={false} canResume onLog={none} onStop={none} onReencode={none} onOpenVideo={none} onFinish={none} {...props} />
   );
 
   it("compares the finished encode with the tests", () => {
@@ -319,12 +361,29 @@ describe("EncodeScreen", () => {
     expect(vmaf).toContain("81.50");
   });
 
-  it("says when no calibrated prediction or full VMAF exists", () => {
+  it("says when no calibrated prediction exists, and nothing about a VMAF nobody measured", () => {
     const film = finished(true);
     film.crfModel = null;
     render(encode(film));
     expect(screen.getByText(/No calibrated test prediction is available/)).toBeTruthy();
-    expect(screen.getByText(/Not measured\. Use Measure VMAF/)).toBeTruthy();
+    expect(screen.queryByText(/VMAF/)).toBeNull();
+  });
+
+  const fresh = { final_exists: false, video_key: "b", encoded_key: "a", mux_key: "c", verify_present: false };
+
+  it("does not resume a video whose settings changed; it says so and offers the two ways out", async () => {
+    const onReencode = vi.fn();
+    const onOpenVideo = vi.fn();
+    const user = userEvent.setup();
+    const film = { ...finished(false), finalFreshness: { ...fresh, video_stale: true } };
+    render(encode(film, { onReencode, onOpenVideo, onQueueMux: none }));
+    noButton(/audio \+ mux/);
+    const note = screen.getByText("Video settings changed after this encode.").parentElement!;
+    expect(note.textContent).toContain("It was made with CRF 16; the film now has CRF 20.");
+    await user.click(button("Encode again…"));
+    expect(onReencode).toHaveBeenCalled();
+    await user.click(button("Open Video"));
+    expect(onOpenVideo).toHaveBeenCalled();
   });
 
   it("resumes audio and mux only when the engine keeps the video", async () => {
