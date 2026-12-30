@@ -112,23 +112,21 @@ describe("failureRecovery", () => {
 
   it.each([
     ["Run compare", undefined, "Open Final"],
-    ["Run audio", undefined, "Retry audio"],
-    ["Run mux", undefined, "Retry mux"],
-    ["Start encode", undefined, "Open Encode"],
-    ["Run tests", undefined, "Open Tests"],
-    ["Run edges", "edges", "Open Video"],
-    ["Measure CLL", "descriere", "Open Final"],
-    ["Measure CLL", "audio", "Retry audio"],
-  ])("%s with next step %s offers %s", (label, nextKey, expected) => {
+    ["Run audio", "mux", "Retry audio"],
+    ["Run mux", "audio", "Retry mux"],
+    ["Start encode", "audio", "Open Encode"],
+    ["Run tests", "audio", "Open Tests"],
+    ["Detect dirty lines", "audio", "Open Video"],
+    ["Before/after crop", "mux", "Open Video"],
+    ["Measure CLL", "audio", "Open Final"],
+  ])("%s offers what fits it, also when the next step is %s: %s", (label, nextKey, expected) => {
     const selectedFilm = { ...film, nextKey, nextTab: undefined };
     expect(failureRecovery(failed(label), { ...base, selectedFilm }, on())?.label).toBe(expected);
   });
 
-  it("falls back to the tab of the next step, or to nothing", () => {
-    const next = { ...film, nextKey: "other", nextTab: "audio" as const };
-    expect(failureRecovery(failed("Measure CLL"), { ...base, selectedFilm: next }, on())?.label).toBe("Open Audio");
-    const none = { ...film, nextKey: undefined, nextTab: undefined };
-    expect(failureRecovery(failed("Measure CLL"), { ...base, selectedFilm: none }, on())).toBeNull();
+  it("offers only the log for a failure it does not know, whatever comes next", () => {
+    const next = { ...film, nextKey: "audio", nextTab: "audio" as const };
+    expect(failureRecovery(failed("Something new"), { ...base, selectedFilm: next }, on())).toBeNull();
   });
 
   it("opens the film when another one is selected", () => {
