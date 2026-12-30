@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from engine import config, mux, subs  # noqa: E402
+from engine import config, mux, paths, subs  # noqa: E402
 
 NAME = "Film.2020.1080p.BluRay.DDP5.1.x264-Clear"
 META = [{"id": 3, "codec": "SubRip/SRT", "lang": "fre", "lang_ietf": "", "name": "", "forced": False, "default": False, "pgs": False},
@@ -66,6 +66,7 @@ class Removed(unittest.TestCase):
                 cfg = config.read_film(self.d)
                 self.assertEqual((cfg["subs"], cfg["subs_removed"]), ([], True))
 
+    @unittest.skipUnless(paths.FFMPEG.is_file() and paths.MKVMERGE.is_file(), "needs ffmpeg and mkvmerge")
     def test_the_trial_mux_and_the_state_agree_with_the_mux(self):
         self.call(subs.cmd_subs_discover)
         self.call(subs.cmd_subs_remove, all=True)
