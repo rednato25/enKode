@@ -9,7 +9,8 @@ import type { BlockDrag } from "./useBlockDrag";
 export interface SubtitleRowHandlers {
   change: (index: number, patch: SubtitlePatch) => void;
   include: (index: number, enabled: boolean, shift: boolean) => void;
-  select: (index: number, on: boolean, shift: boolean) => void;
+  /** The number of the row: the way to select from the keyboard. */
+  select: (index: number, shift: boolean, only: boolean) => void;
   click: (event: MouseEvent, index: number) => void;
   remove: (index: number) => void;
   drag: Pick<BlockDrag, "onPointerDown" | "onPointerMove" | "onPointerUp" | "onPointerCancel">;
@@ -105,15 +106,23 @@ export const SubtitleRow = memo(function SubtitleRow({
     >
       <td className={`subselcell${grabClass}`} {...grab}>
         <div className="subsetwrap">
-          <input
-            type="checkbox"
-            checked={selected}
-            aria-label={`Select track ${place}`}
-            onChange={(event) => on.select(index, event.target.checked, (event.nativeEvent as unknown as globalThis.MouseEvent).shiftKey)}
-          />
           <span className={`subdrag${draggable ? "" : " disabled"}`} aria-hidden="true">
-            <Icon name="grip" size={14} />
+            <Icon name="grip" size={13} />
           </span>
+          <button
+            type="button"
+            className="subpick"
+            aria-pressed={selected}
+            aria-label={`Select track ${place}`}
+            title="Select the row. Shift extends, Ctrl adds."
+            onClick={(event) => {
+              // A key press adds and removes one row; a click works like one anywhere on the row.
+              const pressed = event.detail === 0;
+              on.select(index, event.shiftKey, !pressed && !event.ctrlKey && !event.metaKey);
+            }}
+          >
+            {place}
+          </button>
         </div>
       </td>
       <td className="subcheck">

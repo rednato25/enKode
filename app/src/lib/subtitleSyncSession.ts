@@ -4,9 +4,12 @@ import { cancelFilmQuery, runFilmJson, runFilmJsonCancellable } from "./bridge";
 import { errorText } from "./errors";
 import {
   needsLook,
+  rememberTracks,
+  reportForRows,
   syncBriefArgs,
   syncCheckArgs,
   syncFixArgs,
+  syncKey,
   type SyncFix,
   type SyncReport,
 } from "./subtitleSync";
@@ -20,7 +23,8 @@ export type SyncKind = "check" | "fix" | "brief";
 
 export interface SubtitleSyncState {
   report: SyncReport | null;
-  chosen: ReadonlySet<number>;
+  /** syncKey of the ticked files: row numbers change when the list is edited. */
+  chosen: ReadonlySet<string>;
   working: SyncKind | null;
   /** A Stop was requested and the engine is being stopped. */
   canceling: boolean;
@@ -56,7 +60,15 @@ interface StoredSync {
   state: SubtitleSyncState;
 }
 
-const EMPTY_CHOSEN: ReadonlySet<number> = new Set();
+/** What a check needs to know about the film; `subs` as film.json has them now. */
+type SyncFilm = Pick<Film, "id" | "title" | "path" | "subs">;
+
+const received = (report: SyncReport, film: SyncFilm) => ({
+  report: rememberTracks(report, film.subs ?? []),
+  chosen: new Set(report.tracks.filter(needsLook).map(syncKey)),
+});
+
+const EMPTY_CHOSEN: ReadonlySet<string> = new Set();
 const states = new Map<string, StoredSync>();
 const activeRuns = new Map<string, ActiveRun>();
 const listeners = new Set<() => void>();
@@ -157,7 +169,7 @@ function finishRun(filmId: string, run: ActiveRun) {
 }
 
 function startRun<T>(
-  film: Pick<Film, "id" | "title" | "path">,
+  film: SyncFilm,
   tools: SyncTools | undefined,
   kind: SyncKind,
   work: (run: ActiveRun, use: SyncTools) => Promise<T>,
@@ -268,7 +280,7 @@ export async function stopSubtitleSync(filmId: string): Promise<void> {
 }
 
 export function checkSubtitleSync(
-  film: Pick<Film, "id" | "title" | "path">,
+  film: SyncFilm,
   tools: SyncTools | undefined,
 ) {
   const disc = stateFor(film.id).state.disc;
@@ -291,17 +303,19 @@ export function checkSubtitleSync(
         if (run.commandId === taskId) run.commandId = null;
       }
     },
-    (report) => ({ report, chosen: new Set(report.tracks.filter(needsLook).map((track) => track.index)) }),
+    (report) => received(report, film),
   );
 }
 
 export function fixSubtitleSync(
-  film: Pick<Film, "id" | "title" | "path">,
+  film: SyncFilm,
   tools: SyncTools | undefined,
   indexes: number[],
 ) {
   const previous = stateFor(film.id).state;
-  const names = new Map(previous.report?.tracks.map((track) => [track.index, track.name]));
+  const names = new Map(
+    previous.report && reportForRows(previous.report, film.subs ?? []).tracks.map((track) => [track.index, track.name]),
+  );
   const disc = previous.disc;
   startRun(
     film,
@@ -322,15 +336,14 @@ export function fixSubtitleSync(
       return { done, report, names };
     },
     ({ done, report, names: trackNames }) => ({
-      report,
-      chosen: new Set(report.tracks.filter(needsLook).map((track) => track.index)),
+      ...received(report, film),
       notes: done.map((item) => `${trackNames.get(item.index) ?? item.index}: ${item.text}`),
     }),
   );
 }
 
 export function briefSubtitleSync(
-  film: Pick<Film, "id" | "title" | "path">,
+  film: SyncFilm,
   tools: SyncTools | undefined,
   indexes: number[],
 ) {
@@ -358,11 +371,11 @@ export function setSubtitleSyncDisc(filmId: string, disc: boolean) {
   update(filmId, { disc });
 }
 
-export function toggleSubtitleSyncChoice(filmId: string, index: number) {
+export function toggleSubtitleSyncChoice(filmId: string, key: string) {
   const stored = stateFor(filmId);
   if (!stored.state.report) return;
   const chosen = new Set(stored.state.chosen);
-  if (!chosen.delete(index)) chosen.add(index);
+  if (!chosen.delete(key)) chosen.add(key);
   update(filmId, { chosen });
 }
 

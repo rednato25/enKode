@@ -85,10 +85,12 @@ export function SubtitleTable(props: SubtitleTableProps) {
         lastInclude.current = index;
         now.onChange(new Set(rows), { enabled });
       },
-      select: (index, checked, shift) => latest.current.props.selection.check(index, checked, shift),
+      select: (index, shift, only) => latest.current.props.selection.click(index, { shift, toggle: !only }),
       click: (event, index) => {
         if (latest.current.drag.justDragged()) return;
         if (event.target instanceof Element && event.target.closest("input, button")) return;
+        // Alt+Up/Down and Ctrl+A go on from here.
+        event.currentTarget.querySelector<HTMLElement>(".subpick")?.focus({ preventScroll: true });
         latest.current.props.selection.click(index, {
           shift: event.shiftKey,
           toggle: event.ctrlKey || event.metaKey,
@@ -106,6 +108,12 @@ export function SubtitleTable(props: SubtitleTableProps) {
   );
 
   const onKeyDown = (event: KeyboardEvent) => {
+    const typing = event.target instanceof HTMLInputElement && event.target.type !== "checkbox";
+    if (event.key.toLowerCase() === "a" && (event.ctrlKey || event.metaKey) && !event.altKey && !typing) {
+      event.preventDefault();
+      selection.all();
+      return;
+    }
     if (!event.altKey || event.ctrlKey || event.metaKey || !movable || disabled || !selected.size) return;
     if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
     event.preventDefault();
@@ -121,21 +129,19 @@ export function SubtitleTable(props: SubtitleTableProps) {
         <thead>
           <tr>
             <th scope="col">
-              <MasterCheckbox
-                on={visible.filter((index) => selected.has(index)).length}
-                total={visible.length}
-                label="Select all visible tracks"
-                onChange={selection.checkAll}
-              />
+              <span className="sr-only">Order</span>
             </th>
-            <th scope="col">
-              <MasterCheckbox
+            <th scope="col" className="subincludehead">
+              <label>
+                <MasterCheckbox
                 on={drafts.filter((draft) => draft.enabled).length}
                 total={tracks.length}
                 disabled={disabled}
                 label="Include all tracks in the mux"
                 onChange={(enabled) => onChange(new Set(tracks.map((_, index) => index)), { enabled })}
               />
+                Include
+              </label>
             </th>
             <th scope="col" className="subfilehead subflex">
               File
