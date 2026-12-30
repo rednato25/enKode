@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.2 (2026-12-30)
+
+- Subtitle tracks with **SDH** in their name now also get the *hearing impaired* flag in the MKV, so players can tell them apart. Finished films stay as they are; the flag comes with their next mux.
+
 ## 0.11.1 (2026-12-30)
 
 - Release description: the parts have red titles with an arrow on both sides (**▼ SOURCES ▼**, **▼ RELEASE NOTES ▼**, **▼ COMPARISONS ▼**, **▼ x264 LOGS ▼**). The notes stand together under **RELEASE NOTES**, with **VIDEO**, **AUDIO**, **SUBTITLES** and **OTHER NOTES** as smaller gold titles. **FILE NAME** and **BITRATE** are gold too.

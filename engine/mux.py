@@ -27,6 +27,7 @@ from .subs import (
     auto_src_subs, dedupe_sub_names, discover_subs, merge_src_subs, normalize_subtitle_languages,
     source_mkv_meta,
 )
+from .langs import _split_sub_markers
 from .encoder import encoded_stream, is_hdr, x265_stats
 from .hdr import has_hdr10plus, hdr10plus_inject, hdr_plots
 from .charts import bitrate_plots
@@ -534,6 +535,8 @@ def _mux_args(cfg, d, a, vf, from_final, ready, src_meta, out):
         o += ["--default-track-flag", "0:%d" % (1 if x.get("default") else 0)]
         if x.get("forced"):
             o += ["--forced-display-flag", "0:1"]
+        if _split_sub_markers(x.get("name"))[1]:        # players pick these tracks by the flag, not by "SDH" in the name
+            o += ["--hearing-impaired-flag", "0:1"]
         file_args += o + [str(f)]
     ns = len(file_entries)
     if src_entries:
@@ -547,6 +550,8 @@ def _mux_args(cfg, d, a, vf, from_final, ready, src_meta, out):
             args += ["--default-track-flag", "%s:%d" % (tid, 1 if x.get("default") else 0)]
             if x.get("forced"):
                 args += ["--forced-display-flag", "%s:1" % tid]
+            if _split_sub_markers(x.get("name"))[1]:    # a flag that the source has already is kept by mkvmerge
+                args += ["--hearing-impaired-flag", "%s:1" % tid]
         args += [str(src_path)]
         ns += len(src_entries)
     args += file_args

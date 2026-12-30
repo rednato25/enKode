@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
+import subprocess
 import sys
 import tempfile
 import types
@@ -95,6 +97,30 @@ class Removed(unittest.TestCase):
         (self.d / "subs" / "film.eng.srt").unlink()
         self.assertEqual(self.muxed(pgs=True), 2)
         self.assertNotIn("subs_removed", config.read_film(self.d))
+
+
+@unittest.skipUnless(paths.MKVMERGE.is_file(), "needs mkvmerge")
+class HearingImpaired(unittest.TestCase):
+    def test_an_sdh_track_gets_the_flag_from_a_file_and_from_the_source(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            srt = d / "a.srt"
+            srt.write_text("1\n00:00:01,000 --> 00:00:02,000\nHi\n", encoding="utf-8")
+            source, out = d / "src.mkv", d / "out.mkv"
+            subprocess.run([str(paths.MKVMERGE), "-q", "-o", str(source)] + [str(srt)] * 3, check=True)      # 0 stands in for the picture
+            rows = [{"file": "a.srt", "lang": "eng", "name": "English"}, {"file": "a.srt", "lang": "eng", "name": "English SDH"},
+                    {"src_id": 1, "lang": "fre", "name": "French (SDH)"}, {"src_id": 2, "lang": "fre", "name": "French"}]
+            cfg = {"name": NAME, "codec": "x264", "source": str(source), "chapters": False, "video": {}, "info": {"fps": "24"}, "subs": rows}
+            args = mux._mux_args(cfg, d, types.SimpleNamespace(no_ask=True, pgs=None, title=""), srt, None, [], [], out)[0]
+            # the text file stands in for the picture: leave out what only a picture has
+            start = args.index("--default-duration")
+            args = args[:start] + args[args.index(str(srt), start) + 1:]
+            cut = args.index("--track-order")
+            r = subprocess.run([str(paths.MKVMERGE), "-q"] + args[:cut] + args[cut + 2:], capture_output=True, text=True)
+            self.assertLess(r.returncode, 2, r.stdout)
+            tracks = json.loads(subprocess.run([str(paths.MKVMERGE), "-J", str(out)], capture_output=True, text=True, encoding="utf-8").stdout)["tracks"]
+            self.assertEqual({t["properties"]["track_name"]: bool(t["properties"].get("flag_hearing_impaired")) for t in tracks},
+                             {"English": False, "English SDH": True, "French (SDH)": True, "French": False})
 
 
 if __name__ == "__main__":
