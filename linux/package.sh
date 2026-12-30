@@ -23,7 +23,7 @@ find "$top/tools" -name __pycache__ -type d -prune -exec rm -rf {} +
 printf '{"version": "%s"}\n' "$version" >"$top/tools/enkode-package.json"
 cp description_template.txt "$top/"
 install -m 755 linux/install.sh linux/build-encoders.sh "$top/"
-cp linux/README.md "$top/"
+cp linux/README.md downloads.sha256 "$top/"
 
 tar -C "$stage" --owner=0 --group=0 -czf "$out/$name.tar.gz" "$name"
 (cd "$out" && sha256sum "$name.tar.gz" >"$name.tar.gz.sha256")

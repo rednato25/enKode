@@ -84,7 +84,31 @@ function Get-File([string]$url, [string]$path) {
     }
     throw "could not download $url"
 }
-# Downloads a file of the newest release and checks it against the checksum GitHub has for it.
+# The lines "checksum  name" of downloads.sha256 whose name matches.
+function Get-Pin([string]$pattern) {
+    foreach ($line in [IO.File]::ReadAllLines((Join-Path $here 'downloads.sha256'))) {
+        $hash, $name = $line -split '\s+', 2
+        if ($line -notlike '#*' -and $name -match $pattern) { [pscustomobject]@{ Name = $name; Hash = $hash } }
+    }
+}
+# Every download goes through here: the pinned checksum decides, else the digest GitHub has for the file.
+function Confirm-File([string]$path, [string]$name, [string]$digest = '') {
+    $pin = Get-Pin ('^' + [regex]::Escape($name) + '$') | Select-Object -First 1
+    $wanted = if ($pin) { $pin.Hash } elseif ($digest -match '^sha256:([0-9a-fA-F]{64})$') { $Matches[1] } else { '' }
+    if (-not $wanted) {
+        Remove-Item -LiteralPath $path -Force
+        throw "there is no checksum for $name, neither on GitHub nor in downloads.sha256, so it was not installed; a newer enKode may have it"
+    }
+    # Not Get-FileHash: Windows PowerShell does not find it when PowerShell 7 started it.
+    $stream = [IO.File]::OpenRead($path)
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { $found = [BitConverter]::ToString($sha.ComputeHash($stream)) -replace '-' } finally { $stream.Close(); $sha.Dispose() }
+    if ($found -ne $wanted) {
+        Remove-Item -LiteralPath $path -Force
+        throw "the download of $name is damaged or was changed (wrong SHA-256); try again"
+    }
+}
+# Downloads a file of the newest release and checks it.
 function Get-Asset([string]$repository, [string]$pattern, [string]$path) {
     $answer = Join-Path $temp 'release.json'
     try { Get-File "https://api.github.com/repos/$repository/releases/latest" $answer }
@@ -93,9 +117,7 @@ function Get-Asset([string]$repository, [string]$pattern, [string]$path) {
     if (-not $asset) { throw "$repository has no file for Windows" }
     Write-Output "   $($asset.name)"
     Get-File $asset.browser_download_url $path
-    if ($asset.digest -like 'sha256:*' -and (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $asset.digest.Substring(7)) {
-        throw "the download of $($asset.name) is damaged"
-    }
+    Confirm-File $path $asset.name $asset.digest
 }
 function Expand([string]$archive) {
     $folder = "$archive.d"
@@ -174,21 +196,19 @@ try {
     Place (Expand "$temp\x265.7z") 'x265.exe' "$tools\bin\x265.exe"
 
     Step 'Audio tools (deew, FFmpeg, FLAC)'
-    Get-Asset 'pcrlnd/deew' '^deew\.exe$' "$tools\audio\deew.exe"
-    Push-Location "$tools\audio"
-    try {
-        & .\deew.exe -np -gt
-        if ($LASTEXITCODE -ne 0) { & .\deew.exe -np -gt }
-    } finally { Pop-Location }
-    # deew takes FFmpeg from a release that is not always there; the same builds have dated releases too.
+    # deew can get the others itself (-gt), but it also takes files without a checksum.
+    Get-Asset 'pcrlnd/deew' '^deew\.exe$' "$temp\deew.exe"
+    Copy-Item -LiteralPath "$temp\deew.exe" "$tools\audio\deew.exe" -Force
+    Get-Asset 'truehdd/dee-shim' 'windows-x86_64\.zip$' "$temp\dee_shim.zip"
+    Place (Expand "$temp\dee_shim.zip") 'dee_shim.exe' "$tools\audio\dee_shim.exe"
+    Get-Asset 'truehdd/truehdd' 'x86_64-pc-windows-msvc\.zip$' "$temp\truehdd.zip"
+    Place (Expand "$temp\truehdd.zip") 'truehdd.exe' "$tools\audio\truehdd.exe"
+    Get-Asset 'harletty/harletty-bridge' '^harletty-cli-.*windows-x86_64\.zip$' "$temp\harletty.zip"
+    Place (Expand "$temp\harletty.zip") 'harletty.exe' "$tools\audio\harletty.exe"
     if (-not (Test-Path "$tools\audio\ffmpeg.exe") -or -not (Test-Path "$tools\audio\ffprobe.exe")) {
-        Write-Output '   FFmpeg from its own page instead'
         Get-Asset 'BtbN/FFmpeg-Builds' '^ffmpeg-n(9|[1-9]\d)\..*win64-gpl-[\d.]+\.zip$' "$temp\ffmpeg.zip"
         $ffmpeg = Expand "$temp\ffmpeg.zip"
         foreach ($name in 'ffmpeg.exe', 'ffprobe.exe') { Place $ffmpeg $name "$tools\audio\$name" }
-    }
-    foreach ($name in 'ffmpeg.exe', 'ffprobe.exe', 'dee_shim.exe', 'truehdd.exe') {
-        if (-not (Test-Path "$tools\audio\$name")) { throw "deew did not download $name" }
     }
     Get-Asset 'xiph/flac' 'win\.zip$' "$temp\flac.zip"
     $flac = Expand "$temp\flac.zip"
@@ -215,18 +235,12 @@ try {
     if (-not (Test-Path "$mkv\mkvmerge.exe")) {
         $mkv = "$tools\mkvtoolnix"
         if (-not (Test-Path "$mkv\mkvmerge.exe")) {
-            Get-File 'https://mkvtoolnix.download/latest-release.json' "$temp\mkv.json"
-            $version = ([IO.File]::ReadAllText("$temp\mkv.json") | ConvertFrom-Json).'mkvtoolnix-releases'.'latest-source'.version
-            # The Windows files can follow a day after the announcement.
-            & $curl -fsI --retry 3 -o NUL "https://mkvtoolnix.download/windows/releases/$version/mkvtoolnix-64-bit-$version.7z"
-            if ($LASTEXITCODE -ne 0) { $version = '103.0' }
-            $folder = "https://mkvtoolnix.download/windows/releases/$version"
-            $name = "mkvtoolnix-64-bit-$version.7z"
-            Write-Output "   $name"
-            Get-File "$folder/$name" "$temp\mkv.7z"
-            Get-File "$folder/sha256sums.txt" "$temp\mkv.txt"
-            $line = [IO.File]::ReadAllLines("$temp\mkv.txt") | Where-Object { $_ -like "*$name" } | Select-Object -First 1
-            if (-not $line -or (Get-FileHash -LiteralPath "$temp\mkv.7z" -Algorithm SHA256).Hash -ne ($line -split '\s+')[0]) { throw "the download of $name is damaged" }
+            $pin = Get-Pin '^mkvtoolnix-64-bit-[\d.]+\.7z$' | Select-Object -First 1
+            if (-not $pin) { throw 'downloads.sha256 has no line for MKVToolNix' }
+            $version = $pin.Name -replace '^mkvtoolnix-64-bit-|\.7z$'
+            Write-Output "   $($pin.Name)"
+            Get-File "https://mkvtoolnix.download/windows/releases/$version/$($pin.Name)" "$temp\mkv.7z"
+            Confirm-File "$temp\mkv.7z" $pin.Name
             $found = Get-ChildItem (Expand "$temp\mkv.7z") -Recurse -File -Filter 'mkvmerge.exe' | Select-Object -First 1
             Copy-Item -LiteralPath $found.DirectoryName $mkv -Recurse
         }
