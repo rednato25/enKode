@@ -402,6 +402,27 @@ def _mux_messages(text, kind=None):
 MUX_VERIFY_FAILED = 3      # exit code: the final was written, but the verifier found errors
 
 
+def main_language(ready):
+    """Language of the picture: that of the default audio track, never of a commentary; und when unknown."""
+    spoken = [e for e in ready if not e.get("commentary")]
+    main = next((e for e in spoken if e.get("default")), spoken[0] if spoken else {})
+    return main.get("lang") if main.get("lang") not in (None, "", "???") else "und"
+
+
+def _clean_intermediates(cfg, d, files):
+    """Delete the files a verified final was made from; only inside the film folder, and never a source."""
+    root = d.resolve()
+    sources = [cfg.get("source")] + [(e.get("added_from") or {}).get("file") for e in cfg.get("audio") or []]
+    sources = {os.path.normcase(str(Path(p).resolve())) for p in sources if p}
+    for f in files:
+        real = f.resolve()
+        if root in real.parents and os.path.normcase(str(real)) not in sources:
+            f.unlink(missing_ok=True)
+        else:
+            print("kept: %s (not an intermediate of this film)" % f)
+    print('cleaned intermediate video + audio')
+
+
 def _mux_args(cfg, d, a, vf, from_final, ready, src_meta, out):
     """The mkvmerge arguments for a film -> (args, audio tracks, subtitle tracks, was film.json changed).
 
@@ -414,14 +435,7 @@ def _mux_args(cfg, d, a, vf, from_final, ready, src_meta, out):
     if from_final:      # only the picture: everything else comes from its own file, as in the first mux
         args += ["--video-tracks", str(vid), "--no-audio", "--no-subtitles", "--no-buttons", "--no-chapters",
                  "--no-attachments", "--no-global-tags", "--no-track-tags"]
-    args += ["--default-duration", mkv_fps(cfg, fpsd).replace("0:", "%d:" % vid, 1),
-             "--color-primaries", "%d:%s" % (vid, primaries),
-             "--color-transfer-characteristics", "%d:%s" % (vid, transfer),
-             "--color-matrix-coefficients", "%d:%s" % (vid, primaries),
-             "--language", "%d:eng" % vid,
-             "--default-track-flag", "%d:1" % vid,
-             str(vf)]
-    na = 0
+    na, audio_args = 0, []
     for e in ready:
         f = d / e["file"]
         lang = e.get("lang") or "und"
@@ -438,8 +452,15 @@ def _mux_args(cfg, d, a, vf, from_final, ready, src_meta, out):
         o += ["--default-track-flag", "0:%d" % (1 if e.get("default") else 0)]
         if e.get("commentary"):
             o += ["--commentary-flag", "0"]
-        args += o + [str(f)]
+        audio_args += o + [str(f)]
         na += 1
+    args += ["--default-duration", mkv_fps(cfg, fpsd).replace("0:", "%d:" % vid, 1),
+             "--color-primaries", "%d:%s" % (vid, primaries),
+             "--color-transfer-characteristics", "%d:%s" % (vid, transfer),
+             "--color-matrix-coefficients", "%d:%s" % (vid, primaries),
+             "--language", "%d:%s" % (vid, main_language(ready)),
+             "--default-track-flag", "%d:1" % vid,
+             str(vf)] + audio_args
 
     # subtitles: film.json -> subs\ (files) -> all the text ones from the source (+ PGS if answered yes)
     subs = cfg.get("subs") or []
@@ -707,9 +728,7 @@ def cmd_mux(a):
     for x in hdr_plots(cfg, d):
         print("plot: %s" % x)
     if a.clean and verified:
-        for pth in ([] if from_final else [vf]) + [d / e["file"] for e in ready]:
-            pth.unlink(missing_ok=True)
-        print('cleaned intermediate video + audio')
+        _clean_intermediates(cfg, d, ([] if from_final else [vf]) + [d / e["file"] for e in ready])
     elif a.clean:
         print("WARNING: intermediates kept: %s" % (
             "the verification was skipped" if verified is None else "the verification found errors"))

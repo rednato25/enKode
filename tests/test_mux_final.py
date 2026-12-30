@@ -263,6 +263,39 @@ class Mux(unittest.TestCase):
         self.assertFalse((self.d / "video.264").exists())
         self.assertFalse((self.d / "audio" / "01.ec3").exists())
 
+    def test_clean_deletes_nothing_outside_the_film_folder(self):
+        outside = self.d.parent / "master.flac"
+        inside = self.d / "audio" / "02.ec3"
+        for name in ("../master.flac", str(outside)):
+            with self.subTest(name):
+                outside.write_bytes(b"the only copy")
+                inside.write_bytes(b"audio")
+                (self.d / "video.264").write_bytes(b"video")
+                self.save(self.track(0, engine="manual", file=name), self.track(1))
+                self.assertEqual(self.mux(clean=True), 0, self.out)
+                self.assertTrue(outside.is_file())
+                self.assertFalse(inside.exists())
+                self.assertIn("master.flac", self.out)
+
+    def test_clean_keeps_a_source_that_lies_in_the_film_folder(self):
+        source = self.d / "audio" / "src.mka"
+        source.write_bytes(b"source")
+        self.save(self.track(0, engine="manual", file="audio/src.mka"), source=str(source))
+        self.assertEqual(self.mux(clean=True), 0, self.out)
+        self.assertTrue(source.is_file())
+
+    def test_the_video_has_the_language_of_the_main_audio(self):
+        spoken, comment = dict(lang="jpn"), dict(lang="eng", commentary=True)
+        for tracks, want in (((self.track(0, **spoken), self.track(1, file="audio/01.ec3", lang="eng")), "jpn"),
+                             ((self.track(0, default=True, **comment), self.track(1, file="audio/01.ec3", default=False, **spoken)), "jpn"),
+                             ((self.track(0, lang="eng", default=False), self.track(1, file="audio/01.ec3", default=True, **spoken)), "jpn"),
+                             ((self.track(0, lang="und"),), "und"), ((self.track(0, lang=""),), "und"), ((self.track(0, **comment),), "und")):
+            with self.subTest(tracks=tracks):
+                self.save(*tracks)
+                self.assertEqual(self.mux(), 0, self.out)
+                self.assertEqual(self.args[self.args.index("--language") + 1], "0:" + want)
+                self.assertLess(self.args.index("--language"), self.args.index(str(self.d / "video.264")))
+
     def test_a_stream_with_the_wrong_length_does_not_become_the_final(self):
         self.save()
         (self.d / "encode.json").write_text(json.dumps({"finished": "x", "output": "video.264", "stats": {
