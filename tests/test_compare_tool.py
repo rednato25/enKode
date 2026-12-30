@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import subprocess
@@ -13,6 +14,9 @@ import warnings
 from dataclasses import replace
 from pathlib import Path
 from unittest import mock
+
+with contextlib.suppress(ImportError):
+    import numpy  # noqa: F401  (first imported inside mock.patch.dict(sys.modules), it could not be loaded again)
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -133,10 +137,15 @@ class FakeStd:
     def LoadPlugin(self, path: str, altsearchpath: bool = False) -> None:
         self.core.loaded_plugins.append(str(path))
 
-    def SetFrameProp(self, clip: FakeClip, prop: str, intval: int) -> FakeClip:
-        props = dict(clip._props)
-        props[prop] = intval
-        return clip._clone(props=props)
+    def RemoveFrameProps(self, clip: FakeClip, props: list[str]) -> FakeClip:
+        return clip
+
+    def Loop(self, clip: FakeClip, times: int) -> FakeClip:
+        return clip._clone(num_frames=clip.num_frames * times)
+
+    def Crop(self, clip: FakeClip, left: int = 0, right: int = 0, top: int = 0, bottom: int = 0) -> FakeClip:
+        return clip._clone(width=clip.width - left - right, height=clip.height - top - bottom,
+                           ops=clip.ops + (("crop", left, right, top, bottom),))
 
     def SetFrameProps(self, clip: FakeClip, **kwargs: int) -> FakeClip:
         props = dict(clip._props)
@@ -209,6 +218,7 @@ class FakeCore:
         self.bs = FakeSource(self, "bestsource")
         self.loaded_plugins: list[str] = []
         self.interleaved: list[FakeClip] = []
+        self.placebo = object()
 
 
 def run_generated_script(script: str, registry: dict[str, FakeClip]) -> list[dict[str, object]]:
@@ -221,6 +231,7 @@ def run_generated_script(script: str, registry: dict[str, FakeClip]) -> list[dic
     fake_vs.RGB24 = 1
     fake_vs.RGB48 = 2
     fake_vs.YUV444P16 = 3
+    fake_vs.YUV444P10 = 4
     fake_vs.MATRIX_RGB = 0
     fake_vs.TRANSFER_BT709 = 1
     fake_vs.PRIMARIES_BT709 = 1
@@ -234,13 +245,13 @@ def run_generated_script(script: str, registry: dict[str, FakeClip]) -> list[dic
     )
     fake_awsmfunc = types.ModuleType("awsmfunc")
     fake_awsmfunc.__path__ = []
-    fake_awsmfunc.DynamicTonemap = lambda clip, reference=None: clip._clone(
+    fake_awsmfunc.DynamicTonemap = lambda clip, reference, src_fmt, placebo_opts: clip._clone(
         props={"_Transfer": 1, "_Matrix": 1, "_Primaries": 1}
     )
     fake_awsmfunc_types = types.ModuleType("awsmfunc.types")
     fake_awsmfunc_types.__path__ = []
     fake_awsmfunc_placebo = types.ModuleType("awsmfunc.types.placebo")
-    fake_awsmfunc_placebo.PlaceboTonemapOpts = type("PlaceboTonemapOpts", (), {})
+    fake_awsmfunc_placebo.PlaceboTonemapOpts = lambda peak_detect: None
     fake_awsmfunc.types = fake_awsmfunc_types
     fake_awsmfunc_types.placebo = fake_awsmfunc_placebo
     with mock.patch.dict(
@@ -393,73 +404,147 @@ class CliAndInputTests(unittest.TestCase):
 
 
 class GeometryTests(unittest.TestCase):
-    def test_uhd_crop_and_already_cropped_encode_matches_ps1_example(self) -> None:
-        # PS1: 3840x2160 with 42/42 bars vs 1920x1038 encode gives 42,42,0,0.
-        infos = [
-            make_info("uhd.mkv", 3840, 2160),
-            make_info("encode.mkv", 1920, 1038),
-        ]
-        plan = ct.plan_geometry(infos, ct.Crop(top=42, bottom=42))
-        self.assertEqual(plan.reference_index, 0)
-        self.assertEqual((plan.max_w, plan.max_h), (3840, 2160))
-        self.assertEqual((plan.target_w, plan.target_h), (1920, 1038))
-        self.assertTrue(plan.files[0].same_format)
-        self.assertEqual(plan.files[0].kind, "crop_resize")
-        self.assertEqual((plan.files[0].src_left, plan.files[0].src_top), (0.0, 42.0))
-        self.assertEqual((plan.files[0].src_width, plan.files[0].src_height), (3840.0, 2076.0))
-        self.assertFalse(plan.files[1].same_format)
-        self.assertEqual(plan.files[1].kind, "resize")
+    """Which pixels of each file are shown. ``cuts`` are left, right, top, bottom in the file's own pixels."""
 
-    def test_crop_scales_only_for_same_aspect_format(self) -> None:
-        infos = [
-            make_info("uhd.mkv", 3840, 2160),
-            make_info("bluray.mkv", 1920, 1080),
-            make_info("already_cropped.mkv", 1920, 1038),
-        ]
-        plan = ct.plan_geometry(infos, ct.Crop(top=42, bottom=42, left=0, right=0))
-        self.assertEqual((plan.target_w, plan.target_h), (1920, 1038))
-        self.assertEqual(plan.files[0].kind, "crop_resize")
-        self.assertEqual(plan.files[1].kind, "crop_resize")
-        self.assertAlmostEqual(plan.files[1].src_top, 21.0)
-        self.assertAlmostEqual(plan.files[1].src_height, 1038.0)
+    def plan(self, sizes, crop=(0, 0, 0, 0), *, crop_first=True, width=0):
+        left, right, top, bottom = crop
+        infos = [make_info("%d.mkv" % i, w, h) for i, (w, h) in enumerate(sizes)]
+        return ct.plan_geometry(infos, ct.Crop(top=top, bottom=bottom, left=left, right=right), width, crop_first)
+
+    def check(self, plan, size, *cuts):
+        """Every file is shown pixel for pixel, with these cuts."""
+        self.assertEqual((plan.target_w, plan.target_h), size)
+        self.assertEqual([item.kind for item in plan.files], ["crop"] * len(cuts))
+        self.assertEqual([item.cuts for item in plan.files], list(cuts))
+
+    def test_another_crop_in_width_is_cut_to_the_common_area_and_never_resized(self) -> None:
+        # The Big City: source 1920x1080, mine 1440x1080, the other release 1436x1080.
+        plan = self.plan([(1920, 1080), (1440, 1080), (1436, 1080)], (240, 240, 0, 0))
+        self.check(plan, (1436, 1080), (242, 242, 0, 0), (2, 2, 0, 0), (0, 0, 0, 0))
+        self.assertFalse(plan.chroma444)
+
+    def test_another_crop_in_width_and_height(self) -> None:
+        # Fresa y chocolate: 34+34 rows; the other release lost 4 columns and 2 more rows.
+        plan = self.plan([(1920, 1080), (1920, 1012), (1916, 1010)], (0, 0, 34, 34))
+        self.check(plan, (1916, 1010), (2, 2, 35, 35), (2, 2, 1, 1), (0, 0, 0, 0))
+        self.assertTrue(plan.chroma444)     # one row is half a chroma row in 4:2:0
+
+    def test_two_other_releases_are_centred_on_the_picture(self) -> None:
+        plan = self.plan([(1920, 1080), (1440, 1080), (1436, 1080), (1440, 1072)], (240, 240, 0, 0))
+        self.check(plan, (1436, 1072), (242, 242, 4, 4), (2, 2, 4, 4), (0, 0, 4, 4), (2, 2, 0, 0))
+
+    def test_an_encode_alone_with_its_source_keeps_its_size(self) -> None:
+        # Small crops too: such a file was cut a second time.
+        for crop, size in (
+            ((3, 3, 0, 0), (1914, 1080)),
+            ((2, 4, 0, 0), (1914, 1080)),       # South of the Border
+            ((4, 4, 0, 0), (1912, 1080)),
+            ((0, 0, 2, 2), (1920, 1076)),
+            ((0, 0, 0, 2), (1920, 1078)),
+            ((240, 240, 0, 0), (1440, 1080)),
+            ((0, 0, 140, 140), (1920, 800)),
+        ):
+            for crop_first in (True, False):
+                with self.subTest(crop=crop, crop_first=crop_first):
+                    plan = self.plan([(1920, 1080), size], crop, crop_first=crop_first)
+                    self.check(plan, size, crop, (0, 0, 0, 0))
+                    self.assertEqual(plan.chroma444, crop[0] == 3)
+        self.check(self.plan([(3840, 2160), (3840, 2152)], (0, 0, 4, 4)), (3840, 2152), (0, 0, 4, 4), (0, 0, 0, 0))
+
+    def test_files_that_still_have_the_bars_are_cut_like_the_source(self) -> None:
+        plan = self.plan([(1920, 1080), (1920, 1080)], (0, 0, 20, 24))
+        self.check(plan, (1920, 1036), (0, 0, 20, 24), (0, 0, 20, 24))
+        # the other disc is not cropped, mine is
+        plan = self.plan([(1920, 1080), (1920, 1036), (1920, 1080)], (0, 0, 20, 24))
+        self.check(plan, (1920, 1036), (0, 0, 20, 24), (0, 0, 0, 0), (0, 0, 20, 24))
+
+    def test_without_a_crop_the_cropped_file_decides(self) -> None:
+        plan = self.plan([(1920, 1080), (1920, 800)], crop_first=False)
+        self.check(plan, (1920, 800), (0, 0, 140, 140), (0, 0, 0, 0))
+
+    def test_a_uhd_source_is_brought_to_the_scale_of_the_encode(self) -> None:
+        for crop, size in (((0, 0, 42, 42), (1920, 1038)), ((0, 0, 277, 277), (1920, 802)), ((0, 0, 0, 0), (1920, 1080))):
+            with self.subTest(crop=crop):
+                plan = self.plan([(3840, 2160), size], crop)
+                source, mine = plan.files
+                self.assertEqual((plan.target_w, plan.target_h), size)
+                self.assertEqual((mine.kind, mine.cuts), ("crop", (0, 0, 0, 0)))
+                # the same picture the encoder got: cropped, then resized as a whole
+                self.assertEqual((source.kind, source.cuts, source.window), ("resize", crop, None))
+
+    def test_uhd_source_and_two_encodes_with_other_crops(self) -> None:
+        plan = self.plan([(3840, 2160), (1920, 1038), (1916, 1036)], (0, 0, 42, 42))
+        self.assertEqual((plan.target_w, plan.target_h), (1916, 1036))
+        source, mine, other = plan.files
+        self.assertEqual((mine.kind, mine.cuts), ("crop", (2, 2, 1, 1)))
+        self.assertEqual((other.kind, other.cuts), ("crop", (0, 0, 0, 0)))
+        self.assertEqual((source.kind, source.cuts), ("resize", (0, 0, 42, 42)))
+        self.assertEqual(source.window, (4.0, 2.0, 3832.0, 2072.0))
+
+    def test_other_scales_are_resized_to_mine(self) -> None:
+        plan = self.plan([(1920, 1080), (1920, 872), (3840, 1744), (3840, 2160), (1280, 582), (1280, 720)], (0, 0, 104, 104))
+        self.assertEqual((plan.target_w, plan.target_h), (1920, 872))
+        self.assertEqual([item.kind for item in plan.files], ["crop", "crop", "resize", "resize", "resize", "resize"])
+        self.assertEqual([item.cuts for item in plan.files[:4]],
+                         [(0, 0, 104, 104), (0, 0, 0, 0), (0, 0, 0, 0), (0, 0, 208, 208)])
+        self.assertEqual([item.window for item in plan.files[2:5]], [None, None, None])
+        left, top, width, height = plan.files[5].window     # 104 rows of 1080 are 69.33 of 720
+        self.assertEqual((left, width), (0, 1280))
+        self.assertAlmostEqual(plan.files[5].cuts[2] + top, 104 / 1.5)
+        self.assertAlmostEqual(height, 872 / 1.5)
+
+    def test_a_2160p_release_with_its_own_crop_is_only_halved(self) -> None:
+        plan = self.plan([(1920, 1080), (1920, 872), (3832, 1740)], (0, 0, 104, 104))
+        self.assertEqual((plan.target_w, plan.target_h), (1916, 870))
+        self.assertEqual((plan.files[2].kind, plan.files[2].window), ("resize", None))
+        self.assertEqual(plan.files[1].cuts, (2, 2, 1, 1))
+
+    def test_a_dvd_is_stretched_to_the_whole_picture(self) -> None:
+        for size in ((720, 576), (720, 480)):
+            plan = self.plan([(1920, 1080), (1440, 1080), size], (240, 240, 0, 0))
+            self.assertEqual((plan.target_w, plan.target_h), (1440, 1080))
+            self.assertEqual((plan.files[2].kind, plan.files[2].cuts, plan.files[2].window), ("resize", (0, 0, 0, 0), None))
+            plan = self.plan([(1920, 1080), size], crop_first=False)
+            self.assertEqual((plan.target_w, plan.target_h), (1920, 1080))
+        plan = self.plan([(720, 576), (720, 480)], crop_first=False)
+        self.assertEqual(sorted(item.kind for item in plan.files), ["crop", "resize"])
+
+    def test_a_720p_file_is_not_mistaken_for_a_crop_of_the_same_width(self) -> None:
+        plan = self.plan([(1920, 1080), (1280, 1080), (1280, 720)], (320, 320, 0, 0))
+        self.assertEqual((plan.target_w, plan.target_h), (1280, 1080))
         self.assertEqual(plan.files[2].kind, "resize")
-        self.assertFalse(plan.files[2].same_format)
+        self.assertAlmostEqual(plan.files[2].window[2], 1280 / 1.5)
 
-    def test_crop_first_with_larger_already_cropped_release(self) -> None:
-        infos = [
-            make_info("source.mkv", 1920, 1080),
-            make_info("encode.mkv", 1920, 872),
-            make_info("webdl.mkv", 3840, 1744),
-            make_info("uhd_full.mkv", 3840, 2160),
-        ]
-        for chosen in (infos[:3], infos):
-            plan = ct.plan_geometry(chosen, ct.Crop(top=104, bottom=104), crop_first=True)
-            self.assertEqual(plan.reference_index, 0)
-            self.assertEqual((plan.target_w, plan.target_h), (1920, 872))
-            self.assertEqual(
-                [item.kind for item in plan.files[:3]], ["crop_resize", "resize", "resize"]
-            )
-        self.assertEqual((plan.files[3].src_top, plan.files[3].src_height), (208.0, 1744.0))
-
-    def test_width_override_and_uniform_fps(self) -> None:
-        infos = [
-            make_info("a.mkv", 3840, 2160, fps="30000/1001"),
-            make_info("b.mkv", 1920, 1080, fps="25/1"),
-        ]
-        plan = ct.plan_geometry(infos, ct.Crop(top=42, bottom=42), width_override=1280)
-        self.assertEqual((plan.target_w, plan.target_h), (1280, 692))
-        self.assertEqual((plan.fps_num, plan.fps_den), (30000, 1001))
-        bad_fps = [make_info("a.mkv", 1920, 1080, fps="variable"), make_info("b.mkv", 1920, 1080)]
-        fallback = ct.plan_geometry(bad_fps)
-        self.assertEqual((fallback.fps_num, fallback.fps_den), (24000, 1001))
-
-    def test_small_height_difference_uses_margin_resize(self) -> None:
-        infos = [make_info("a.mkv", 1920, 1038), make_info("b.mkv", 1920, 1036)]
-        plan = ct.plan_geometry(infos)
+    def test_the_smallest_scale_wins_without_a_film(self) -> None:
+        plan = self.plan([(3840, 2160), (1920, 1080), (1920, 1038)], (0, 0, 42, 42), crop_first=False)
         self.assertEqual((plan.target_w, plan.target_h), (1920, 1038))
-        self.assertEqual(plan.files[1].kind, "margin_resize")
-        self.assertEqual(plan.files[1].src_top, -1.0)
-        self.assertEqual(plan.files[1].src_height, 1038.0)
+        self.assertEqual([item.cuts for item in plan.files], [(0, 0, 42, 42), (0, 0, 21, 21), (0, 0, 0, 0)])
+        self.assertEqual([item.kind for item in plan.files], ["resize", "crop", "crop"])
+
+    def test_reupscaled_width_shows_the_source_pixel_for_pixel(self) -> None:
+        for crop, size in (((0, 0, 0, 0), (1920, 1080)), ((2, 2, 4, 4), (1918, 1076)), ((0, 0, 277, 277), (1920, 802))):
+            with self.subTest(crop=crop):
+                picture = (3840 - crop[0] - crop[1], 2160 - crop[2] - crop[3])
+                plan = self.plan([(3840, 2160), size], crop, width=picture[0])
+                self.assertEqual((plan.target_w, plan.target_h), picture)
+                self.assertEqual((plan.files[0].kind, plan.files[0].cuts), ("crop", crop))
+                self.assertEqual((plan.files[1].kind, plan.files[1].window), ("resize", None))
+
+    def test_any_other_width_keeps_the_ratio(self) -> None:
+        plan = self.plan([(3840, 2160), (1920, 1080)], (0, 0, 42, 42), crop_first=False, width=1280)
+        self.assertEqual((plan.target_w, plan.target_h), (1280, 692))
+        self.assertEqual([item.kind for item in plan.files], ["resize", "resize"])
+
+    def test_a_crop_that_leaves_nothing_is_refused(self) -> None:
+        with self.assertRaises(ValueError):
+            self.plan([(1920, 1080), (1440, 1080)], (960, 960, 0, 0))
+
+    def test_frame_rate_comes_from_the_first_file(self) -> None:
+        infos = [make_info("a.mkv", fps="30000/1001"), make_info("b.mkv", fps="25/1")]
+        plan = ct.plan_geometry(infos)
+        self.assertEqual((plan.fps_num, plan.fps_den), (30000, 1001))
+        fallback = ct.plan_geometry([make_info("a.mkv", fps="variable"), make_info("b.mkv")])
+        self.assertEqual((fallback.fps_num, fallback.fps_den), (24000, 1001))
 
 
 class ScriptGenerationTests(unittest.TestCase):
@@ -508,14 +593,15 @@ class ScriptGenerationTests(unittest.TestCase):
             self.assertIn("core.bs.VideoSource", script)
             self.assertIn("BlankClip(c1, length=2)", script)
             self.assertIn("c0 = c0[3:]", script)
-            self.assertIn("src_top=-1", script)
+            self.assertIn("c0 = core.std.Crop(c0, left=0, right=0, top=1, bottom=1)", script)
+            self.assertNotIn("c1 = core.std.Crop", script)
             self.assertIn("core.std.AssumeFPS", script)
-            self.assertIn("format=vs.YUV420P10", script)
-            self.assertIn("core.placebo.Tonemap", script)
-            self.assertIn("_tmall = True", script)
+            self.assertIn("format=vs.YUV444P10", script)       # one row is cut, half a chroma row
+            self.assertIn("peak_detect=False", script)
+            self.assertIn('and (True or "sdr" in _kinds)', script)
             self.assertNotIn("_label(clips[0]", script)  # no_labels=True
             self.assertEqual(geometry.target_w, 1920)
-            self.assertEqual(geometry.target_h, 1038)
+            self.assertEqual(geometry.target_h, 1036)
 
     def test_tab_indices_without_interleave_and_no_tonemap_flag(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -526,9 +612,9 @@ class ScriptGenerationTests(unittest.TestCase):
             self.assertNotIn("Interleave(clips)", script)
             self.assertIn("_out(clips[0], 0, 'Source' + _sfx[0])", script)
             self.assertIn("_out(clips[1], 1, 'Encode' + _sfx[1])", script)
-            self.assertIn("_tmall = False", script)
-            self.assertIn("_label(clips[0], 'Source' + _sfx[0], _h)", script)
-            self.assertIn("_label(clips[1], 'Encode' + _sfx[1], _h)", script)
+            self.assertIn('and (False or "sdr" in _kinds)', script)
+            self.assertIn("_label(clips[0], 'Source' + _sfx[0], _raw[0])", script)
+            self.assertIn("_label(clips[1], 'Encode' + _sfx[1], _raw[1])", script)
 
     def test_vpy_source_and_posix_plugin_paths_are_generated_safely(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -594,7 +680,7 @@ class ScriptGenerationTests(unittest.TestCase):
             self.assertEqual(source_clip.num_frames, 92)
             self.assertEqual(encode_clip.num_frames, 92)
             for clip in (source_clip, encode_clip):
-                self.assertEqual((clip.width, clip.height), (1920, 1038))
+                self.assertEqual((clip.width, clip.height), (1920, 1036))
                 self.assertEqual((clip.fps_num, clip.fps_den), (30000, 1001))
             self.assertIn(("slice", 3, 100), source_clip.ops)
             self.assertIn(("blank", 2), encode_clip.ops)
@@ -766,6 +852,39 @@ class ProbeTests(unittest.TestCase):
             ct.parse_ffprobe_payload({"streams": [], "format": {"duration": "1"}})
         with self.assertRaises(ct.CompareError):
             ct.parse_ffprobe_payload({"streams": [{"width": 0, "height": 1080}]})
+
+    def test_a_rate_that_counts_fields_becomes_the_frame_rate(self) -> None:
+        def probed(rate: str, order: str | None) -> str:
+            stream = {"width": 1920, "height": 1080, "r_frame_rate": rate, "field_order": order}
+            return ct.parse_ffprobe_payload({"streams": [stream], "format": {"duration": "60"}})[2]
+
+        for rate, order, expected in (
+            ("19001/317", "tt", "30000/1001"),
+            ("60000/1001", "bb", "30000/1001"),
+            ("50/1", "tb", "25/1"),
+            ("60/1", "bt", "30/1"),
+            ("30000/1001", "tt", "30000/1001"),
+            ("25/1", "tt", "25/1"),
+            ("50/1", "progressive", "50/1"),
+            ("60000/1001", None, "60000/1001"),
+            ("60000/1001", "unknown", "60000/1001"),
+        ):
+            with self.subTest(rate=rate, order=order):
+                self.assertEqual(probed(rate, order), expected)
+
+    def test_ffprobe_is_asked_for_the_field_order(self) -> None:
+        answer = json.dumps({"streams": [{"width": 1920, "height": 1080, "r_frame_rate": "19001/317", "field_order": "tt"}],
+                             "format": {"duration": "4661.4"}})
+        done = subprocess.CompletedProcess(args=[], returncode=0, stdout=answer, stderr="")
+        with mock.patch.object(ct, "_run_process", return_value=done) as run:
+            _w, _h, fps, duration = ct.probe_media(Path("south.m2ts"), Path("ffprobe"))
+        self.assertIn("field_order", " ".join(run.call_args.args[0]))
+        # South of the Border: the encode has the same frames, one for one ...
+        source = make_info("south.m2ts", fps=fps, duration=duration)
+        self.assertEqual(ct.frame_speed(make_info("mine.mkv", fps="30000/1001", duration=duration), source), 1.0)
+        # ... a TIVTC encode has 4 of 5, and the index has frames, not fields
+        self.assertAlmostEqual(ct.frame_speed(make_info("film.mkv", fps="24000/1001", duration=duration), source), 0.8)
+        self.assertAlmostEqual(ct.ffms2_expected_frames(fps, duration), duration * 30000 / 1001, delta=1)
 
     def test_vpy_probe_uses_vspy_and_reports_missing_vapoursynth_clearly(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
