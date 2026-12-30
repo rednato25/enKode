@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from engine import cli, describe, description, paths, proofs
+from engine import charts, cli, describe, description, paths, proofs
 from engine.config import dump_film, read_film
 
 STOCK_TEMPLATE = (ROOT / "description_template.txt").read_text(encoding="utf-8")
@@ -296,27 +296,84 @@ class Build(DescribeCase):
         self.assertNotIn("Encode size", shown["text"])
         self.assertNotIn("size", [row["key"] for row in shown["model"]["notes"]])
 
-    def test_video_share_uses_the_source_bitrate_measured_by_the_tests_when_the_container_has_no_tag(self) -> None:
-        # The Big City: the remux has no BPS tag, but tests/crf_points.json measured the source video at 25452 kb/s.
+    def write_points(self, d: Path, kbps: float, where: str) -> None:
+        (d / "tests").mkdir(exist_ok=True)
+        (d / "tests" / "crf_points.json").write_text(json.dumps({"src_kbps": kbps, "src_from": where}), encoding="utf-8")
+
+    def packets_measured(self, d: Path, kbps: float) -> None:
+        """What film plot and the mux leave behind after reading the whole source."""
+        source = Path(read_film(d)["source"])
+        charts.save_source_bitrate(d, source, [kbps - 5000, kbps + 5000])
+
+    def test_the_bitrate_of_the_test_sample_is_not_the_bitrate_of_the_source(self) -> None:
+        # The Big City: the remux has no BPS tag; 25452 kb/s is the rate of 30 test scenes, not of the film.
         d = self.film(kbps=19606.31)
-        (d / "tests").mkdir()
-        (d / "tests" / "crf_points.json").write_text(json.dumps({"src_kbps": 25452, "src_from": "sample"}), encoding="utf-8")
+        self.write_points(d, 25452, "sample")
         with mock.patch.object(description, "source_video_kbps", return_value=None):
+            self.assertNotIn("of the source video bitrate", self.show(d)["text"])
+            self.packets_measured(d, 25800)
+            self.assertIn("Encoded video bitrate is 76% of the source video bitrate.", self.show(d)["text"])
+
+    def test_a_track_bitrate_kept_by_the_tests_is_used(self) -> None:
+        d = self.film(kbps=19606.31)
+        self.write_points(d, 25800, "track")
+        with mock.patch.object(description, "source_video_kbps", return_value=None):
+            self.assertIn("Encoded video bitrate is 76% of the source video bitrate.", self.show(d)["text"])
+
+    def test_the_measured_source_bitrate_works_offline_and_only_for_its_file(self) -> None:
+        d = self.film(kbps=19606.31)
+        source = Path(read_film(d)["source"])
+        with mock.patch.object(description, "source_video_kbps", return_value=None):
+            self.packets_measured(d, 25800)
+            source.rename(source.with_suffix(".away"))
+            self.assertIn("is 76% of the source", self.show(d)["text"])
+            source.write_bytes(b"another cut of the film")
+            self.assertNotIn("of the source video bitrate", self.show(d)["text"])
+
+    def test_a_sample_bitrate_saved_by_an_older_version_is_replaced(self) -> None:
+        d = self.film(kbps=19606.31)
+        self.write_points(d, 25452, "sample")
+        cfg = read_film(d)
+        cfg["description"] = {"facts": {"source": cfg["source"], "source_bytes": 1000, "source_video_kbps": 25452.0}}
+        (d / "film.json").write_text(dump_film(cfg), encoding="utf-8")
+        (d / "descriere.txt").write_text(FULL_TEXT.replace("[*]AUDIO 1", "[*]Encoded video bitrate is 77% of the source video bitrate.\n[*]AUDIO 1"),
+                                         encoding="utf-8")
+        source = Path(cfg["source"])
+        with mock.patch.object(description, "source_video_kbps", return_value=None):
+            for online in (True, False):
+                with self.subTest(online=online):
+                    if not online:
+                        source.unlink()
+                    shown = self.show(d)
+                    self.assertNotIn("77%", shown["text"])
+                    self.assertIn("source_bitrate_unknown", self.codes(shown))
+            source.write_bytes(b"s" * 1000)
+            self.packets_measured(d, 25800)
             shown = self.show(d)
-        self.assertIn("Encoded video bitrate is 77% of the source video bitrate.", shown["text"])
-        self.assertNotIn("Encode size", shown["text"])
+            self.assertEqual([(c["old"], c["new"]) for c in shown["changes"] if c["what"] == "video bitrate"], [("77%", "76%")])
+            self.assertNotIn("source_bitrate_unknown", self.codes(shown))
+            self.run_cli("descriere", "--force", "--dir", d)
+        facts = read_film(d)["description"]["facts"]
+        self.assertEqual((facts["source_video_kbps"], facts["source_video_from"]), (25800.0, "packets"))
+
+    def test_a_track_bitrate_saved_by_an_older_version_is_kept_offline(self) -> None:
+        d = self.film(kbps=19606.31)
+        cfg = read_film(d)
+        cfg["description"] = {"facts": {"source": cfg["source"], "source_bytes": 1000, "source_video_kbps": 25800.123}}
+        (d / "film.json").write_text(dump_film(cfg), encoding="utf-8")
+        Path(cfg["source"]).unlink()
+        self.assertIn("is 76% of the source", self.show(d)["text"])
 
     def test_a_manually_added_copy_of_the_video_share_becomes_the_generated_note_once(self) -> None:
         d = self.film(kbps=19606.31)
-        (d / "tests").mkdir()
-        (d / "tests" / "crf_points.json").write_text(json.dumps({"src_kbps": 25452}), encoding="utf-8")
-        note = "Encoded video bitrate is 77% of the source video bitrate."
+        self.write_points(d, 25800, "track")
+        note = "Encoded video bitrate is 76% of the source video bitrate."
         cfg = read_film(d)
-        cfg["description"] = {"notes": {"custom": [note, "A note of my own."]}}
+        cfg["description"] = {"notes": {"custom": [note.replace("76", "77"), "A note of my own."]}}
         (d / "film.json").write_text(dump_film(cfg), encoding="utf-8")
         with mock.patch.object(description, "source_video_kbps", return_value=None):
             shown = self.show(d)
-            self.assertEqual(shown["text"].count(note), 1)
+            self.assertEqual(shown["text"].count("of the source video bitrate"), 1)
             self.assertEqual([row["key"] for row in shown["model"]["notes"] if row["origin"] == "custom"], ["custom-1"])
             self.assertIn("A note of my own.", shown["text"])
             self.run_cli("descriere", "--dir", d)

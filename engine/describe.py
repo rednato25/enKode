@@ -312,11 +312,11 @@ def merge_notes(saved, autos):
         if key not in rows and text:           # the film no longer generates it; the user's text stays
             rows[key] = {"key": key, "origin": "auto", "auto": None, "text": text, "edited": True,
                          "hidden": key in hidden}
-    video_share = {format_note(text) for key, text in autos if key.startswith("video-share")}
+    video_share = {key for key, _text in autos if key.startswith("video-share")}
     own = 0
     for text in _strings(saved.get("custom")):
         # A note added by hand before the automatic source-video bitrate existed is replaced by the generated one.
-        if format_note(text) in video_share:
+        if note_key(format_note(text)) in video_share:
             continue
         own += 1
         key = "custom-%d" % own
@@ -450,9 +450,9 @@ def stale_changes(release):
         for note in parsed["notes"]:
             m = VIDEO_SHARE_NOTE.match(note["text"])
             share = film.facts.get("video_percent")
-            if m and share is not None and m.group(1) == (str(number) if several else None) \
-                    and int(m.group(2)) != share:
-                change("video bitrate", film, m.group(2) + "%", "%d%%" % share)
+            if m and m.group(1) == (str(number) if several else None) and film.facts["kbps"] \
+                    and (share is None or int(m.group(2)) != share):
+                change("video bitrate", film, m.group(2) + "%", "unknown" if share is None else "%d%%" % share)
     return out
 
 
@@ -516,6 +516,9 @@ def description_warnings(release, model):
         if row["url"] and row["origin"] == "auto" and "title" not in row["edited"] and titles.count(row["title"]) > 1:
             warn("comp_title_repeated", "Two links have the title %s; rename or hide one" % row["title"], "comps", row["id"])
 
+    if any(change["what"] == "video bitrate" and change["new"] == "unknown" for change in stale_changes(release)):
+        warn("source_bitrate_unknown", "The bitrate of the source video was never measured on the whole file, so its note is "
+             "left out; Build charts (film plot) measures it", "notes")
     edited_auto = (release.desc.get("notes") or {}).get("edited_auto") if isinstance(release.desc.get("notes"), dict) else None
     visible_sources = shown(model)[0]
     visible = len(visible_sources)
