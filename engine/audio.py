@@ -191,7 +191,7 @@ def added_delay_ms(e):
 DELAY_NOISE_MS = 50     # a start this close to the picture is codec delay or rounding, not a late track
 
 
-def _origin(e):
+def track_origin(e):
     """What an entry is read from: (added file or "", audio stream in it)."""
     added = e.get("added_from")
     return (_path_key(added["file"]) if isinstance(added, dict) and added.get("file") else ""), source_index(e)
@@ -240,7 +240,7 @@ def fill_delays(cfg, d):
     def change(current):
         for e, delay in found:
             for cur in current.get("audio") or []:
-                if cur.get("track") == e.get("track") and _origin(cur) == _origin(e):
+                if cur.get("track") == e.get("track") and track_origin(cur) == track_origin(e):
                     if (cur["added_from"] if isinstance(cur.get("added_from"), dict) else cur).get("delay_ms") is None:
                         store(cur, delay)
     if found:
@@ -875,7 +875,7 @@ def _save_track(d, e, source=None, **values):
     def change(cfg):
         for cur in cfg.get("audio") or []:
             if cur.get("track") == e["track"]:
-                if any((cur.get(k) or None) != (e.get(k) or None) for k in CONVERSION_KEYS) or _origin(cur) != _origin(e):
+                if any((cur.get(k) or None) != (e.get(k) or None) for k in CONVERSION_KEYS) or track_origin(cur) != track_origin(e):
                     return False
                 if source is not None and _path_key(entry_source(cfg, cur)[0]) != _path_key(source):
                     return False
@@ -960,14 +960,14 @@ def _join_audio(cfg, entries):
     """Append added tracks to film.json as it is now -> the ones that were not there yet, with their slot."""
     audio = cfg.setdefault("audio", [])
     slot = max([int(x.get("track") or 0) for x in audio], default=-1) + 1
-    seen = {_origin(x) for x in audio if isinstance(x.get("added_from"), dict)}
+    seen = {track_origin(x) for x in audio if isinstance(x.get("added_from"), dict)}
     joined = []
     for e in entries:
-        if _origin(e) in seen:
+        if track_origin(e) in seen:
             print("already added: %s audio track %d (%s %s)" % (
                 e["added_from"]["file"], e["added_from"]["track"] + 1, e.get("src"), e.get("label")))
             continue
-        seen.add(_origin(e))
+        seen.add(track_origin(e))
         joined.append(dict(e, track=slot + len(joined), default=False))
     if all(isinstance(x.get("added_from"), dict) for x in audio) and not any(x.get("default") for x in audio):
         main = next((e for e in joined if not e.get("commentary") and e.get("engine") != "skip"), None)

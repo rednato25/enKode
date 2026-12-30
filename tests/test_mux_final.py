@@ -18,6 +18,8 @@ if str(ROOT) not in sys.path:
 
 from engine import config, mux, paths  # noqa: E402
 
+KEY_0_9_18 = "cf88dfefb7f997e9600d0d98a459bda91d6968e8"
+KEY_0_9_26 = "604495bdfb6eba1ce1c1391c259c46794c3570b5"
 NAME = "Film.2020.1080p.BluRay.DDP5.1.x264-Clear"
 
 
@@ -120,6 +122,56 @@ class Mux(unittest.TestCase):
         before = mux.mux_build_key(cfg, self.d)
         cfg["audio"][0]["added_from"]["delay_ms"] = 12314
         self.assertNotEqual(before, mux.mux_build_key(cfg, self.d))
+
+    def stale(self, **manifest):
+        """mux_stale of the film as it is now, after changes to mux.json."""
+        if manifest:
+            data = json.loads((self.d / "mux.json").read_text("utf-8"))
+            data.update(manifest)
+            (self.d / "mux.json").write_text(json.dumps({k: v for k, v in data.items() if v is not None}), encoding="utf-8")
+        return mux.final_freshness(config.read_film(self.d), self.d)["mux_stale"]
+
+    def edit(self, **fields):
+        config.update_film(self.d, lambda c: c["audio"][0].update(fields))
+
+    def test_other_conversion_settings_need_a_new_mux(self):
+        # the converted file keeps its name, 01.ec3, whatever its bitrate
+        added = {"file": str(self.d / "other.mkv"), "track": 0, "name": "other", "delay_ms": 0}
+        for field, before, after in (("bitrate", 1024, 640), ("fmt", "ddp", "ddp-atmos"), ("downmix", "", "2"), ("layout", "", "4.0-quad"),
+                                     ("extra", [], ["--ddp-mode", "bluray"]), ("added_from", added, dict(added, track=1))):
+            with self.subTest(field):
+                self.save(self.track(0, **{field: before}))
+                self.assertEqual(self.mux(), 0, self.out)
+                self.assertIs(self.stale(), False)
+                self.edit(**{field: after})
+                self.assertIs(self.stale(), True)
+
+    def test_empty_and_missing_settings_are_the_same(self):
+        self.save(self.track(0))
+        self.assertEqual(self.mux(), 0, self.out)
+        self.edit(downmix="", layout="", extra=[], delay_ms=0)
+        self.assertIs(self.stale(), False)
+
+    def test_an_old_manifest_is_compared_with_its_own_formula(self):
+        # Keys of the film below, computed with enKode 0.9.18 (no delay_ms) and 0.9.26.
+        cfg = self.save(self.track(0, bitrate=1024), source="S:/src.mkv", title="Film", chapters=False)
+        old = {"0.9.18": KEY_0_9_18, "0.9.26": KEY_0_9_26}
+        mux.write_mux_manifest(cfg, self.d)
+        for version, key in old.items():
+            with self.subTest(version):
+                self.assertIs(self.stale(key=key, key_version=None), False)
+                self.edit(mkv_name="Another name")
+                self.assertIs(self.stale(), True)
+                self.edit(mkv_name=None)
+                self.edit(delay_ms=200)                 # that final has no delay
+                self.assertIs(self.stale(), True)
+                self.edit(delay_ms=None)
+                self.assertIs(self.stale(), False)
+
+    def test_audio_converted_after_an_old_mux_makes_it_stale(self):
+        cfg = self.save(self.track(0, bitrate=1024), source="S:/src.mkv", title="Film", chapters=False)
+        mux.write_mux_manifest(cfg, self.d)
+        self.assertIs(self.stale(key=KEY_0_9_26, key_version=None, at="2020-01-01 00:00:00"), True)
 
     def test_bitrate_plots_run_after_a_successful_mux(self):
         self.save()

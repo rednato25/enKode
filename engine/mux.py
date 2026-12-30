@@ -31,21 +31,34 @@ from .encoder import encoded_stream, is_hdr, x265_stats
 from .hdr import has_hdr10plus, hdr10plus_inject, hdr_plots
 from .charts import bitrate_plots
 from .describe import refresh_description
-from .audio import added_delay_ms, fill_delays, mux_sync_ms
+from .audio import CONVERSION_KEYS, added_delay_ms, fill_delays, mux_sync_ms, track_origin
 
 
-def mux_build_key(cfg, d):
-    """Hash of the inputs/fields that determine the final mux, independent of description/links/process settings."""
+MUX_KEY_VERSION = 3
+
+
+def mux_build_key(cfg, d, version=MUX_KEY_VERSION):
+    """Hash of the inputs/fields that determine the final mux, independent of description/links/process settings.
+
+    A final is compared with the formula it was written with (key_version in mux.json), so a new formula gets a new
+    number and never makes finished films stale. 1: no delay_ms (up to 0.9.18). 2: no conversion settings (up to
+    0.9.26). mux.json has key_version since 3."""
     audio = []
     for entry in cfg.get("audio") or []:
         if entry.get("engine") == "skip" or not entry.get("file"):
             continue
-        audio.append({
+        item = {
             "file": entry.get("file"), "engine": entry.get("engine"), "mkv_name": entry.get("mkv_name"),
             "lang": entry.get("lang"), "default": bool(entry.get("default")),
             "commentary": bool(entry.get("commentary")),
-            "delay_ms": added_delay_ms(entry),
-        })
+        }
+        if version >= 2:
+            item["delay_ms"] = added_delay_ms(entry)
+        if version >= 3:        # another bitrate gives another file with the same name
+            item.update({k: entry.get(k) or None for k in CONVERSION_KEYS})
+            path, index = track_origin(entry)
+            item["from"] = [os.path.basename(path), index]
+        audio.append(item)
     subs = []
     for entry in cfg.get("subs") or []:
         item = {k: entry.get(k) for k in ("src_id", "file", "lang", "name", "default", "forced", "enabled", "codec")}
@@ -69,12 +82,34 @@ def mux_build_key(cfg, d):
     return hashlib.sha1(raw.encode("utf-8")).hexdigest()
 
 
+def mux_is_current(cfg, d, manifest):
+    """Does the final of this mux.json still hold what film.json says?"""
+    key, version = manifest.get("key"), manifest.get("key_version")
+    if version:
+        same = version == MUX_KEY_VERSION and key == mux_build_key(cfg, d)
+    else:
+        delayed = any(added_delay_ms(e) for e in cfg.get("audio") or [] if e.get("engine") != "skip")
+        same = key == mux_build_key(cfg, d, 2) or not delayed and key == mux_build_key(cfg, d, 1)
+    return same and not _audio_newer_than(cfg, d, manifest.get("at"))
+
+
+def _audio_newer_than(cfg, d, at):
+    """Was an audio file written after the mux? The key knows the settings, not a second conversion with the same ones."""
+    try:
+        muxed = datetime.strptime(str(at), "%Y-%m-%d %H:%M:%S").timestamp()
+    except ValueError:
+        return False
+    signatures = [_file_sig(d / e["file"]) for e in cfg.get("audio") or [] if e.get("engine") != "skip" and e.get("file")]
+    return any(sig and sig[1] // 10 ** 9 > muxed for sig in signatures)
+
+
 def write_mux_manifest(cfg, d, na=0, ns=0, stream=None, missing_audio=()):
     encode = _read_json(d / "encode.json") or {}
     data = {
         "schema": 1,
         "at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "key": mux_build_key(cfg, d),
+        "key_version": MUX_KEY_VERSION,
         "final": cfg.get("name", "") + ".mkv",
         "encode_key": encode.get("build_key"),
         "encode_finished": encode.get("finished"),
@@ -100,7 +135,7 @@ def final_freshness(cfg, d):
     current_mux_key = mux_build_key(cfg, d)
     mux_stale = None
     if mux.get("key"):
-        mux_stale = mux.get("key") != current_mux_key
+        mux_stale = not mux_is_current(cfg, d, mux)
         if mux.get("encode_key") and encoded_key and mux["encode_key"] != encoded_key:
             mux_stale = True        # encoded again after this mux
         if mux.get("encode_finished") and encode.get("finished") and mux["encode_finished"] != encode["finished"]:

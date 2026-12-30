@@ -74,6 +74,18 @@ class Rename(unittest.TestCase):
         self.assertIs(st["final_freshness"]["verify_stale"], True)     # the verifier checks the name too
         self.assertIn(NEW + ".mkv", (self.d / "compare.vpy").read_text(encoding="utf-8"))
 
+    def test_a_mux_of_an_older_version_stays_current_and_gets_the_new_key(self):
+        for formula in (1, 2):
+            with self.subTest(formula=formula):
+                config.save_film(self.cfg, self.d)
+                manifest = json.loads((self.d / "mux.json").read_text("utf-8"))
+                manifest["key"] = mux.mux_build_key(self.cfg, self.d, formula)
+                manifest.pop("key_version", None)
+                (self.d / "mux.json").write_text(json.dumps(manifest), encoding="utf-8")
+                self.assertEqual(self.rename(NEW), 0, self.out)
+                self.assertIs(self.state()["final_freshness"]["mux_stale"], False)
+                self.assertEqual(self.rename(OLD), 0, self.out)
+
     def test_an_outdated_mux_stays_outdated(self):
         config.update_film(self.d, lambda cfg: cfg.update(title="Changed"))
         self.assertEqual(self.rename(NEW), 0, self.out)
