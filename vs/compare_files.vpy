@@ -196,11 +196,17 @@ def add_label(clip, text: str, font: str | None = None, extra=None):
 
 
 def open_fast(path: Path):
-    """Open with BestSource, the same source filter the encode uses. A sample.json is the scenes of film test."""
+    """Open with BestSource, the same source filter the encode uses. A sample.json is the scenes of film test,
+    a .vpy the same scenes with the FEL baked in."""
     core = cl._core()
     if not hasattr(core, "bs"):
         raise RuntimeError("BestSource is not available in VSView's VapourSynth; install vsview[recommended].")
     cl._report(f"{path.name}: the same source filter as the encode")
+    if path.suffix.lower() == ".vpy":
+        script = {"__name__": "sample_source", "__file__": str(path)}
+        text = path.read_text(encoding="utf-8").replace("clip.set_output()", "")   # the outputs are ours
+        exec(compile(text, str(path), "exec"), script)
+        return script["clip"]
     if path.suffix.lower() == ".json":
         sample = json.loads(path.read_text(encoding="utf-8"))
         scenes = [core.bs.VideoSource(str(path.parent / item["file"])) for item in sample["items"]]
