@@ -444,7 +444,7 @@ export function TrackerDialog({ workDir, films, foldersKnown, onOpenRelease, onC
                       <b>{selected.audio || "—"}</b>
                     </div>
                     <div className="trackerwide">
-                      <span>Tags</span>
+                      <span>IDs</span>
                       <b>{tagLabel(selected)}</b>
                     </div>
                     <div className="trackerwide">

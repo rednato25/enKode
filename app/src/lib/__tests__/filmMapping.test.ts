@@ -305,10 +305,10 @@ describe("mapLiveFilm", () => {
     expect(film.workflow?.map((step) => [step.key, step.state])).toEqual([
       ["video", "done"],
       ["tests", "done"],
-      ["encode", "active"],
       ["audio", "pending"],
       ["subtitles", "optional"],
       ["mux", "pending"],
+      ["encode", "active"],
       ["final", "pending"],
     ]);
     expect(film.slowPicsLinks).toEqual(["https://slow.pics/c/abc"]);

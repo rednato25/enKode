@@ -20,7 +20,7 @@ const FAILED = /^new batch: FAILED /;
 
 /** Newest matching line wins. */
 const STEPS: [RegExp, string][] = [
-  [/^checking edges/i, "Checking edges"],
+  [/^checking edges/i, "Checking dirty lines"],
   [/^auto crop/i, "Writing the plan"],
   [/^source has HDR10\+/i, "Writing the plan"],
   [/subtitle|^subs/i, "Importing subtitles"],

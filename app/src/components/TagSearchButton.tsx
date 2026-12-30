@@ -205,7 +205,7 @@ function SearchDialog({
   return (
     <Modal labelledBy="tag-search-title" onClose={onClose}>
       <div className="mhead">
-        <h2 id="tag-search-title">Search tags for {film.title}</h2>
+        <h2 id="tag-search-title">Search IDs for {film.title}</h2>
         <span className="hint">IMDb, TMDb, TVDB</span>
         <button className="x" type="button" aria-label="Close" onClick={onClose}>
           <Icon name="close" size={15} strokeWidth={2} />
@@ -367,7 +367,7 @@ function SearchDialog({
             {confirmReplace ? (
               <div className="tagconfirm">
                 <div className="video-warning">
-                  Existing tags will be replaced:
+                  These IDs will be replaced:
                   <span className="mono">
                     {" "}
                     {existing.imdb || "—"} → {newTags.imdb || "—"}, {existing.tmdb || "—"} →{" "}

@@ -19,7 +19,7 @@ const states = (log: string[], exit: string | null = null) =>
 describe("parseCreateLog", () => {
   it("follows the file being created", () => {
     expect(states([])).toEqual([["waiting", ""], ["waiting", ""], ["waiting", ""]]);
-    expect(states(FIRST)).toEqual([["running", "Checking edges"], ["waiting", ""], ["waiting", ""]]);
+    expect(states(FIRST)).toEqual([["running", "Checking dirty lines"], ["waiting", ""], ["waiting", ""]]);
     expect(states([...FIRST, ...DONE, "=== [2/3] ep2.mkv ==="])).toEqual([
       ["done", ""],
       ["running", "Reading the source"],

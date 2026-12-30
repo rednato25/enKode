@@ -96,7 +96,7 @@ export function nextSentence(film: Film, queuePosition: number | null, rateKnown
   if (needsCrf(film, rateKnown)) return "The tests are done. Choose the CRF for the encode.";
   switch (film.nextKey) {
     case "edges":
-      return "Check the picture edges for dirty lines.";
+      return "Check the picture for dirty lines.";
     case "test":
       return "Make tests to find the CRF.";
     case "encode":
