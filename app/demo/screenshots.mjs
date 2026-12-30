@@ -36,7 +36,8 @@ const SHOTS = {
   subtitles: open("Nosferatu", "Subtitles"),
   "subtitles-sync": async (page) => {
     await open("Nosferatu", "Subtitles")(page);
-    await page.getByRole("button", { name: "Check sync" }).click();
+    await page.getByRole("button", { name: "Add / check" }).click();
+    await page.getByRole("menuitem", { name: "Check sync" }).click();
   },
   mux: open("His Girl Friday", "Mux"),
   final: open("His Girl Friday", "Final"),
