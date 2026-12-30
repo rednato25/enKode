@@ -24,7 +24,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import paths
-from .core import LockTimeout, _read_json, _spawn_kwargs, atomic_write_text, die, file_lock, lock_is_held, num
+from .core import LockTimeout, _read_json, _retry_busy, _spawn_kwargs, atomic_write_text, die, file_lock, lock_is_held, num
 from .config import film_lock, film_rc, film_tier, fps_float, rc_str, read_film, save_film, strip_jsonc
 from .encoder import encode_can_resume
 from .quality import crf_kbps_at
@@ -161,7 +161,7 @@ class QueueFile:
     def read(cls):
         if not QUEUE_TXT.is_file():
             return cls()
-        data = QUEUE_TXT.read_bytes()
+        data = _retry_busy(QUEUE_TXT.read_bytes, timeout=1.0)
         try:
             text = data.decode("utf-8-sig")
         except UnicodeDecodeError:
@@ -752,7 +752,11 @@ def _queue_run(a, args):
         if rp:
             _queue_already_running(a, rp, args)
         log('QUEUE start: %d movies in %s, steps: %s' % (len(_queue_read()), QUEUE_TXT.name, ",".join(steps)))
-        results = _queue_loop(a, steps, log, note, stack.close, qlog)
+        try:
+            results = _queue_loop(a, steps, log, note, stack.close, qlog)
+        except Exception as exc:
+            log('ERROR: the queue stopped: %s: %s' % (type(exc).__name__, exc))     # its window closes with it
+            raise
     log('QUEUE done:')
     for name, ok, dt in results:
         log("  [%s] %s  (%.1f min)" % ("OK" if ok else "FAIL", name, dt / 60))
@@ -780,6 +784,7 @@ def _until_known(query, log):
 
 def _queue_loop(a, steps, log, note, release, qlog):
     results = []
+    unread = False
     while True:
         busy, said = _until_known(_queue_others, log), False
         while busy:
@@ -790,17 +795,25 @@ def _queue_loop(a, steps, log, note, release, qlog):
             busy = _until_known(_queue_others, log)
         if said:
             log('free, continuing')
-        with queue_lock():
-            items = _queue_read()
-            if not items:
-                # Nothing waits any more: a pause meant for "after the current film" has expired. Left alone it
-                # would hold films added later. The runner lock goes away inside the queue lock, so an add either
-                # is seen here or sees that no runner is left and starts one.
-                if QUEUE_PAUSE.exists():
-                    QUEUE_PAUSE.unlink(missing_ok=True)
-                    log('queue empty: pause cleared (nothing left to wait for)')
-                release()
-                return results
+        try:
+            with queue_lock():
+                items = _queue_read()
+                if not items:
+                    # Nothing waits any more: a pause meant for "after the current film" has expired. Left alone it
+                    # would hold films added later. The runner lock goes away inside the queue lock, so an add either
+                    # is seen here or sees that no runner is left and starts one.
+                    if QUEUE_PAUSE.exists():
+                        QUEUE_PAUSE.unlink(missing_ok=True)
+                        log('queue empty: pause cleared (nothing left to wait for)')
+                    release()
+                    return results
+            unread = False
+        except OSError as exc:      # LockTimeout too: another program has the file for a moment
+            if not unread:
+                log("waiting: can't read %s (%s); trying again every 15 s" % (QUEUE_TXT.name, exc))
+                unread = True
+            time.sleep(15)
+            continue
         if QUEUE_PAUSE.exists():
             log('PAUSED (film queue resume to continue)')
             while QUEUE_PAUSE.exists():

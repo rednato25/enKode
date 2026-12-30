@@ -288,6 +288,33 @@ class Runner(QueueCase):
         self.assertEqual(len(self.commands), 1)
         self.assertIn("queue.txt", text)
 
+    def test_a_queue_txt_that_cannot_be_read_for_a_moment_does_not_end_the_runner(self) -> None:
+        for error in (core.LockTimeout(".queue.txt.lock is in use"), PermissionError(13, "in use")):
+            with self.subTest(error=error):
+                self.write(self.a, self.b)
+                real, state_ = jobs_queue._queue_read, {"fail": 2}
+
+                def read():
+                    if self.commands and state_["fail"]:      # after the first film
+                        state_["fail"] -= 1
+                        raise error
+                    return real()
+
+                slept = []
+                with mock.patch.object(jobs_queue, "_queue_read", side_effect=read):
+                    text = self.queue(sleep=slept.append)
+                self.assertEqual([c[-1] for c in self.commands], [str(self.a), str(self.b)])
+                self.assertEqual(len(slept), 2)
+                self.assertEqual(text.count("can't read queue.txt"), 1)
+                self.assertEqual(self.lines(), [])
+
+    def test_a_runner_that_crashes_says_so_in_the_queue_log(self) -> None:
+        self.write(self.a)
+        with mock.patch.object(jobs_queue, "_queue_label", side_effect=RuntimeError("boom")):
+            with self.assertRaises(RuntimeError):
+                self.queue()
+        self.assertIn("RuntimeError: boom", (self.work / "queue.log").read_text(encoding="utf-8"))
+
 
 class RunnerLock(QueueCase):
     def test_second_runner_exits_cleanly(self) -> None:
