@@ -66,7 +66,7 @@ class AudioAdd(unittest.TestCase):
             self.assertEqual(e["track"], i)
             self.assertEqual(e["stream"], i + 1)
             self.assertEqual(e["added_from"], {"file": str(self.other.resolve()), "track": i, "name": self.other.stem, "delay_ms": 0})
-            self.assertFalse(e["default"])
+            self.assertEqual(e["default"], i == 0)       # the source of this film has no audio
             self.assertNotIn("file", e)
             self.assertNotIn("done", e)
             self.assertNotEqual(e["engine"], "skip")
@@ -86,7 +86,25 @@ class AudioAdd(unittest.TestCase):
         self.assertEqual([e["track"] for e in entries], [0, 1, 2, 3, 4])
         self.assertNotIn("added_from", entries[0])
         self.assertEqual([e["added_from"]["track"] for e in entries[2:]], [0, 1, 2])
+        self.assertFalse(any(e["default"] for e in entries[2:]))
         self.assertIn("[3] DTS-HD MA 5.1 chi", self.out)
+
+    def test_a_film_without_audio_gets_the_first_added_track_that_is_no_commentary_as_default(self):
+        self.assertEqual(self.run_add(str(self.other), streams=[self.streams[2], self.streams[0], self.streams[1]]), 0, self.out)
+        self.assertEqual([e["default"] for e in self.entries()], [False, True, False])
+
+    def test_edits_made_while_the_file_is_read_are_kept(self):
+        def edit(path, count):
+            config.update_film(self.d, lambda c: (c.update(title="New title"), c["audio"].append(
+                {"track": 0, "engine": "copy", "src": "FLAC", "label": "1.0", "channels": 1, "default": True})))
+            return [0] * count
+        with mock.patch.object(audio, "ffprobe_json", return_value={"streams": self.streams}), \
+                mock.patch.object(audio, "file_audio_delays", side_effect=edit), contextlib.redirect_stdout(io.StringIO()):
+            audio.cmd_audio_add(types.SimpleNamespace(dir=str(self.d), file=[str(self.other)]))
+        cfg = config.read_film(self.d)
+        self.assertEqual(cfg["title"], "New title")
+        self.assertEqual([e["track"] for e in cfg["audio"]], [0, 1, 2, 3])
+        self.assertEqual([e["default"] for e in cfg["audio"]], [True, False, False, False])
 
     def test_the_same_file_and_stream_are_not_added_twice(self):
         self.assertEqual(self.run_add(str(self.other)), 0, self.out)
@@ -110,10 +128,10 @@ class AudioAdd(unittest.TestCase):
         ]
         config.save_film(cfg, self.d)
         with mock.patch.object(audio, "file_audio_delays", return_value=[12314, 12374, 12314]) as measure:
-            self.assertTrue(audio.fill_added_delays(cfg, self.d))
+            self.assertTrue(audio.fill_delays(cfg, self.d))
         measure.assert_called_once_with(self.other.resolve(), 3)
         self.assertEqual([e["added_from"]["delay_ms"] for e in cfg["audio"]], [12314, 12314])
-        self.assertFalse(audio.fill_added_delays(cfg, self.d))
+        self.assertFalse(audio.fill_delays(cfg, self.d))
 
     def test_first_packet_offsets_are_measured_against_the_video(self):
         outputs = {"v:0": "0.000000\n", "a:0": "12.314000\n", "a:1": "12.374000\n", "a:2": "12.314000\n"}
@@ -219,6 +237,16 @@ class AudioDelayEdit(unittest.TestCase):
         self.assertTrue(entry["done"])
         self.assertEqual(entry["file"], "audio/01.flac")
         self.assertEqual(audio.added_delay_ms(entry), 200)
+
+    def test_a_nudge_starts_from_the_measured_start_of_a_source_track(self):
+        (self.d / "source.mkv").write_bytes(b"source")
+        with mock.patch.object(audio, "file_audio_delays", return_value=[7300]):
+            self.assertEqual(self.change(1, "delay=+200"), 0, self.out)
+            self.assertEqual(self.track(1)["delay_ms"], 7500)
+            config.update_film(self.d, lambda c: c["audio"][1].pop("delay_ms") and None)
+            with contextlib.redirect_stdout(io.StringIO()):
+                settings.cmd_set(types.SimpleNamespace(dir=str(self.d), set=["audio.1.delay=-300"], vpy=False))
+        self.assertEqual(self.track(1)["delay_ms"], 7000)
 
     def test_delay_rejects_something_that_is_not_whole_milliseconds(self):
         self.assertEqual(self.change(0, "delay=200ms"), 1, self.out)

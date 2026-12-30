@@ -161,6 +161,28 @@ class AudioRun(unittest.TestCase):
         self.run_audio()
         self.assertFalse(self.tracks()[0].get("done"))
 
+    def test_another_track_in_the_same_slot_is_not_marked_done(self):
+        # Removed and added again during the conversion: the slot number is the same, the track is not.
+        old, new = self.d / "old.mkv", self.d / "new.mkv"
+        old.write_bytes(b"x")
+        new.write_bytes(b"x")
+
+        def origin(path, index):
+            return {"file": str(path), "track": index, "name": path.stem, "delay_ms": 0}
+        for label, other in (("file", origin(new, 0)), ("stream", origin(old, 1))):
+            with self.subTest(label):
+                self.save(track(3, added_from=origin(old, 0)))
+                self.on_run = lambda cmd: config.update_film(self.d, lambda c: c["audio"][0].update(added_from=other))
+                self.assertEqual(self.run_audio(), 1)
+                self.assertFalse(self.tracks()[0].get("done"))
+                self.assertFalse(self.tracks()[0].get("file"))
+
+    def test_another_source_of_the_film_is_not_marked_done(self):
+        self.save(track(0))
+        self.on_run = lambda cmd: config.update_film(self.d, lambda c: c.update(source=str(self.d / "other.mkv")))
+        self.assertEqual(self.run_audio(), 1)
+        self.assertFalse(self.tracks()[0].get("done"))
+
     def test_done_skip_and_manual_tracks_run_nothing(self):
         (self.d / "audio" / "01.ec3").write_bytes(b"done")
         self.save(track(0, file="audio/01.ec3", done=True), track(1, "skip"), track(2, "manual"))

@@ -31,7 +31,7 @@ from .encoder import encoded_stream, is_hdr, x265_stats
 from .hdr import has_hdr10plus, hdr10plus_inject, hdr_plots
 from .charts import bitrate_plots
 from .describe import refresh_description
-from .audio import added_delay_ms, fill_added_delays
+from .audio import added_delay_ms, fill_delays, mux_sync_ms
 
 
 def mux_build_key(cfg, d):
@@ -397,7 +397,7 @@ def _mux_args(cfg, d, a, vf, from_final, ready, src_meta, out):
         o = ["--no-chapters", "--language", "0:%s" % lang]
         if e.get("mkv_name"):
             o += ["--track-name", "0:%s" % e["mkv_name"]]
-        delay_ms = added_delay_ms(e)
+        delay_ms = mux_sync_ms(e, f)
         if delay_ms:
             o += ["--sync", "0:%d" % delay_ms]
         o += ["--default-track-flag", "0:%d" % (1 if e.get("default") else 0)]
@@ -572,8 +572,7 @@ def cmd_mux(a):
     removed the video stream, the video track is copied from the final itself.
     Exit codes: 1 = no new final, 3 = the final is there but the verifier found errors."""
     cfg, d = load_film(a.dir)
-    if fill_added_delays(cfg, d):
-        save_film(cfg, d)
+    fill_delays(cfg, d)
     check_name_tier(cfg, d, force=getattr(a, "force_name", False))
     vf = encoded_stream(cfg, d)
     encode = _read_json(d / "encode.json")
