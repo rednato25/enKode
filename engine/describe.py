@@ -312,8 +312,14 @@ def merge_notes(saved, autos):
         if key not in rows and text:           # the film no longer generates it; the user's text stays
             rows[key] = {"key": key, "origin": "auto", "auto": None, "text": text, "edited": True,
                          "hidden": key in hidden}
-    for n, text in enumerate(_strings(saved.get("custom")), 1):
-        key = "custom-%d" % n
+    video_share = {format_note(text) for key, text in autos if key.startswith("video-share")}
+    own = 0
+    for text in _strings(saved.get("custom")):
+        # A note added by hand before the automatic source-video bitrate existed is replaced by the generated one.
+        if format_note(text) in video_share:
+            continue
+        own += 1
+        key = "custom-%d" % own
         rows[key] = {"key": key, "origin": "custom", "auto": None, "text": format_note(text),
                      "edited": False, "hidden": key in hidden}
     default = _default_note_order(list(rows))
@@ -836,11 +842,16 @@ def refresh_description(d):
     release = load_release(str(d))
     for problem in ensure_proof_links(release):
         print("proof upload: %s" % problem)
-    text = build_text(release, build_model(release))
+    model = build_model(release)
+    text = build_text(release, model)
     if edited_by_hand(release, text):
         print("description: edited by hand, left as it is (film describe --json shows what changed)")
         return False
-    write_description(release, text)
+    if release.series:
+        write_description(release, text)
+    else:
+        saved = apply_payload(release, {"notes": model["notes"]})
+        write_description(release, text, model={k: v for k, v in saved.items() if k in ("sources", "comps", "notes") and v})
     print("description: %s" % (release.main.d / "descriere.txt"))
     return True
 
@@ -1055,7 +1066,12 @@ def cmd_descriere(a):
         print("proof upload: %s" % problem)
     model = build_model(release)
     text = build_text(release, model)
-    if write_description(release, text):
+    if release.series:
+        changed = write_description(release, text)
+    else:
+        saved = apply_payload(release, {"notes": model["notes"]})
+        changed = write_description(release, text, model={k: v for k, v in saved.items() if k in ("sources", "comps", "notes") and v})
+    if changed:
         print("old description kept in descriere.prev.txt")
     print("description: %s (%d lines)" % (release.main.d / "descriere.txt", text.count("\n") + 1))
     for warning in description_warnings(release, model):

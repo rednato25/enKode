@@ -296,6 +296,34 @@ class Build(DescribeCase):
         self.assertNotIn("Encode size", shown["text"])
         self.assertNotIn("size", [row["key"] for row in shown["model"]["notes"]])
 
+    def test_video_share_uses_the_source_bitrate_measured_by_the_tests_when_the_container_has_no_tag(self) -> None:
+        # The Big City: the remux has no BPS tag, but tests/crf_points.json measured the source video at 25452 kb/s.
+        d = self.film(kbps=19606.31)
+        (d / "tests").mkdir()
+        (d / "tests" / "crf_points.json").write_text(json.dumps({"src_kbps": 25452, "src_from": "sample"}), encoding="utf-8")
+        with mock.patch.object(description, "source_video_kbps", return_value=None):
+            shown = self.show(d)
+        self.assertIn("Encoded video bitrate is 77% of the source video bitrate.", shown["text"])
+        self.assertNotIn("Encode size", shown["text"])
+
+    def test_a_manually_added_copy_of_the_video_share_becomes_the_generated_note_once(self) -> None:
+        d = self.film(kbps=19606.31)
+        (d / "tests").mkdir()
+        (d / "tests" / "crf_points.json").write_text(json.dumps({"src_kbps": 25452}), encoding="utf-8")
+        note = "Encoded video bitrate is 77% of the source video bitrate."
+        cfg = read_film(d)
+        cfg["description"] = {"notes": {"custom": [note, "A note of my own."]}}
+        (d / "film.json").write_text(dump_film(cfg), encoding="utf-8")
+        with mock.patch.object(description, "source_video_kbps", return_value=None):
+            shown = self.show(d)
+            self.assertEqual(shown["text"].count(note), 1)
+            self.assertEqual([row["key"] for row in shown["model"]["notes"] if row["origin"] == "custom"], ["custom-1"])
+            self.assertIn("A note of my own.", shown["text"])
+            self.run_cli("descriere", "--dir", d)
+        saved = read_film(d)["description"]["notes"]
+        self.assertEqual(saved.get("custom"), ["A note of my own."])
+        self.assertEqual((d / "descriere.txt").read_text(encoding="utf-8").count(note), 1)
+
 
 class CapturedLinks(DescribeCase):
     """link-add remembers what was being compared, so the titles do not depend on the order of the links."""

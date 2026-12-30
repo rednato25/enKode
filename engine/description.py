@@ -227,6 +227,16 @@ def _summary_line(lines):
     return next((x.strip() for x in lines if x.strip().startswith("encoded ")), "")
 
 
+def _tested_source_kbps(d):
+    """Source video bitrate already measured by the tests when the container has no bitrate tag (e.g. a BDMV)."""
+    data = _read_json(Path(d) / "tests" / "crf_points.json")
+    try:
+        value = float(data.get("src_kbps")) if isinstance(data, dict) else 0.0
+    except (TypeError, ValueError):
+        return None
+    return value if value > 0 else None
+
+
 def film_facts(cfg, d, saved=None, text=""):
     """Bitrate, log lines and size of an encode, read from the files in the film folder.
 
@@ -307,6 +317,8 @@ def film_facts(cfg, d, saved=None, text=""):
                 source_kbps = source_video_kbps(cfg.get("source"))
             except Exception:
                 source_kbps = None
+        if not source_kbps:
+            source_kbps = _tested_source_kbps(d)
         if source_kbps:
             video_percent = round(100.0 * kbps / source_kbps)
     if source_kbps:
