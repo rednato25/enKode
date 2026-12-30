@@ -30,6 +30,7 @@ function filmKey(film: Film): string {
     film.encodeFinishedAt,
     film.finalFreshness?.mux_key_saved,
     film.chapters,
+    film.plotFiles,
     film.videoConfig?.edges,
     film.videoConfig?.max_cll,
     film.audio?.map((track) => [track.engine, track.fmt, track.bitrate, track.downmix, track.commentary]),

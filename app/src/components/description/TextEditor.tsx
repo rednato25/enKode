@@ -108,7 +108,12 @@ export function TextEditor({ film, group, session, state, canUseForm }: TextEdit
 }
 
 export function changeList(state: DescriptionState): string {
-  const names = { bitrate: "Bitrate", size: "Size", log: "Encoder log" };
+  const names: Record<string, string> = {
+    bitrate: "Bitrate",
+    size: "Size",
+    log: "Encoder log",
+    "video bitrate": "Share of the source bitrate",
+  };
   return (state.result?.changes ?? [])
     .map((item) => {
       const episode = item.episode === null ? "" : ` (episode ${item.episode})`;

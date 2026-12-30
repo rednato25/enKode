@@ -11,6 +11,7 @@ import { BbcodeView } from "./BbcodeView";
 import { CompRows } from "./CompRows";
 import { ImportReview } from "./ImportReview";
 import { NoteRows } from "./NoteRows";
+import { PlotUpload } from "./PlotUpload";
 import { RowWarnings, type RemoveRow } from "./RowParts";
 import { GroupStrip, SeriesPanel } from "./SeriesBar";
 import { SourceRows } from "./SourceRows";
@@ -39,6 +40,7 @@ export function DescriptionSection({ film, films, description, canUseForm, onOpe
         <GroupStrip film={film} group={group} text={text} sharedDirs={state.draft?.series?.dirs ?? NO_DIRS} onOpenFilm={onOpenFilm} />
       ) : null}
       <div className="dform">
+        {imported ? null : <PlotUpload session={session} state={state} />}
         {imported ? (
           <ImportReview result={imported} session={session} />
         ) : state.loadError && !state.draft ? (
