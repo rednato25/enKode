@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+**Tests**
+- Every variant is compared with the film settings **at the same bitrate**: "5% fewer bits for the same VMAF", "5% more", or the same. A variant that only spends more bits no longer looks better. It uses the tests a film already has; the film settings need two tests, one of them near the bitrate of the variant.
+- FEL films are tested with the FEL baked in, like the final encode; before, tests saw only the base layer. The comparison in VSView shows the baked source too. A sample cut by an older version stays on the base layer, so its tests stay comparable; a new sample is baked.
+
 ## 0.10.0 (2026-12-30)
 
 A review of the whole way from remux to release. Finished films stay finished: nothing has to be encoded or muxed again because of this version.

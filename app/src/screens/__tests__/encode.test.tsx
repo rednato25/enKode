@@ -202,6 +202,11 @@ describe("TestsScreen", () => {
   });
 
   it("shows each test's B-frames histogram tail and warns above 5%", () => {
+    const variant = () => screen.getAllByRole("row").find((item) => item.textContent?.includes("aq07"))!;
+    const { unmount } = render(tests(tested(19)));
+    expect(within(variant()).getByText("same as the film settings at this bitrate").title).toContain("−0.03 VMAF");
+    unmount();
+
     const checks = JSON.stringify({
       version: 1,
       tests: {

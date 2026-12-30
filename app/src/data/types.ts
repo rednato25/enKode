@@ -1,5 +1,6 @@
 import type { TestSample } from "../lib/bridge";
 import type { CrfModel } from "../lib/crfModel";
+import type { VariantGain } from "../lib/variantGain";
 
 export type TabKey =
   | "overview"
@@ -325,6 +326,8 @@ export interface TestRowData {
   bitrate?: number | null;
   /** The CRF the tests recommend, or the measured one nearest to it; null without a recommendation. */
   mark: "recommended" | "nearest" | null;
+  /** Variants: against the film settings at the same bitrate; null when their tests cannot tell. */
+  gain?: VariantGain | null;
   kbps: string;
   qpI: string;
   qpP: string;
