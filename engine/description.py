@@ -342,7 +342,8 @@ def film_facts(cfg, d, saved=None, text=""):
         except Exception:
             dovi = None
     return {"kbps": kbps, "log": lines, "log_live": live, "codec": codec, "size": size, "video_percent": video_percent,
-            "source_unmeasured": bool(kbps) and not source_kbps and _tests_source(d)[1] == "sample", "source_online": online, "final": bool(final_bytes), "dovi": dovi,
+            "source_unmeasured": bool(kbps) and not source_kbps and _tests_source(d)[1] == "sample",
+            "source_online": online, "final": bool(final_bytes), "dovi": dovi,
             "keep": keep if len(keep) > 1 else {}}
 
 
