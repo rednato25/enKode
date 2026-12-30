@@ -25,8 +25,7 @@
   max-width: 720px;
   margin-top: 4px;
   color: var(--dim);
-  font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: 12px;
   line-height: 1.45;
 }
 
@@ -97,11 +96,6 @@
   box-shadow: 0 0 0 3px var(--amber-soft);
 }
 
-.chapqpstate.ok i {
-  background: var(--green);
-  box-shadow: 0 0 0 3px var(--green-soft);
-}
-
 .chapqpstate.bad i {
   background: var(--red);
   box-shadow: 0 0 0 3px var(--red-soft);
@@ -152,7 +146,7 @@
 .chaptablehead,
 .chaprow {
   display: grid;
-  grid-template-columns: 32px minmax(140px, 0.28fr) minmax(220px, 1fr) 72px 106px 94px;
+  grid-template-columns: 32px minmax(140px, 0.28fr) minmax(220px, 1fr) 72px 34px;
   align-items: center;
   gap: 8px;
 }
@@ -209,17 +203,6 @@
   white-space: nowrap;
 }
 
-.chapqp {
-  justify-self: start;
-  padding: 2px 6px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-xs);
-  background: rgba(255, 255, 255, 0.025);
-  color: var(--muted);
-  font-size: 10px;
-  white-space: nowrap;
-}
-
 .chaprowactions {
   display: flex;
   justify-content: flex-end;
@@ -270,19 +253,9 @@
   text-align: right;
 }
 
-.chapfootnote {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 4px 16px;
-  padding: 0 2px 6px;
-  color: var(--dim);
-  font-size: 10.5px;
-  line-height: 1.45;
-}
-
 .chaptersbody.embedded {
   gap: 6px;
+  margin-top: 10px;
 }
 
 .chaptersbody.embedded .chaptershead {
@@ -365,8 +338,4 @@
 .chaptersbody.embedded .chaptersfootrow {
   margin-top: 0;
   padding-top: 4px;
-}
-
-.chaptersbody.embedded .chapfootnote {
-  display: none;
 }

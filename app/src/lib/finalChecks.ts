@@ -18,7 +18,7 @@ function freshnessLine(film: Film): CheckLine {
     return { tone: "run", label: "Needs a new encode", note: "Video settings changed after the last encode." };
   }
   if (freshness.mux_stale) {
-    return { tone: "run", label: "Needs a new mux", note: "Audio, subtitles, chapters or tags changed after the last mux." };
+    return { tone: "run", label: "Needs a new mux", note: "Audio, subtitles, chapters or IDs changed after the last mux." };
   }
   if (!freshness.encoded_key || !freshness.mux_key_saved) {
     return { tone: "neutral", label: "Made before change tracking", note: "Later changes cannot be compared with this final. The next mux records it." };

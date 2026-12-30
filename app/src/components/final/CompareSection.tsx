@@ -68,6 +68,7 @@ export function CompareSection({
       : !film.hasFinal && !testsOnly
         ? "Available once the final MKV or a test exists."
         : null;
+  const deinterlacer = film.videoConfig?.deinterlace?.method.toUpperCase();
   const source = film.sourceInfo;
   const output = film.videoConfig;
   const crop = output?.crop ?? [0, 0, 0, 0];
@@ -135,17 +136,17 @@ export function CompareSection({
             title={reason ?? "Compare the source with this encode upscaled back to source resolution. Upload the page from VSView; the link is saved as a proof."}
             onClick={() => onRun("compare", { reupscaled: true })}
           >
-            Reupscaled Downscale proof
+            Resolution proof
           </Button>
         ) : null}
-        {film.videoConfig?.deinterlace && onPreviewDeinterlace ? (
+        {deinterlacer && onPreviewDeinterlace ? (
           <Button
             variant="ghost"
             disabled={reason !== null}
-            title={reason ?? "Open VSView with Source (no deinterlace), Source (QTGMC), and the final encode when it exists. Nothing is encoded: pick frames and upload them."}
+            title={reason ?? `Open VSView with the source as it is, the source with ${deinterlacer}${film.hasFinal ? ", and the encode" : ""}. Nothing is encoded: pick frames and upload them.`}
             onClick={onPreviewDeinterlace}
           >
-            {film.hasFinal ? "Raw vs QTGMC vs encode proof" : "Raw vs QTGMC proof in VSView"}
+            {deinterlacer} proof
           </Button>
         ) : null}
         <span className="dhint">

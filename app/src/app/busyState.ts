@@ -8,7 +8,7 @@ export interface BusyState {
   jobsRunning: boolean;
   /** jobsRunning, in the desktop app only: demo mode never blocks. */
   globalBusy: boolean;
-  /** The selected film has a job of its own. */
+  /** The selected film has a job of its own, or the engine cannot be used at all. */
   filmBusy: boolean;
   /** The forms of the selected film are locked. */
   editBusy: boolean;
@@ -21,19 +21,22 @@ export interface BusyState {
 export function busyState(input: {
   desktop: boolean;
   engineReady: boolean;
+  /** The files of the engine are being replaced: nothing may start or be written. */
+  engineUpdating?: boolean;
   runningAction: RunningAction | null;
   /** Everything this app waits for, form saves included. */
   running?: RunningAction[];
   jobs: EngineJob[];
   selectedFilm: Film | undefined;
 }): BusyState {
-  const { desktop, engineReady, runningAction, running = [], jobs, selectedFilm } = input;
+  const { desktop, engineReady, engineUpdating = false, runningAction, running = [], jobs, selectedFilm } = input;
   const saving = running.find(
     (action) => action !== runningAction && action.filmId === selectedFilm?.id,
   );
   const jobsRunning = Boolean(runningAction) || jobs.length > 0;
-  const globalBusy = desktop && jobsRunning;
+  const globalBusy = desktop && (jobsRunning || engineUpdating);
   const filmBusy =
+    engineUpdating ||
     Boolean(selectedFilm?.jobPhase) ||
     Boolean(saving) ||
     (runningAction !== null && runningAction.filmId === selectedFilm?.id);
@@ -43,7 +46,9 @@ export function busyState(input: {
     filmBusy,
     editBusy: filmBusy || !engineReady,
     canQueue: engineReady && jobsRunning && !filmBusy,
-    blockedReason: !engineReady
+    blockedReason: engineUpdating
+      ? "The engine is being updated to the version of the app. This takes a moment."
+      : !engineReady
       ? "Engine not ready."
       : saving
         ? `${saving.label}: still being written.`

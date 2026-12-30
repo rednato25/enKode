@@ -51,5 +51,38 @@ it("lists what the final will hold", () => {
 
 it("encodes a finished film again only with --force", () => {
   expect(encodeArgs("E:\\f", { crf: "18", noMux: false, force: true })).toEqual(["encode", "--dir", "E:\\f", "--crf", "18", "--force"]);
-  expect(encodeArgs("E:\\f", { crf: "18", noMux: false, resume: true })).not.toContain("--force");
+});
+
+it("never lets a resume encode over the finished video", () => {
+  expect(encodeArgs("E:\\f", { crf: "18", noMux: false, resume: true, force: true })).toEqual([
+    "encode", "--dir", "E:\\f", "--crf", "18", "--reuse-only",
+  ]);
+  expect(encodeArgs("E:\\f", { crf: "18", noMux: false })).not.toContain("--reuse-only");
+});
+
+describe("a finished video", () => {
+  const film = () => testFilm({ video: { crf: 17 } }, {
+    bundle: { encodeJson: JSON.stringify({ rc: "crf", crf: 16, preset: "slower", started: "2026-12-22 23:27", finished: "2026-12-23 01:02", stats: { frames: 10, fps: 1, kbps: 9000 } }) },
+    state: { ...ready, crf: 17 },
+  });
+  const video = (rows: { label: string; value: string }[]) => rows.find((row) => row.label === "Video")?.value;
+
+  it("is said to be overwritten by a new encode, but not by a resume or a mux", () => {
+    const said = (mode: "encode" | "mux", scope = {}) => preflightReport(film(), mode, null, scope).warnings.join(" ");
+    expect(said("encode")).toContain("The finished video is overwritten.");
+    expect(said("encode", { noMux: true })).toContain("The finished video is overwritten.");
+    expect(said("encode", { resume: true })).not.toContain("overwritten");
+    expect(said("mux")).not.toContain("overwritten");
+  });
+
+  it("is shown with the CRF it was made with, not the one saved since", () => {
+    expect(video(finalContents(film(), true))).toBe("x264, CRF 16, slower");
+    expect(video(finalContents(film()))).toBe("x264, CRF 17, veryslow");
+  });
+
+  it("does not wait for audio or subtitles when the encode ends with the video", () => {
+    const report = preflightReport(film(), "encode", check("ERROR: subs: a file is missing", 1), { noMux: true });
+    expect(report.problems).toEqual([]);
+    expect(report.warnings).toContain("subs: a file is missing");
+  });
 });

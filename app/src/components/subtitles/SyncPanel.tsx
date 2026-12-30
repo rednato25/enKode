@@ -1,7 +1,10 @@
+import { useMemo } from "react";
 import type { Film } from "../../data/types";
 import {
   measuredBy,
   needsLook,
+  reportForRows,
+  syncKey,
   type SyncReport,
 } from "../../lib/subtitleSync";
 import {
@@ -24,11 +27,16 @@ export type SubtitleSync = ReturnType<typeof useSubtitleSync>;
 /** Runs the check, the repair and the task for the AI. */
 export function useSubtitleSync(film: Film, tools: SyncTools | undefined) {
   const state = useSubtitleSyncState(film.id);
+  const { report } = state;
+  const { subs } = film;
+  // The list may have changed since the check: every action goes to the row the file has now.
+  const current = useMemo(() => (report ? reportForRows(report, subs ?? []) : null), [report, subs]);
   return {
     ...state,
+    report: current,
     supported: Boolean(tools),
     setDisc: (disc: boolean) => setSubtitleSyncDisc(film.id, disc),
-    toggle: (index: number) => toggleSubtitleSyncChoice(film.id, index),
+    toggle: (key: string) => toggleSubtitleSyncChoice(film.id, key),
     check: () => checkSubtitleSync(film, tools),
     fix: (indexes: number[]) => fixSubtitleSync(film, tools, indexes),
     brief: (indexes: number[]) => briefSubtitleSync(film, tools, indexes),
@@ -53,7 +61,7 @@ export function SyncPanel({ sync, locked, codes, onUseCodes }: SyncPanelProps) {
   if (!report && !working && !error && !notice) return null;
   const look = report?.tracks.filter(needsLook) ?? [];
   const inTime = (report?.tracks.length ?? 0) - look.length;
-  const picked = look.filter((track) => chosen.has(track.index));
+  const picked = look.filter((track) => chosen.has(syncKey(track)));
   const fixable = picked.filter((track) => track.fixable);
   const forAi = picked.filter((track) => !["few", "unreadable"].includes(track.state));
   const disabled = Boolean(locked) || working !== null;
@@ -98,9 +106,9 @@ export function SyncPanel({ sync, locked, codes, onUseCodes }: SyncPanelProps) {
       {look.length ? (
         <ul className="synclist">
           {look.map((track) => (
-            <li key={track.index}>
+            <li key={syncKey(track)}>
               <label>
-                <input type="checkbox" checked={chosen.has(track.index)} disabled={disabled} onChange={() => sync.toggle(track.index)} />
+                <input type="checkbox" checked={chosen.has(syncKey(track))} disabled={disabled} onChange={() => sync.toggle(syncKey(track))} />
                 <b>{track.name}</b>
               </label>
               <span className="syncresult">

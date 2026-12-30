@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Film } from "../../data/types";
@@ -203,8 +203,34 @@ describe("AudioScreen", () => {
         onSave,
       ),
     );
-    await user.click(screen.getByRole("button", { name: "Remove" }));
+    await user.click(button("Remove"));
+    const ask = screen.getByRole("dialog", { name: "Remove this audio track?" });
+    expect(ask.textContent).toContain("audio/06.flac is deleted");
+    expect(onSave).not.toHaveBeenCalled();
+    await user.click(within(ask).getByRole("button", { name: "Remove and delete" }));
     await waitFor(() => expect(onSave).toHaveBeenCalledWith(["audio.0.remove=true"]));
+  });
+
+  it("removes an added track at once when no converted file is lost", async () => {
+    const onSave = save();
+    const user = userEvent.setup();
+    const added_from = { file: "F:\\other\\Shanghai.Blues.CHN.mkv", track: 1, name: "Shanghai.Blues.CHN" };
+    render(audio(audioFilm({ done: false, file: "", added_from }), onSave));
+    await user.click(button("Remove"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(["audio.0.remove=true"]));
+  });
+
+  it("has no error on a bitrate field that FLAC hides", async () => {
+    const onSave = save();
+    const user = userEvent.setup();
+    render(audio(audioFilm({ channels: 2, label: "2.0" }), onSave));
+    await user.clear(screen.getByLabelText("Bitrate for track 1"));
+    expect(screen.getByRole("alert").textContent).toContain("Enter the bitrate");
+    await user.selectOptions(screen.getByLabelText("Output for track 1"), "FLAC");
+    expect(screen.queryByRole("alert")).toBeNull();
+    await user.click(button("Save"));
+    expect(onSave).toHaveBeenCalledWith(["audio.0.engine=flac", "audio.0.fmt=flac"]);
   });
 
   it("does not offer to remove a track that comes from the film source", () => {
@@ -332,12 +358,13 @@ describe("VideoScreen", () => {
     expect(screen.getByRole("status").textContent).toContain("Mixed film");
     expect(screen.getByRole("status").textContent).toContain("13 telecine");
     expect(screen.getByRole("status").textContent).toContain("40 scenes");
-    expect(screen.getByText(/from None to QTGMC · TFF · Slower · FPSDivisor 2/)).toBeTruthy();
+    expect(document.querySelector(".deinterlacechange")?.textContent).toContain("from None to QTGMC · TFF · Slower · FPSDivisor 2");
     await userEvent.setup().click(button("Apply QTGMC"));
     expect(onApply).toHaveBeenCalledTimes(1);
     await userEvent.setup().click(button("Analyze again"));
     expect(onAnalyze).toHaveBeenCalledTimes(1);
-    await userEvent.setup().click(button("Analyze thoroughly (120 scenes)"));
+    await userEvent.setup().click(button("More deinterlace actions"));
+    await userEvent.setup().click(screen.getByRole("menuitem", { name: "Analyze thoroughly (120 scenes)" }));
     expect(onAnalyzeThorough).toHaveBeenCalledTimes(1);
   });
 
@@ -378,10 +405,10 @@ describe("VideoScreen", () => {
 });
 
 describe("Final comparisons", () => {
-  it("offers the deinterlace proof from Compare once a deinterlacer is applied", async () => {
+  it.each([["qtgmc", "QTGMC proof"], ["tivtc", "TIVTC proof"]])("offers the proof of the deinterlacer in use: %s", async (method, name) => {
     const onPreview = vi.fn();
     const film = testFilm({
-      video: { filters: { deinterlace: { method: "qtgmc", tff: true } } },
+      video: { filters: { deinterlace: { method, tff: true } } },
     });
     film.hasFinal = true;
     render(
@@ -393,7 +420,7 @@ describe("Final comparisons", () => {
         onPreviewDeinterlace={onPreview}
       />,
     );
-    await userEvent.setup().click(button("Raw vs QTGMC vs encode proof"));
+    await userEvent.setup().click(button(name));
     expect(onPreview).toHaveBeenCalledTimes(1);
   });
 });

@@ -22,25 +22,33 @@ Select the film, open the tab, change the value, then press **Save** (`Ctrl+S`).
 | To change | Go to |
 |---|---|
 | Crop | **Video → Crop & size**. **Before/after crop** shows the result before you save |
-| Size | **Video → Width** or **Height**. The other one follows |
+| Size | **Video → Width** or **Height**. The other one follows. The resize kernel is under **Encoder details** |
 | CRF | **Tests → Use CRF**, or type it on **Video → CRF** |
 | Bitrate instead of CRF | **Video → Rate control → 2-pass** |
 | Speed of the encoder | **Video → Preset** |
-| Grain, banding and detail | **Video → Tune**. The ⓘ next to each field says when to change it |
-| Any other encoder option | **Video → Extra flags**, for example `--deblock -2:-2`. These win over the built-in ones |
-| Dirty lines at the edges | **Video → Dirty lines → Detect**, then **View before/after**. Detect takes a minute or two and also finds lines that are only there in a part of the film |
+| Grain, banding and detail | **Video → Encoder details → Tune**. The ⓘ next to each field says when to change it |
+| Any other encoder option | **Video → Encoder details**: fields for the common ones, and **Extra flags** for the rest, for example `--deblock -2:-2`. These win over the built-in ones |
+| Dolby Vision FEL and light levels | **Video → Encoder details → HDR** |
+| Interlaced or telecined film | **Video → Deinterlace**. A progressive film says **nothing to do**; the three dots analyze it again |
+| Dirty lines | **Video → Dirty lines → Detect**, then **View before/after**. Detect takes a minute or two and also finds lines that are only there in a part of the film. It asks first when it would replace fixes you wrote |
 | Dirty lines on some frames only | **Add part…**, the first and last frame as VSView shows them, and the fix, for example `clip = awf.bbmod(clip, left=2, thresh=100, blur=200)`. `copy_edges(clip, left=1)` copies a black line from its neighbour, `pass` leaves the frames as they are |
-| A chart of the bitrate | Made automatically after the final mux (under **Final → Tags, checks and tools → Tools**); **Build charts** rebuilds them on demand |
+| A chart of the bitrate | Made automatically after the final mux (under **Final → Checks and tools → Tools**); **Build charts** rebuilds them on demand |
 
-Changing one of these after the encode means the film has to be encoded again.
+**Encoder details** is closed because most films never need it. Its header lists what differs from the defaults.
+
+**View source**, **Before/after crop** and **View before/after** open VSView also while another film is encoded.
+
+Changing one of these after the encode means the film has to be encoded again. **Encode** then says **Video settings changed after this encode**: encode it again, or put the settings back. Until then, audio and mux do not resume, so a finished video is never encoded over by accident.
+
+**When the source does not compress well.** The tests recommend a CRF that stays under 75% of the source bitrate. For some films, mostly grainy ones on a small disc, that gives too few bits. **Tests** then shows two choices with their bitrate, size, ratio and VMAF: the smaller one, and the CRF that gives enough bits. When the better one is almost as large as the source, keeping the remux may make more sense.
 
 **How tests measure.** A test encodes short scenes instead of the whole film: 30 scenes of 250 frames, about 5 minutes. 26 are spread evenly over the film; the others are its darkest, its brightest, the one with the most grain, and the flattest. Choose another size in **Tests → Sample**: more scenes predict the whole film better and take longer. Tests on different samples cannot be compared, so the old ones stop counting.
 
 **Not sure about a setting?** On **Tests**, press **Add variant** and test it next to the normal settings. **Use settings** keeps the better one.
 
-**B-frames and old tests.** On x264, every test row shows the last bucket of its `consecutive B-frames` histogram (`9.3% at 8`). Above 5% the app suggests raising B-frames by 2–4 (maximum 16). A test made with another tune, preset or extra flags than the film has now is marked **old settings** and no longer enters the CRF recommendation; run the tests again to measure the current settings. Existing tests show these values after **Final → Tools → Rebuild test table** (or any new test run).
+**B-frames and old tests.** On x264, every test row shows the last bucket of its `consecutive B-frames` histogram (`9.3% at 8`). Above 5% the app suggests raising B-frames by 2–4 (maximum 16). A test made with another tune, preset or extra flags than the film has now is marked **old settings** and no longer enters the CRF recommendation; run the tests again to measure the current settings. Existing tests show these values after **Final → Checks and tools → Rebuild test table** (or any new test run).
 
-**After the encode.** **Encode** and **Final → Encode quality** compare the actual bitrate, video size, B-frame QP and ratio with the test prediction, draw the final B-frames histogram, show the full-film VMAF if it was measured, and warn when the result drifts. At the end of the mux, enKode writes the bitrate charts of the source and encode over time for x264 and x265 alike. Uploading to slow.pics stays manual: comparison images from VSView, whose links are captured and saved automatically, and the charts with **Upload plots** in **Final → Description**. That button is there only while a chart of this encode is not uploaded yet; an upload that stopped goes on where it was.
+**After the encode.** **Encode** compares the actual bitrate, video size, B-frame QP and ratio with the test prediction, draws the final B-frames histogram, shows the full-film VMAF if it was measured, and warns when the result drifts. **Final** says the same in one line; **Full report** opens it. At the end of the mux, enKode writes the bitrate charts of the source and encode over time for x264 and x265 alike. Uploading to slow.pics stays manual: comparison images from VSView, whose links are captured and saved automatically, and the charts with **Upload plots** in **Final → Description**. That button is there only while a chart of this encode is not uploaded yet; an upload that stopped goes on where it was.
 
 Codec and tier cannot be changed on an existing film. Create the film again with the ones you want.
 
@@ -65,7 +73,7 @@ If the added file’s audio starts later than its picture (its own container alr
 
 To correct any included track after mux — whether it comes from the film source or was added from another file — change its **Audio → Details → Delay (ms)** and **Save**, then mux again (no audio conversion). Positive milliseconds play the track later, negative earlier. The CLI equivalent is `film audio-set INDEX delay_ms=12574` for an absolute value or `film audio-set INDEX delay=+200` / `delay=-200` for a change from the current delay; `INDEX` is the 0-based `audio[]` index (for example 5 for the second included track of Shanghai Blues, 12374 → 12574 ms). To exclude a track without deleting its row, set its Output to **Leave out**.
 
-A track that shows **Added from** can be deleted from the list with its row’s **Remove** button (save or discard pending edits first). Its entry and converted file under `audio/` are deleted when no other track uses that file; the film source is not changed. Tracks that come from the film source have no Remove button and can only be set to **Leave out**. From the CLI: `film set audio.INDEX.remove=true` (0-based index). Run mux again to drop the removed track from the final.
+A track that shows **Added from** can be deleted from the list with its row’s **Remove** button (save or discard pending edits first); enKode asks first when a converted file would be deleted. Its entry and converted file under `audio/` are deleted when no other track uses that file; the film source is not changed. Tracks that come from the film source have no Remove button and can only be set to **Leave out**. From the CLI: `film set audio.INDEX.remove=true` (0-based index). Run mux again to drop the removed track from the final.
 
 After a new format or bitrate, press **Run audio** again.
 
@@ -75,13 +83,14 @@ After a new format or bitrate, press **Run audio** again.
 
 | To change | Go to |
 |---|---|
-| Add files | Put them in the film's `subs` folder, then **Read subs folder** |
-| Take them from the source | **Import from source** |
+| Add files | Put them in the film's `subs` folder, then **Add / check → Read subs folder** |
+| Take them from the source | **Add / check → Import from source** |
 | Language or name | Type in the row. Codes such as `eng` and `pt-BR` work |
-| Which ones are in the film | The checkbox before the file name |
+| Which ones are in the film | The checkbox under **Include** |
+| Select rows | Click a row; `Shift` extends, `Ctrl` adds, `Ctrl+A` takes all. Selected rows are blue |
 | Order | Drag the rows, or select them and press `Alt+↑` / `Alt+↓` |
 | Several at once | **Edit all…**. Filter first to change only some |
-| Timing | **Check sync**, then **Repair**. The original file is kept |
+| Timing | **Add / check → Check sync**, then **Repair**. The original file is kept |
 
 **Check sync** keeps running when you switch to another tab or film. Its progress and the finished report are kept for each film. While it runs, **Checking subtitles** appears in the activity strip with the film name and elapsed time; click the film name to return to Subtitles. **Stop** in the sync panel or in the activity strip ends the check without changing the subtitle files. If an earlier report exists, it remains shown as the previous result. **Repair** and **Copy for AI** are short actions; their results also remain when you return to the tab.
 
@@ -90,12 +99,12 @@ After a new format or bitrate, press **Run audio** again.
 | To change | Go to |
 |---|---|
 | Title inside the MKV | **Mux → Container title** |
-| IMDb, TMDb and TVDB IDs | **Mux → Search…**, or type them |
+| IMDb, TMDb and TVDB IDs | **Mux → Search…**, or type them. **Final** and the check before an encode show them, and **Change** leads here |
 | Chapters | **Mux → Chapters** |
 | Title and year of a new film | **Create film** finds them on TMDb, with the IDs. **Change…** picks another film |
 | Release name | The pencil next to the name at the top. No new mux is needed |
 
-After changing tracks, title or chapters of a finished film, press **Run mux** again. This does not encode the video again.
+After changing tracks, title or chapters of a finished film, press **Run mux** again. This does not encode the video again. When only the IDs changed, **Write into the MKV** on **Final** is enough.
 
 ### Many films at once
 
@@ -175,7 +184,7 @@ The generated notes cover the processing the script applies: chapters and the QP
 | Style of one page | The file with its name in [`app/src/styles/`](../app/src/styles), for example `queue.css` |
 | Text and layout of one page | The file with its name in [`app/src/screens/`](../app/src/screens), for example `QueueScreen.tsx` |
 | Parts used on several pages | [`app/src/components/`](../app/src/components) |
-| Names of the tabs | [`app/src/data/fixtures.ts`](../app/src/data/fixtures.ts), `TABS` |
+| Names and order of the tabs | [`app/src/data/fixtures.ts`](../app/src/data/fixtures.ts), `TABS` |
 | Icon | [`app/src-tauri/icons/`](../app/src-tauri/icons) and [`app/public/favicon.svg`](../app/public/favicon.svg) |
 
 **See your changes live**, with demo films and without touching real ones:

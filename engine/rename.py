@@ -109,7 +109,8 @@ def rename_film(d, name=None):
         if mux:
             mux["final"] = new + ".mkv"
             if same_mux:            # only the name changed, so the final is still up to date
-                mux.update(key=mux_build_key(cfg, d), key_version=MUX_KEY_VERSION)
+                mux.update(key=mux_build_key(cfg, d), key_version=MUX_KEY_VERSION,
+                           key_without_tags=mux_build_key(dict(cfg, tags={}), d))
             atomic_write_text(d / "mux.json", json.dumps(mux, indent=2, ensure_ascii=False))
 
     script = d / "compare.vpy"

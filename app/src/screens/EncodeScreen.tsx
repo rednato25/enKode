@@ -9,6 +9,7 @@ import { Stepper } from "../components/Stepper";
 import { readActionLog } from "../lib/bridge";
 import { predictCrf, videoSizeMb } from "../lib/crfModel";
 import { encodeRateLabel } from "../lib/film-mapping/encode";
+import { encodedRateText, rateText } from "../lib/filmSettings";
 import { cllWillBeMeasured } from "../lib/hdrInfo";
 import { QUEUE_MUX_HINT } from "../lib/queue";
 import { normalizeActionLog } from "../lib/logText";
@@ -29,6 +30,8 @@ interface EncodeScreenProps {
   onLog: () => void;
   onStop: () => void;
   onReencode: () => void;
+  /** Where the video settings are, to put them back. */
+  onOpenVideo: () => void;
   /** Audio, mux and checks for the finished video. */
   onFinish: () => void;
   /** Set while another film keeps the encoder busy. */
@@ -139,6 +142,34 @@ function RunningFacts({ film, expected, paused }: { film: Film; expected: Expect
   );
 }
 
+/** The two ways out when the video no longer matches the settings. */
+function StaleVideo({
+  film,
+  busy,
+  blockedReason,
+  onReencode,
+  onOpenVideo,
+}: Pick<EncodeScreenProps, "film" | "busy" | "blockedReason" | "onReencode" | "onOpenVideo">) {
+  const made = encodedRateText(film);
+  const now = rateText(film);
+  return (
+    <div className="stalevideo" role="status">
+      <p>
+        <b>Video settings changed after this encode.</b>
+        {made !== now ? ` It was made with ${made}; the film now has ${now}.` : ""}{" "}
+        {film.hasFinal ? "The final MKV still has the old video." : "Audio and mux wait until they match."} Encode it again, or put the
+        settings back on Video.
+      </p>
+      <Button disabled={busy} onClick={onOpenVideo}>
+        Open Video
+      </Button>
+      <Button variant="primary" disabled={busy} title={busy ? blockedReason : undefined} onClick={onReencode}>
+        Encode again…
+      </Button>
+    </div>
+  );
+}
+
 export function EncodeScreen({
   film,
   liveLogPath,
@@ -152,6 +183,7 @@ export function EncodeScreen({
   onLog,
   onStop,
   onReencode,
+  onOpenVideo,
   onFinish,
   onQueueMux,
 }: EncodeScreenProps) {
@@ -162,7 +194,9 @@ export function EncodeScreen({
   const finished = !running && !interrupted;
   const working = running || film.jobPhase === "audio" || film.jobPhase === "mux";
   const preparing = running && progress.frames === 0;
-  const canFinish = finished && canResume && Boolean(film.videoReady) && !film.hasFinal && !busy;
+  /** Resuming would mux a video that no longer matches the film, or encode over it. */
+  const stale = finished && !working && film.finalFreshness?.video_stale === true && Boolean(film.videoReady || film.hasFinal);
+  const canFinish = finished && canResume && Boolean(film.videoReady) && !film.hasFinal && !stale && !busy;
   const lines = liveLines ? liveLines.map((text) => ({ text })) : progress.log.slice(-LOG_LINES);
 
   const title = interrupted
@@ -212,16 +246,21 @@ export function EncodeScreen({
                   Cancel job
                 </Button>
               </>
-            ) : (
-              <Button disabled={busy} title={busy ? blockedReason : undefined} onClick={onReencode}>
-                {interrupted ? "Start again…" : "Encode again…"}
+            ) : stale ? null : (
+              <Button
+                variant={interrupted ? "primary" : "default"}
+                disabled={busy}
+                title={busy ? blockedReason : undefined}
+                onClick={onReencode}
+              >
+                {interrupted ? "Start encode again…" : "Encode again…"}
               </Button>
             )}
             {canFinish ? (
               <Button
                 variant="primary"
                 disabled={Boolean(blockedReason) && !onQueueMux}
-                title={onQueueMux ? QUEUE_MUX_HINT : (blockedReason ?? "The finished video is kept (film encode).")}
+                title={onQueueMux ? QUEUE_MUX_HINT : (blockedReason ?? "The finished video is kept (film encode --reuse-only).")}
                 onClick={onQueueMux ?? onFinish}
               >
                 {onQueueMux ? "Queue audio + mux" : "Resume audio + mux"}
@@ -229,6 +268,8 @@ export function EncodeScreen({
             ) : null}
           </div>
         </div>
+
+        {stale ? <StaleVideo film={film} busy={busy} blockedReason={blockedReason} onReencode={onReencode} onOpenVideo={onOpenVideo} /> : null}
 
         {finished ? (
           <QualityReport film={film} />

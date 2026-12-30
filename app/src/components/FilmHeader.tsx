@@ -1,6 +1,7 @@
 import { memo, useEffect, useState } from "react";
 import type { Film } from "../data/types";
 import { cx } from "../lib/cx";
+import { encodedRate } from "../lib/filmSettings";
 import type { FilmStage, NextStep } from "../lib/filmStage";
 import { filmLabel } from "../lib/series";
 import { formatKbps } from "../lib/units";
@@ -20,12 +21,14 @@ interface FilmHeaderProps {
   renameDisabled?: boolean;
 }
 
-/** What the release name does not say: the picture size, codec and rate in film.json now. */
+/** What the release name does not say: picture size, codec and the rate, of the finished video when there is one. */
 function factsOf(film: Film): string {
-  const { videoConfig: video, encodeCrf: crf } = film;
+  const { videoConfig: video } = film;
   const size = video?.width && video.height ? `${video.width}×${video.height}` : "";
-  const rate =
-    film.encodeRc === "2pass" ? formatKbps(film.encodeBitrate ?? 0) : crf === null || crf === undefined ? "" : `CRF ${crf}`;
+  const { crf, bitrate } = encodedRate(film) ?? (film.encodeRc === "2pass"
+    ? { crf: null, bitrate: film.encodeBitrate ?? 0 }
+    : { crf: film.encodeCrf ?? null, bitrate: null });
+  const rate = crf !== null ? `CRF ${crf}` : bitrate !== null ? formatKbps(bitrate) : "";
   return [size, film.codec, rate].filter(Boolean).join(", ");
 }
 

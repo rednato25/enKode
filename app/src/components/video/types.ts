@@ -9,6 +9,8 @@ export interface VideoCardProps {
 
 export interface CheckedVideoCardProps extends VideoCardProps {
   check: VideoCheck;
-  /** Why a preview or an engine action cannot start now. */
+  /** Why an engine action cannot start now. */
   blockedReason?: string;
+  /** Why VSView cannot be opened now. A job of another film does not matter. */
+  previewReason?: string;
 }

@@ -103,6 +103,27 @@
   letter-spacing: -0.01em;
 }
 
+/* IDs and encode quality, one line each */
+.relfacts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+}
+
+.relfacts .idsline:not(.is-missing) > b {
+  width: 104px;
+}
+
+.idsline-text[data-tone="warn"] {
+  color: var(--amber);
+}
+
+.idsline-text[data-tone="bad"] {
+  color: var(--red);
+}
+
 .relmore {
   border-top: 1px solid var(--line);
 }

@@ -27,7 +27,7 @@ export interface EncodeOptions {
   noMux: boolean;
   /** Encode again although a finished video with the same settings exists. */
   force?: boolean;
-  /** Only audio and mux are left; for the text of the confirmation. */
+  /** Only audio and mux are left: the engine fails instead of encoding over the finished video. */
   resume?: boolean;
 }
 
@@ -35,7 +35,8 @@ export function encodeArgs(filmDir: string, options: EncodeOptions): string[] {
   const args = ["encode", "--dir", filmDir];
   if (options.crf !== null) args.push("--crf", options.crf);
   if (options.noMux) args.push("--no-mux");
-  if (options.force) args.push("--force");
+  if (options.resume) args.push("--reuse-only");
+  else if (options.force) args.push("--force");
   return args;
 }
 
@@ -128,7 +129,7 @@ export function finalCommand(
     case "tags": {
       const { imdb, tmdb, tvdb } = film.tags ?? {};
       if (!imdb || !tmdb) return null;
-      return { label: "Apply tags", args: withDir("tags", imdb, tmdb, "--tvdb", tvdb ?? "") };
+      return { label: "Write IDs", args: withDir("tags", imdb, tmdb, "--tvdb", tvdb ?? "") };
     }
     case "cll": {
       const file =

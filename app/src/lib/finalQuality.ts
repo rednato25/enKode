@@ -37,6 +37,47 @@ export interface FinalQualityReport {
   warnings: QualityWarning[];
 }
 
+/** Below this the film clearly got fewer bits than it needs. */
+const LOW_RATIO = 0.9;
+
+/** The encode used the CRF that the tests moved up to stay under 75% of the source. */
+export function usedSourceLimit(film: Film): boolean {
+  const { crfModel: model, encodeResult: result } = film;
+  if (!model?.limited || model.recommended === null || result?.crf == null) return false;
+  // Any CRF from there up was chosen to save space, not by mistake.
+  return result.crf > model.recommended - 0.05;
+}
+
+function lowRatio(film: Film, ratio: number): QualityWarning {
+  const start = `Ratio ${ratio.toFixed(2)} is below ${LOW_RATIO.toFixed(2)}`;
+  if (film.encodeResult?.crf == null) {
+    return { tone: "warn", text: `${start}: this bitrate is low for the film. A 2-pass encode always gives the bitrate that was set.` };
+  }
+  if (usedSourceLimit(film)) {
+    return {
+      tone: "warn",
+      text: `${start}. This was expected: the source does not compress well, and the CRF was chosen to stay under 75% of it.`,
+    };
+  }
+  return { tone: "bad", text: `${start}: fewer bits than the film needs at this QP. Consider a lower CRF or a new set of tests.` };
+}
+
+export interface QualityVerdict {
+  tone: "ok" | "warn" | "bad";
+  text: string;
+}
+
+/** The report in one line, for the release page. */
+export function qualityVerdict(report: FinalQualityReport): QualityVerdict {
+  const { actualRatio: ratio, kbpsDiffPct: diff, warnings } = report;
+  const parts = [
+    ratio === null ? null : `Ratio ${ratio.toFixed(2)}, ${ratio >= 0.95 ? "enough bits" : ratio >= LOW_RATIO ? "slightly few bits" : "few bits"}`,
+    diff === null ? null : Math.abs(diff) < 5 ? "bitrate as the tests predicted" : `bitrate ${Math.abs(diff).toFixed(0)}% ${diff > 0 ? "above" : "below"} the prediction`,
+  ].filter(Boolean);
+  const tone = warnings.some((item) => item.tone === "bad") ? "bad" : warnings.length ? "warn" : "ok";
+  return { tone, text: parts.join(", ") || formatKbps(report.actualKbps) };
+}
+
 /**
  * No report until the encoder has finished. Predictions need the calibrated CRF curve; without it the
  * report still shows the actual numbers. The advice never changes an encoder setting.
@@ -68,12 +109,7 @@ export function finalQualityReport(film: Film): FinalQualityReport | null {
       text: `Tests were made with other settings than the film now (${staleSettings.join("; ")}). Rerun the tests; the old prediction may be off.`,
     });
   }
-  if (actualRatio !== null && actualRatio < 0.9) {
-    warnings.push({
-      tone: "bad",
-      text: `Ratio ${actualRatio.toFixed(2)} is below 0.90: fewer bits than the target at this QP. Consider a lower CRF or a new set of tests.`,
-    });
-  }
+  if (actualRatio !== null && actualRatio < LOW_RATIO) warnings.push(lowRatio(film, actualRatio));
   if (qpDiff !== null && qpDiff > 0.8) {
     warnings.push({
       tone: "warn",

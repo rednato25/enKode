@@ -15,7 +15,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-from engine import config, edges, encoder, indexing, paths, probe, quality, vpy, workflow  # noqa: E402
+from engine import config, edges, encoder, indexing, mux, paths, probe, quality, vpy, workflow  # noqa: E402
 from test_encode_flow import Flow  # noqa: E402
 
 
@@ -184,6 +184,22 @@ class NoInventedMetadata(unittest.TestCase):
                                input=y4m, capture_output=True)
             self.assertEqual(r.returncode, 0, r.stderr.decode(errors="replace")[-800:])
             self.assertGreater((Path(td) / "a.hevc").stat().st_size, 100)
+
+
+class IdsInTheFinal(unittest.TestCase):
+    def test_writing_only_the_ids_keeps_the_final_up_to_date(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            cfg = {"name": "F", "source": "S:/a.mkv", "audio": [], "subs": [], "tags": {}}
+            mux.write_mux_manifest(cfg, d)
+            current = lambda c: mux.mux_is_current(c, d, mux._read_json(d / "mux.json"))
+            new = dict(cfg, tags={"imdb": "tt1", "tmdb": "movie/2", "tvdb": ""})
+            self.assertFalse(current(new))
+            mux.tags_written(new, d)
+            self.assertTrue(current(new))
+            other = dict(new, title="Another", tags={"imdb": "tt9", "tmdb": "movie/2", "tvdb": ""})
+            mux.tags_written(other, d)              # the title is not in the final yet
+            self.assertFalse(current(other))
 
 
 class EdgeFrames(unittest.TestCase):

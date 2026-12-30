@@ -93,6 +93,14 @@ def mux_is_current(cfg, d, manifest):
     return same and not _audio_newer_than(cfg, d, manifest.get("at"))
 
 
+def tags_written(cfg, d):
+    """film tags put the IDs of film.json into the final: when nothing else changed, it needs no new mux."""
+    mux = _read_json(d / "mux.json")
+    if (mux.get("key_version") == MUX_KEY_VERSION and mux.get("key_without_tags") == mux_build_key(dict(cfg, tags={}), d)
+            and mux.get("final") == cfg.get("name", "") + ".mkv"):
+        atomic_write_text(d / "mux.json", json.dumps(dict(mux, key=mux_build_key(cfg, d)), indent=2, ensure_ascii=False))
+
+
 def _audio_newer_than(cfg, d, at):
     """Was an audio file written after the mux? The key knows the settings, not a second conversion with the same ones."""
     try:
@@ -110,6 +118,7 @@ def write_mux_manifest(cfg, d, na=0, ns=0, stream=None, missing_audio=()):
         "at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "key": mux_build_key(cfg, d),
         "key_version": MUX_KEY_VERSION,
+        "key_without_tags": mux_build_key(dict(cfg, tags={}), d),
         "final": cfg.get("name", "") + ".mkv",
         "encode_key": encode.get("build_key"),
         "encode_finished": encode.get("finished"),
@@ -883,3 +892,5 @@ def cmd_tags(a):
     print("  -> %s" % ("OK" if ok else "CHECK (can't find the values in the container)"))
     if not ok:
         sys.exit(1)
+    if cfg is not None:
+        tags_written(cfg, d)

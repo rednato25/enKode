@@ -46,7 +46,7 @@ export function workflowFromChecklist(
   const detail = (key: string, fallback: string) => details.get(key)?.trim() || fallback;
   const videoDetail = [detail("new", ""), detail("edges", "")]
     .filter(Boolean)
-    .join(", ") || "film.json, edges, video.vpy";
+    .join(", ") || "film.json, dirty lines, video.vpy";
   const muxDone = Boolean(check.get("mux"));
   const subtitlesDetail = muxDone
     ? subtitleCount
@@ -54,7 +54,7 @@ export function workflowFromChecklist(
       : "no tracks"
     : `${subtitleCount} ${subtitleCount === 1 ? "track" : "tracks"}, optional`;
   const finalActive =
-    nextKey === "tags" || nextKey === "compare" || nextKey === "descriere" || activePhase === "cll";
+    nextKey === "compare" || nextKey === "descriere" || activePhase === "cll";
   const finalDone = Boolean(check.get("tags")) && Boolean(check.get("mux"));
 
   return [
@@ -71,15 +71,6 @@ export function workflowFromChecklist(
       detail: detail("test", "CRF tests"),
     },
     {
-      key: "encode",
-      label: "Encode",
-      state: stepState(
-        activePhase === "encode" || nextKey === "encode" || nextKey === "encode_running",
-        Boolean(check.get("encode")),
-      ),
-      detail: detail("encode", "video encode"),
-    },
-    {
       key: "audio",
       label: "Audio",
       state: stepState(activePhase === "audio" || nextKey === "audio", Boolean(check.get("audio"))),
@@ -94,8 +85,18 @@ export function workflowFromChecklist(
     {
       key: "mux",
       label: "Mux",
-      state: stepState(activePhase === "mux" || nextKey === "mux", Boolean(check.get("mux"))),
+      state: // The IDs are typed on Mux.
+      stepState(activePhase === "mux" || nextKey === "mux" || nextKey === "tags", Boolean(check.get("mux"))),
       detail: detail("mux", "final MKV"),
+    },
+    {
+      key: "encode",
+      label: "Encode",
+      state: stepState(
+        activePhase === "encode" || nextKey === "encode" || nextKey === "encode_running",
+        Boolean(check.get("encode")),
+      ),
+      detail: detail("encode", "video encode"),
     },
     {
       key: "final",
@@ -118,8 +119,8 @@ export function nextTabFor(nextKey: string): TabKey | undefined {
     case "audio":
       return "audio";
     case "mux":
-      return "mux";
     case "tags":
+      return "mux";
     case "compare":
     case "descriere":
     case "done":
@@ -144,8 +145,8 @@ export function nextLabelFor(nextKey: string, state: EngineFilmState, video: Raw
     case "audio":
       return "Open Audio";
     case "mux":
-      return "Open Mux";
     case "tags":
+      return "Open Mux";
     case "compare":
     case "descriere":
     case "done":
@@ -206,7 +207,7 @@ export function statusFromNext(nextKey: string, hasTests: boolean): {
       };
     case "edges":
       return {
-        status: "Preparation, next edges",
+        status: "Preparation, next dirty lines",
         statusTone: "neutral",
         headerStatus: { label: "Preparation", tone: "neutral" },
         finished: false,
@@ -227,7 +228,7 @@ export function statusFromNext(nextKey: string, hasTests: boolean): {
       };
     case "tags":
       return {
-        status: "Mux done, next tags",
+        status: "Mux done, next IDs",
         statusTone: "neutral",
         headerStatus: { label: "Mux", tone: "neutral" },
         finished: false,

@@ -31,6 +31,14 @@ interface FilmCompareOptions {
   refreshWorkspace: () => Promise<void>;
 }
 
+export interface CompareStartOptions {
+  label?: string;
+  /** Open the live log. A failure opens it in any case. */
+  log?: boolean;
+}
+
+export type FilmCompareController = ReturnType<typeof useFilmCompare>;
+
 /**
  * Compare opens VSView and writes only its comparison script. It is safe while
  * another film's encode/queue is working, so it has its own task slot instead
@@ -117,9 +125,9 @@ export function useFilmCompare({
   ]);
 
   const start = useCallback(
-    async (film: Film, args: string[], label = "Run compare"): Promise<boolean> => {
+    async (film: Film, args: string[], { label = "Run compare", log = true }: CompareStartOptions = {}): Promise<boolean> => {
       if (!IS_DESKTOP || !film.path) {
-        pushToast("Run compare is available only in the desktop app.");
+        pushToast(`${label} is available only in the desktop app.`);
         return false;
       }
       if (!engineReady) {
@@ -127,11 +135,11 @@ export function useFilmCompare({
         return false;
       }
       if (selectedFilm?.id === film.id && filmBusy) {
-        pushToast("Run compare: wait for this film's running job to finish.");
+        pushToast(`${label}: wait for this film's running job to finish.`);
         return false;
       }
       if (task || busyRef.current) {
-        pushToast(`${label} is already running.`);
+        pushToast(`${label}: wait until ${task?.label ?? "the last one"} has opened in VSView.`);
         return false;
       }
       busyRef.current = true;
@@ -165,12 +173,14 @@ export function useFilmCompare({
           startedAt,
           logPath: action.logPath,
         });
-        dialog.openLog({
-          title: `${action.label}: ${action.filmTitle}`,
-          path: action.logPath,
-          live: true,
-          startedAt,
-        });
+        if (log) {
+          dialog.openLog({
+            title: `${action.label}: ${action.filmTitle}`,
+            path: action.logPath,
+            live: true,
+            startedAt,
+          });
+        }
         pushToast(`${label}: started.`);
         return true;
       } catch (caught) {

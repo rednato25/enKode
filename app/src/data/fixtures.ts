@@ -1,12 +1,13 @@
 import type { Film, TabKey } from "./types";
 
+/** The order of the work: an encode runs audio and mux by itself, so the tracks come before it. */
 export const TABS: { key: TabKey; label: string }[] = [
   { key: "overview", label: "Overview" },
   { key: "video", label: "Video" },
+  { key: "tests", label: "Tests" },
   { key: "audio", label: "Audio" },
   { key: "subtitles", label: "Subtitles" },
   { key: "mux", label: "Mux" },
-  { key: "tests", label: "Tests" },
   { key: "encode", label: "Encode" },
   { key: "final", label: "Final" },
 ];

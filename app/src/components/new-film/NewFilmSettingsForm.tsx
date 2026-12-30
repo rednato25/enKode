@@ -149,7 +149,7 @@ export function NewFilmSettingsForm({
             checked={settings.runEdges}
             onChange={(event) => onChange({ runEdges: event.target.checked })}
           />
-          Look for dirty edges
+          Look for dirty lines
         </label>
         {single ? (
           <label className="check">

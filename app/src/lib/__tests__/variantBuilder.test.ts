@@ -8,6 +8,23 @@ import {
   variantSuggestions,
 } from "../variantBuilder";
 
+/** x264.log and x265.log of real films made with preset veryslow. */
+const VERYSLOW = {
+  x264: { me: "umh", subme: "10", trellis: "2", direct: "auto", "b-adapt": "2", "rc-lookahead": "60", "min-keyint": "24", merange: "32" },
+  x265: { me: "star", subme: "4", "b-adapt": "2", "rc-lookahead": "60", "min-keyint": "24", merange: "57" },
+};
+
+describe("unset encoder flags", () => {
+  it("shows what really runs, so a suggested variant is no downgrade", () => {
+    for (const codec of ["x264", "x265"] as const) {
+      const suggestions = variantSuggestions(codec, "transparent", undefined, undefined);
+      for (const [key, value] of Object.entries(VERYSLOW[codec])) {
+        expect(suggestions.find((item) => item.id === `flag:${key}`)?.snippet).toBe(`extra=--${key} ${value}`);
+      }
+    }
+  });
+});
+
 describe("variant suggestions", () => {
   it("lists codec-specific tune, extra-flag and toggle candidates with current values", () => {
     const x264 = variantSuggestions("x264", "compact", undefined, undefined);
@@ -91,7 +108,7 @@ describe("variant settings description", () => {
     ).toContain("not allowed");
     const warned = describeVariantSettings("extra=--crf 20", "x264", "compact", undefined);
     expect(warned.errors).toEqual([]);
-    expect(warned.warnings[0]).toContain("overrides a house/app setting");
+    expect(warned.warnings[0]).toContain("overrides a setting of the app");
   });
 
   it("builds the existing engine variant syntax", () => {

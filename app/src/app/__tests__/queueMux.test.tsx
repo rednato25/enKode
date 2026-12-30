@@ -19,6 +19,12 @@ describe("a mux while another film is encoded", () => {
     expect(state({ selectedFilm: { ...film, jobPhase: "encode" } }).canQueue).toBe(false);
   });
 
+  it("starts and saves nothing while the engine is being replaced", () => {
+    const busy = state({ jobs: [], engineUpdating: true });
+    expect(busy).toMatchObject({ globalBusy: true, filmBusy: true, editBusy: true, canQueue: false });
+    expect(busy.blockedReason).toContain("engine is being updated");
+  });
+
   it("is its own kind of queue line", () => {
     expect(parseQueueTestSpec("E:\\work\\Film\tmux")).toEqual({ mux: true });
     expect(parseQueueTestSpec("E:\\work\\Film")).toEqual({});

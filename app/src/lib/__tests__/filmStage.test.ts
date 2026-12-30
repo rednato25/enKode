@@ -31,6 +31,9 @@ describe("nextStep", () => {
     ["already queued", tested, { ...known, place: { encode: 4 } }, "Queued #4"],
     ["running", { ...tested, jobPhase: "encode" }, known, "View encode"],
     ["2-pass", { encodeRc: "2pass", encodeBitrate: 11950 }, known, "Encode at 11,950 kb/s"],
+    ["interrupted encode", { encode: { interrupted: true } as Film["encode"] }, known, "Start encode again"],
+    ["audio is next, but the video is outdated", { nextKey: "audio", nextTab: "audio", videoReady: true, finalFreshness: { video_stale: true } as Film["finalFreshness"] }, known, "Check the encode"],
+    ["IDs are typed on Mux", { nextKey: "tags", nextTab: "mux" }, known, "Add IDs"],
     ["everything done", { nextKey: "done", nextTab: "final" }, known, undefined],
   ])("%s", (_name, patch, context, label) => {
     expect(nextStep(film(patch), context)?.label).toBe(label);

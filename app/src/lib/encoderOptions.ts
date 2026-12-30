@@ -8,7 +8,10 @@ export interface EncoderValueField {
   flag: string;
   section: AdvancedSection;
   codecs: Codec[];
+  /** What runs without the flag: enKode's own value, else that of preset veryslow. */
   defaultValue: (codec: Codec, tier?: "compact" | "transparent") => string;
+  /** The value comes from the preset; another preset than veryslow has another one. */
+  fromPreset?: boolean;
   help: string;
 }
 
@@ -17,11 +20,11 @@ export interface EncoderToggleField {
   label: string;
   section: AdvancedSection;
   codecs: Codec[];
-  /** Feature is disabled by the house profile when this is the checked default. */
-  houseDisabled: boolean;
+  /** The feature is off unless enableFlag is given. */
+  offByDefault: boolean;
   /** Flag that disables the feature. */
   disableFlag: string;
-  /** Flag that enables the feature; null means the house flag cannot be undone. */
+  /** Flag that enables the feature; null means it cannot be turned on. */
   enableFlag: string | null;
   /** Label/checkbox describes the feature being enabled rather than disabled. */
   positive?: boolean;
@@ -111,7 +114,8 @@ export const VALUE_FIELDS: EncoderValueField[] = [
     flag: "--me",
     section: "analysis",
     codecs: ["x264", "x265"],
-    defaultValue: (codec) => (codec === "x264" ? "hex" : "hex"),
+    defaultValue: (codec) => (codec === "x264" ? "umh" : "star"),
+    fromPreset: true,
     help: "Motion search method. x264: dia, hex, umh, esa, tesa. x265: dia, hex, umh, star, full. Slower methods can find better matches.",
   },
   {
@@ -125,12 +129,13 @@ export const VALUE_FIELDS: EncoderValueField[] = [
   },
   {
     key: "subme",
-    label: "Sub-pixel refinement (subme)",
+    label: "Sub-pixel (subme)",
     flag: "--subme",
     section: "analysis",
     codecs: ["x264", "x265"],
-    defaultValue: (codec) => (codec === "x264" ? "7" : "2"),
-    help: "Sub-pixel refinement. Defaults: x264 7, x265 2. Higher is slower and more thorough.",
+    defaultValue: (codec) => (codec === "x264" ? "10" : "4"),
+    fromPreset: true,
+    help: "Sub-pixel refinement. Preset veryslow uses 10 for x264 and 4 for x265. Lower is faster and worse.",
   },
   {
     key: "trellis",
@@ -138,8 +143,9 @@ export const VALUE_FIELDS: EncoderValueField[] = [
     flag: "--trellis",
     section: "analysis",
     codecs: ["x264"],
-    defaultValue: () => "1",
-    help: "Trellis RD quantization. x264 only. Default 1. Higher costs speed.",
+    defaultValue: () => "2",
+    fromPreset: true,
+    help: "Trellis RD quantization. x264 only. Preset veryslow uses 2, the highest.",
   },
   {
     key: "direct",
@@ -147,8 +153,9 @@ export const VALUE_FIELDS: EncoderValueField[] = [
     flag: "--direct",
     section: "analysis",
     codecs: ["x264"],
-    defaultValue: () => "spatial",
-    help: "Direct motion vector prediction: spatial, temporal, or auto. x264 only. Default spatial.",
+    defaultValue: () => "auto",
+    fromPreset: true,
+    help: "Direct motion vector prediction: spatial, temporal, or auto. x264 only. Preset veryslow uses auto.",
   },
   {
     key: "b-adapt",
@@ -156,8 +163,9 @@ export const VALUE_FIELDS: EncoderValueField[] = [
     flag: "--b-adapt",
     section: "analysis",
     codecs: ["x264", "x265"],
-    defaultValue: (codec) => (codec === "x264" ? "1" : "2"),
-    help: "Adaptive B-frame placement: 0 none, 1 fast, 2 full. Defaults: x264 1, x265 2.",
+    defaultValue: () => "2",
+    fromPreset: true,
+    help: "Adaptive B-frame placement: 0 none, 1 fast, 2 full. Preset veryslow uses 2.",
   },
   {
     key: "rc-lookahead",
@@ -165,8 +173,8 @@ export const VALUE_FIELDS: EncoderValueField[] = [
     flag: "--rc-lookahead",
     section: "rate",
     codecs: ["x264", "x265"],
-    defaultValue: (codec) => (codec === "x264" ? "40" : "20"),
-    help: "Lookahead frames for rate control. Defaults: x264 40, x265 20. Higher costs speed.",
+    defaultValue: () => "60",
+    help: "Lookahead frames for rate control. 60 for x264 (preset veryslow) and x265. Higher costs speed.",
   },
   {
     key: "qcomp",
@@ -234,8 +242,8 @@ export const VALUE_FIELDS: EncoderValueField[] = [
     flag: "--min-keyint",
     section: "frame",
     codecs: ["x264", "x265"],
-    defaultValue: () => "auto",
-    help: "Minimum GOP length. Default auto.",
+    defaultValue: () => "24",
+    help: "Minimum GOP length in frames. Default 24.",
   },
 ];
 
@@ -245,91 +253,91 @@ export const TOGGLE_FIELDS: EncoderToggleField[] = [
     label: "no-sao (disable SAO)",
     section: "misc",
     codecs: ["x265"],
-    houseDisabled: true,
+    offByDefault: true,
     disableFlag: "--no-sao",
     enableFlag: "--sao",
-    help: "SAO. House default: off. Enable to test whether smoothing helps.",
+    help: "SAO. Default: off. Enable to test whether smoothing helps.",
   },
   {
     key: "no-cutree",
     label: "no-cutree",
     section: "misc",
     codecs: ["x265"],
-    houseDisabled: true,
+    offByDefault: true,
     disableFlag: "--no-cutree",
     enableFlag: "--cutree",
-    help: "Cu-tree bit redistribution. House default: off. Enable to test it.",
+    help: "Cu-tree bit redistribution. Default: off. Enable to test it.",
   },
   {
     key: "no-rect",
     label: "no-rect",
     section: "misc",
     codecs: ["x265"],
-    houseDisabled: true,
+    offByDefault: true,
     disableFlag: "--no-rect",
     enableFlag: "--rect",
-    help: "Rectangular partitions. House default: off. Enable to test them.",
+    help: "Rectangular partitions. Default: off. Enable to test them.",
   },
   {
     key: "no-amp",
     label: "no-amp",
     section: "misc",
     codecs: ["x265"],
-    houseDisabled: true,
+    offByDefault: true,
     disableFlag: "--no-amp",
     enableFlag: "--amp",
-    help: "Asymmetric partitions. House default: off. Enable to test them.",
+    help: "Asymmetric partitions. Default: off. Enable to test them.",
   },
   {
     key: "no-strong-intra-smoothing",
     label: "no-strong-intra-smoothing",
     section: "misc",
     codecs: ["x265"],
-    houseDisabled: true,
+    offByDefault: true,
     disableFlag: "--no-strong-intra-smoothing",
     enableFlag: "--strong-intra-smoothing",
-    help: "Strong intra smoothing. House default: off. Enable to test it.",
+    help: "Strong intra smoothing. Default: off. Enable to test it.",
   },
   {
     key: "hdr10-opt",
     label: "hdr10-opt",
     section: "misc",
     codecs: ["x265"],
-    houseDisabled: false,
+    offByDefault: false,
     disableFlag: "--no-hdr10-opt",
     enableFlag: "--hdr10-opt",
     positive: true,
-    help: "HDR10 optimization. House default: on. Disable only for HDR tests.",
+    help: "HDR10 optimization. Default: on. Disable only for HDR tests.",
   },
   {
     key: "no-mbtree",
     label: "no-mbtree",
     section: "misc",
     codecs: ["x264"],
-    houseDisabled: true,
+    offByDefault: true,
     disableFlag: "--no-mbtree",
     enableFlag: "--mbtree",
-    help: "Macroblock-tree rate control. House default: off. Enable to test it.",
+    help: "Macroblock-tree rate control. Default: off. Enable to test it.",
   },
   {
     key: "no-fast-pskip",
     label: "no-fast-pskip",
     section: "misc",
     codecs: ["x264"],
-    houseDisabled: true,
+    offByDefault: true,
     disableFlag: "--no-fast-pskip",
     enableFlag: "--fast-pskip",
-    help: "Early P-frame skip detection. House default: off. Enable to test it.",
+    help: "Early P-frame skip detection. Default: off. Enable to test it.",
   },
   {
     key: "no-dct-decimate",
     label: "no-dct-decimate",
     section: "misc",
     codecs: ["x264"],
-    houseDisabled: true,
+    offByDefault: true,
     disableFlag: "--no-dct-decimate",
     enableFlag: null,
-    help: "DCT coefficient decimation. House default: off. This x264 build has no enable flag.",
+    help: "DCT coefficient decimation. Default: off. This x264 build has no enable flag.",
   },
 ];
 
@@ -436,7 +444,7 @@ export function writeFlagValue(extra: string, flag: string, value: string): stri
 
 export function toggleEnabled(extra: string, spec: EncoderToggleField): boolean {
   const tokens = splitArgs(extra);
-  let disabled = spec.houseDisabled;
+  let disabled = spec.offByDefault;
   for (const token of tokens) {
     if (token === spec.disableFlag) disabled = true;
     else if (spec.enableFlag && token === spec.enableFlag) disabled = false;
@@ -449,7 +457,7 @@ export function setToggleEnabled(
   spec: EncoderToggleField,
   disabled: boolean,
 ): string {
-  if (disabled === spec.houseDisabled) {
+  if (disabled === spec.offByDefault) {
     return splitArgs(extra)
       .filter((token) => token !== spec.disableFlag && token !== spec.enableFlag)
       .join(" ");
@@ -473,7 +481,7 @@ export function validateExtraFlags(extra: string): { errors: string[]; warnings:
     if (BLOCKED_FLAGS.has(flag)) {
       errors.push(`Flag ${flag} is not allowed in Extra flags (managed by film.py).`);
     } else if (WARN_FLAGS.has(flag) && !seen.has(flag)) {
-      warnings.push(`Flag ${flag} overrides a house/app setting; make sure this is intentional.`);
+      warnings.push(`Flag ${flag} overrides a setting of the app; make sure this is intentional.`);
     }
     seen.add(flag);
   }

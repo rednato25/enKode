@@ -1,3 +1,6 @@
+import type { Film } from "../data/types";
+import { parseFps } from "./chapters";
+
 /** Deinterlace settings and the saved field analysis, as film.json stores them. */
 export interface DeinterlaceSetting {
   method: string;
@@ -98,4 +101,28 @@ export function interlaceScanTime(scan: InterlaceScan): string {
   if (!scan.at) return "";
   const date = new Date(scan.at);
   return Number.isNaN(date.getTime()) ? "" : date.toLocaleString();
+}
+
+/**
+ * Frame rate of the encode divided by that of the source; the same rule as
+ * fps_ratio in engine/config.py. Only deinterlacing changes the rate, and it
+ * is not applied to a baked Dolby Vision source.
+ */
+export function fpsRatio(film: Pick<Film, "codec" | "videoConfig">): number {
+  const setting = film.videoConfig?.deinterlace;
+  if (!setting || (film.videoConfig?.bake && film.codec === "x265")) return 1;
+  if (setting.method === "tivtc") return setting.decimate === false ? 1 : 4 / 5;
+  if (setting.method === "qtgmc") return 2 / (setting.fpsdivisor || 2);
+  return 1;
+}
+
+/** Frame rate and frame count of the encoded video; film.json has those of the source. */
+export function outputVideo(film: Pick<Film, "codec" | "videoConfig" | "sourceInfo">): { fps: number | null; frames: number | undefined } {
+  const ratio = fpsRatio(film);
+  const fps = parseFps(film.sourceInfo?.fps);
+  const frames = film.sourceInfo?.frames;
+  return {
+    fps: fps === null ? null : fps * ratio,
+    frames: frames && frames > 0 ? Math.floor(frames * ratio + 1e-6) : undefined,
+  };
 }

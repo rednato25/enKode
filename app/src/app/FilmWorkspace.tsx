@@ -147,6 +147,7 @@ function TabContent({
         <VideoScreen
           key={film.id}
           {...locks}
+          compareRunning={compareRunning}
           onSave={actions.saveVideo}
           onRunEdges={actions.runEdges}
           onClearEdges={actions.clearEdges}
@@ -200,7 +201,7 @@ function TabContent({
           onSave={actions.saveMux}
           onMux={actions.runMux}
           onQueueMux={queueMux}
-          onShowDescription={() => navigation.selectTab("final")}
+          onWriteIds={() => actions.runFinal("tags")}
           onRefreshWorkspace={onRefreshWorkspace}
         />
       );
@@ -272,6 +273,7 @@ function TabContent({
           onLog={logs.showEncodeLog}
           onStop={control.stopSelectedFilm}
           onReencode={navigation.openReencode}
+          onOpenVideo={() => navigation.selectTab("video")}
           onQueueMux={queueMux}
           // With the CRF of the finished video the engine keeps it; another one would encode again.
           onFinish={() => actions.startEncode({ crf: crf === null ? null : String(crf), noMux: false, resume: true })}
@@ -291,7 +293,7 @@ function TabContent({
           onRun={actions.runFinal}
           onUpdateCompare={onUpdateCompare}
           onPreviewDeinterlace={actions.previewDeinterlace}
-          onSaveTags={actions.saveTags}
+          onOpenTab={navigation.selectTab}
           onDescriptionSaved={actions.descriptionSaved}
           onOpenFilm={(filmId) => navigation.openFilmTab(filmId, "final")}
         />

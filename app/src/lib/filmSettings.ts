@@ -48,6 +48,22 @@ export function rateText(film: Pick<Film, "encodeRc" | "encodeCrf" | "encodeBitr
   return film.encodeCrf == null ? "No CRF yet" : `CRF ${formatDecimal(film.encodeCrf, 2)}`;
 }
 
+/** The CRF or bitrate the finished video was made with; null while there is none, or when nobody wrote it down. */
+export function encodedRate(film: Film): { crf: number | null; bitrate: number | null } | null {
+  if (!film.videoReady && !film.hasFinal) return null;
+  if (film.encode?.running || film.encode?.interrupted) return null;
+  const rate = film.encodeResult ?? film.encode?.rate;
+  if (!rate || (rate.crf === null && rate.bitrate === null)) return null;
+  return rate.crf === null ? { crf: null, bitrate: rate.bitrate } : { crf: rate.crf, bitrate: null };
+}
+
+/** Like rateText, but of the video that exists. film.json can hold another value since. */
+export function encodedRateText(film: Film): string {
+  const rate = encodedRate(film);
+  if (!rate) return rateText(film);
+  return rateText({ encodeRc: rate.crf === null ? "2pass" : "crf", encodeCrf: rate.crf, encodeBitrate: rate.bitrate });
+}
+
 /** The settings of film.json now, which is what the next encode uses. */
 export function filmSettings(film: Film): FilmSetting[] {
   const video = film.videoConfig;

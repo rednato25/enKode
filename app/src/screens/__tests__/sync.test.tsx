@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Film } from "../../data/types";
 import type { SyncReport, SyncTrack } from "../../lib/subtitleSync";
 import { resetSubtitleSync } from "../../lib/subtitleSyncSession";
 import { fake } from "../../test/fakeBridge";
@@ -17,7 +18,7 @@ const FILM = testFilm({
     { file: "subs/English.srt", lang: "eng", name: "English" },
     { file: "subs/German.srt", lang: "ger", name: "German" },
     { file: "subs/French.srt", lang: "fre", name: "French" },
-    { file: "subs/zh.srt", lang: "zh-Hans", name: "Chinese (Traditional)" },
+    { file: "subs/Chinese (Traditional).srt", lang: "zh-Hans", name: "Chinese (Traditional)" },
   ],
 });
 let report: SyncReport;
@@ -38,6 +39,10 @@ beforeEach(() => {
   fake.answer = (args) => (args[0] === "subs-check" ? report : args[0] === "subs-brief" ? { text: "the task" } : args[0] === "subs-fix" ? [{ index: 1, ok: true, text: "Repaired: frame rate" }] : undefined);
 });
 
+const subs = (film: Film, onSave = async (_pairs: string[]) => true) => (
+  <SubsScreen film={film} busy={false} syncTools={{ python: "py", filmPy: "film.py" }} onSave={onSave} onDiscover={none} onImportSource={none} onRemux={none} onRemoveSelected={none} />
+);
+
 function show(onSave = vi.fn(async (_pairs: string[]) => true), tools: object | undefined = { python: "py", filmPy: "film.py" }) {
   render(
     <SubsScreen film={FILM} busy={false} syncTools={tools as { python: string; filmPy: string } | undefined} onSave={onSave} onDiscover={none} onImportSource={none} onRemux={none} onRemoveSelected={none} />,
@@ -45,13 +50,18 @@ function show(onSave = vi.fn(async (_pairs: string[]) => true), tools: object | 
   return onSave;
 }
 const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>("button", { name });
+/** One menu holds what adds tracks and what checks them. */
+const checkSync = async (user: UserEvent) => {
+  await user.click(button("Add / check"));
+  await user.click(screen.getByRole("menuitem", { name: "Check sync" }));
+};
 const commands = () => fake.queries.map((args) => args.filter((arg) => arg !== FILM.path).join(" "));
 
 describe("Check sync", () => {
   it("shows only the files that need a look, and repairs the certain ones", async () => {
     const user = userEvent.setup();
     show();
-    await user.click(button("Check sync"));
+    await checkSync(user);
     const panel = await screen.findByRole("region", { name: "Subtitle sync" });
     await within(panel).findByText("Made for 25 fps");
     expect(panel.textContent).toContain("2 files in time. Measured against English and the sound of the film.");
@@ -68,24 +78,62 @@ describe("Check sync", () => {
     const user = userEvent.setup();
     const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
     show();
-    await user.click(button("Check sync"));
+    await checkSync(user);
     await user.click(await screen.findByRole("checkbox", { name: "German" }));
     await user.click(button("Copy for AI (1)"));
     await waitFor(() => expect(write).toHaveBeenCalledWith("the task"));
     expect(commands()[1]).toBe("subs-brief --json --dir 2");
     report = { ...report, tracks: [row(0, "English"), row(2, "French", { text: { changed: 3, before: ["a"], after: ["b"] } })] };
-    await user.click(button("Check sync"));
+    await checkSync(user);
     expect(await screen.findByText("Words changed in 3 lines")).toBeTruthy();
   });
 
   it("corrects a language code in the form, to be saved with the rest", async () => {
     const user = userEvent.setup();
     const onSave = show();
-    await user.click(button("Check sync"));
+    await checkSync(user);
     await user.click(await screen.findByRole("button", { name: "Correct it" }));
     expect(screen.queryByRole("button", { name: "Correct it" })).toBeNull();
     await user.click(button("Save"));
     expect(onSave).toHaveBeenCalledWith(["subs.3.lang=zh-Hant"]);
+  });
+
+  it("acts on the file, not on the row it had during the check", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn(async (_pairs: string[]) => true);
+    const view = render(subs(FILM, onSave));
+    await checkSync(user);
+    await screen.findByText("Made for 25 fps");
+    // English was removed, a new file came first, and the paths are written the Windows way.
+    const changed = testFilm({
+      subs: [
+        { file: "subs\\Danish.srt", lang: "dan", name: "Danish" },
+        { file: "subs\\Chinese (Traditional).srt", lang: "zh-Hans", name: "Chinese (Traditional)" },
+        { file: "subs\\French.srt", lang: "fre", name: "French" },
+        { file: "subs\\German.srt", lang: "ger", name: "German" },
+      ],
+    });
+    view.rerender(subs(changed, onSave));
+    await user.click(button("Copy for AI (2)"));
+    await waitFor(() => expect(commands()[1]).toBe("subs-brief --json --dir 3 2"));
+    await user.click(button("Correct it"));
+    await user.click(button("Save"));
+    expect(onSave).toHaveBeenCalledWith(["subs.1.lang=zh-Hant"]);
+  });
+
+  it("repairs the row the file has now, and forgets a file that is gone", async () => {
+    const user = userEvent.setup();
+    const view = render(subs(FILM));
+    await checkSync(user);
+    await screen.findByText("Made for 25 fps");
+    view.rerender(subs(testFilm({ subs: [{ file: "subs/German.srt", lang: "ger", name: "German" }] })));
+    expect(screen.queryByRole("checkbox", { name: "French" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Correct it" })).toBeNull();
+    await user.click(button("Repair 1 file"));
+    await waitFor(() => expect(commands()).toContain("subs-fix --json --dir 0"));
+    view.rerender(subs(testFilm({ subs: [{ file: "subs/Danish.srt", lang: "dan", name: "Danish" }] })));
+    expect(screen.queryByRole("button", { name: /^Repair/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Copy for AI/ })).toBeNull();
   });
 
   it("says why a check failed, and is absent with an older engine", async () => {
@@ -94,13 +142,15 @@ describe("Check sync", () => {
     };
     const user = userEvent.setup();
     show();
-    await user.click(button("Check sync"));
+    await checkSync(user);
     expect((await screen.findByRole("alert")).textContent).toContain("could not be read");
   });
 
-  it("is not offered by an older engine", () => {
+  it("is not offered by an older engine", async () => {
     render(<SubsScreen film={FILM} busy={false} onSave={async () => true} onDiscover={none} onImportSource={none} onRemux={none} onRemoveSelected={none} />);
-    expect(screen.queryByRole("button", { name: "Check sync" })).toBeNull();
+    await userEvent.setup().click(button("Add / check"));
+    expect(screen.getByRole("menuitem", { name: "Import from source" })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: "Check sync" })).toBeNull();
   });
 
   it("keeps a running check after the tab unmounts and stops it on request", async () => {
@@ -111,8 +161,7 @@ describe("Check sync", () => {
     const first = render(
       <SubsScreen film={FILM} busy={false} syncTools={{ python: "py", filmPy: "film.py" }} onSave={async () => true} onDiscover={none} onImportSource={none} onRemux={none} onRemoveSelected={none} />,
     );
-    await user.click(button("Check sync"));
-    expect(button("Checking…").disabled).toBe(true);
+    await checkSync(user);
     expect(within(screen.getByRole("region", { name: "Subtitle sync" })).getByRole("status").textContent).toContain(
       "Listening to the film and comparing the files…",
     );
@@ -122,7 +171,6 @@ describe("Check sync", () => {
     render(
       <SubsScreen film={FILM} busy={false} syncTools={{ python: "py", filmPy: "film.py" }} onSave={async () => true} onDiscover={none} onImportSource={none} onRemux={none} onRemoveSelected={none} />,
     );
-    expect(button("Checking…").disabled).toBe(true);
     expect(within(screen.getByRole("region", { name: "Subtitle sync" })).getByRole("status").textContent).toContain(
       "Listening to the film and comparing the files…",
     );
@@ -130,7 +178,6 @@ describe("Check sync", () => {
     await user.click(button("Stop"));
     await waitFor(() => expect(fake.queryCancels).toHaveLength(1));
     expect(fake.queryCancels[0]).toMatch(/^subs-check-/);
-    expect(button("Check sync").disabled).toBe(false);
     expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
     const stopped = screen.getByRole("region", { name: "Subtitle sync" });
     expect(within(stopped).getByRole("status").textContent).toBe("Check stopped. Nothing was changed.");
@@ -150,10 +197,10 @@ describe("Check sync", () => {
     render(
       <SubsScreen film={FILM} busy={false} syncTools={{ python: "py", filmPy: "film.py" }} onSave={async () => true} onDiscover={none} onImportSource={none} onRemux={none} onRemoveSelected={none} />,
     );
-    await user.click(button("Check sync"));
+    await checkSync(user);
     await screen.findByText("Made for 25 fps");
     fake.answer = (args) => (args[0] === "subs-check" ? new Promise<SyncReport>(() => {}) : undefined);
-    await user.click(button("Check sync"));
+    await checkSync(user);
     expect(button("Stop").disabled).toBe(false);
     await user.click(button("Stop"));
     await waitFor(() => expect(fake.queryCancels).toHaveLength(1));
@@ -161,7 +208,6 @@ describe("Check sync", () => {
       "Check stopped. The previous result is still shown.",
     );
     expect(screen.getByText("Made for 25 fps")).toBeTruthy();
-    expect(button("Check sync").disabled).toBe(false);
   });
 });
 

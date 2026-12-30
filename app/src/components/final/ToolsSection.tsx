@@ -22,7 +22,7 @@ export function ToolsSection({ film, busy, blockedReason, buildDescription, onRu
   const encoded = Boolean(film.hasFinal || film.encode);
   const wait = busy ? "Wait for this film's running job to finish." : blockedReason;
   const tools = [
-    { key: "check" as const, label: "Check release", command: "film check: name, crop, disk space, subtitles and tags", off: "" },
+    { key: "check" as const, label: "Check release", command: "film check: name, crop, disk space, subtitles and IDs", off: "" },
     {
       key: "teste" as const,
       label: "Rebuild test table",
