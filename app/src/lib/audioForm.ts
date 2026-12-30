@@ -260,7 +260,9 @@ export function checkAudioDraft(track: AudioTrackData, draft: AudioDraft): Audio
   const bitrate = draft.bitrate.trim();
 
   if (!chosen) errors.push(`"${draft.engine} ${draft.fmt}" is not a known output. Choose one from the list.`);
-  if (!/^\d+$/.test(bitrate) || (chosen?.rated && !(Number(bitrate) > 0))) {
+  // FLAC, copy and the like have no bitrate field: what was typed there before does not matter.
+  const rated = Boolean(chosen?.rated);
+  if (rated && !(/^\d+$/.test(bitrate) && Number(bitrate) > 0)) {
     errors.push("Enter the bitrate in kb/s, for example 1024.");
   }
   if (!draft.lang.trim()) errors.push("Enter a language under Details, for example eng.");
@@ -274,7 +276,7 @@ export function checkAudioDraft(track: AudioTrackData, draft: AudioDraft): Audio
   const converts = [
     add("engine", draft.engine, draft.engine !== saved.engine),
     text("fmt", "fmt"),
-    add("bitrate", String(Number(bitrate)), Number(bitrate) !== Number(saved.bitrate)),
+    add("bitrate", String(Number(bitrate)), rated && Number(bitrate) !== Number(saved.bitrate)),
     text("downmix", "downmix"),
     text("layout", "layout"),
   ].some(Boolean);

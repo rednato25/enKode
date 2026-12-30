@@ -3,6 +3,7 @@ import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
 import type { Film } from "../data/types";
 import { AudioRow } from "../components/audio/AudioRow";
 import { Button } from "../components/Button";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { EmptyState } from "../components/EmptyState";
 import { JobLogBar, type JobLogView } from "../components/JobLogBar";
 import { useBlockDrag } from "../components/subtitles/useBlockDrag";
@@ -33,6 +34,8 @@ function AudioForm({ film, busy, blockedReason, jobLog, onSave, onAddAudio, onRu
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
   const [saving, setSaving] = useState(false);
   const [adding, setAdding] = useState(false);
+  /** An added track with a converted file, waiting for the confirmation. */
+  const [removing, setRemoving] = useState<number | null>(null);
   const [addError, setAddError] = useState("");
 
   const change = useCallback(
@@ -45,6 +48,7 @@ function AudioForm({ film, busy, blockedReason, jobLog, onSave, onAddAudio, onRu
   );
   useEffect(() => {
     setOpen(new Set());
+    setRemoving(null);
   }, [version]);
   const toggle = useCallback((index: number) => {
     setOpen((current) => {
@@ -257,7 +261,9 @@ function AudioForm({ film, busy, blockedReason, jobLog, onSave, onAddAudio, onRu
                   drag={drag}
                   onToggle={toggle}
                   onChange={change}
-                  onRemove={track.addedFrom ? (index) => void removeTrack(index) : undefined}
+                  onRemove={
+                    track.addedFrom ? (index) => (tracks[index].file ? setRemoving(index) : void removeTrack(index)) : undefined
+                  }
                   removeDisabled={locked || dirty}
                   onOpenShimLog={onOpenShimLog}
                 />
@@ -273,6 +279,19 @@ function AudioForm({ film, busy, blockedReason, jobLog, onSave, onAddAudio, onRu
           description="The source file of this film has no audio. Add a video or audio file — an MKV remux, FLAC, DTS, AC-3 and others — to use its tracks."
         />
       )}
+      {removing !== null && tracks[removing] ? (
+        <ConfirmDialog
+          title="Remove this audio track?"
+          description={`${tracks[removing].mkvName || tracks[removing].title || `Track ${removing + 1}`} leaves the list, and its converted file ${tracks[removing].file} is deleted. The file it was added from stays. To keep the converted file, choose Leave out instead.`}
+          confirmLabel="Remove and delete"
+          danger
+          onConfirm={() => {
+            setRemoving(null);
+            void removeTrack(removing);
+          }}
+          onClose={() => setRemoving(null)}
+        />
+      ) : null}
     </div>
   );
 }
