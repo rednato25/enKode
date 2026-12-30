@@ -319,6 +319,65 @@ def copy_audio_suffix(a):
     return "%s%s%s" % (tag, label, ".Atmos" if src == "TrueHD Atmos" else "")
 
 
+LOSSY_AUDIO_TAGS = {"DD+": "DDP"}       # the others are their own tag: DD, DTS, AAC, OPUS
+KNOWN_AUDIO = LOSSY | PCM | {"truehd", "mlp", "flac", "dts"}
+
+
+def _source_tags(src, label):
+    """Name tags for a track in its source format, the engine's own first."""
+    tags = [COPY_AUDIO_TAGS.get(src) or LOSSY_AUDIO_TAGS.get(src) or re.sub(r"[^A-Za-z0-9]", "", src).upper()]
+    if src.startswith("DTS") and src != "DTS":
+        tags.append("DTS")
+    return [tag + label for tag in tags]
+
+
+def audio_name_tags(track):
+    """The audio tags a release name may have for a track; [] when nothing is known about it.
+
+    track is an audio entry of film.json (what the engine will make of it) or a stream from ffprobe."""
+    if track.get("codec_name"):
+        if track["codec_name"] not in KNOWN_AUDIO:
+            return []
+        by_count = ch_label({"channels": track.get("channels")})
+        return list(dict.fromkeys(_source_tags(get_src_name(track), ch_label(track)) + _source_tags(get_src_name(track), by_count)))
+    engine, label, channels = track.get("engine"), str(track.get("label") or ""), int(track.get("channels") or 0)
+    if engine == "copy":
+        return _source_tags(str(track.get("src") or ""), label) if track.get("src") else []
+    if engine == "flac":
+        return ["FLAC" + label]
+    base = {"ddp": "DDP", "ddp-atmos": "DDP", "dd": "DD", "aac": "AAC"}.get(track.get("fmt"))
+    if engine not in ("deew", "shim") or not base:
+        return []
+    if track.get("layout"):
+        label = str(track["layout"]).split("-")[0]
+    limit = min(int(float(track.get("downmix") or 99)), 6 if base == "DD" else 99)
+    if channels > limit or channels == 6:
+        label = ch_label({"channels": min(channels, limit)})
+    return [base + label]
+
+
+def name_audio_problem(name, track):
+    """What is wrong with the audio tag of a release name, in the words of the final verifier, or None.
+
+    track: the first track that is not left out, as an audio entry of film.json before the encode, or as an ffprobe
+    stream (codec_name, profile, channels, channel_layout) of the finished file."""
+    track = track or {}
+    tags, codec = audio_name_tags(track), str(track.get("codec_name") or "")
+    if not tags:
+        return None
+    said = re.sub(r"dts-hd[. ]?(ma|hr)[. ]?", r"dtshd\1", str(name).lower())
+    if not any(tag.lower() in said for tag in tags):
+        return "name does not state audio (%s); expected something like %s" % (
+            codec + " from stream" if codec else "%s planned" % (track.get("fmt") or track.get("src")), tags[0])
+    if not re.search(r"(?<![a-z])atmos(?![a-z])", said):
+        return None
+    if codec:
+        has = "atmos" in str(track.get("profile") or "").lower()
+        return None if has else "name says Atmos, %s profile does not have Atmos" % {"eac3": "E-AC3"}.get(codec, codec.upper())
+    has = track.get("fmt") == "ddp-atmos" if track.get("engine") != "copy" else "Atmos" in str(track.get("src") or "")
+    return None if has else "name says Atmos, the planned track does not have Atmos"
+
+
 def audio_defaults_path():
     override = os.environ.get("FILM_AUDIO_DEFAULTS")
     if override:
