@@ -15,7 +15,6 @@ import json
 import locale
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -25,9 +24,8 @@ from pathlib import Path
 
 from . import paths
 from .core import LockTimeout, _read_json, _retry_busy, _spawn_kwargs, atomic_write_text, die, file_lock, lock_is_held, num
-from .config import film_lock, film_rc, film_tier, fps_float, rc_str, read_film, save_film, strip_jsonc
+from .config import film_lock, film_rc, film_tier, rc_str, read_film, save_film, strip_jsonc
 from .encoder import encode_can_resume
-from .quality import crf_kbps_at
 from .state import JobScanError, running_jobs
 
 QUEUE_TXT = paths.WORKROOT / "queue.txt"     # one film folder per line; can be edited while the queue runs
@@ -347,22 +345,23 @@ def _queue_after_add(a):
     print('queue started in a new window; it waits first for any job currently running')
 
 
-# ---------------------------------------------------------------- old encode and disk space
-def _queue_archive_old(dd, cfg):
+# ---------------------------------------------------------------- the encode that is replaced
+def archive_finished(cfg, d):
     """The film already has a final .mkv: move the old encode to old_<rc>/ so the new one does not overwrite it.
+    Returns that folder, or None without a final. Call it only when the checks of the new encode have passed.
 
     All or nothing: when one file is in use, the ones already moved go back."""
-    fin = dd / (cfg["name"] + ".mkv")
+    fin = d / (cfg["name"] + ".mkv")
     if not fin.is_file():
         return None
     old = None
     try:
-        ej = json.loads((dd / "encode.json").read_text(encoding="utf-8"))
+        ej = json.loads((d / "encode.json").read_text(encoding="utf-8"))
         old = ("crf" + num(ej["crf"])) if ej.get("rc") == "crf" and ej.get("crf") is not None else \
               ("%dk" % int(ej["bitrate"])) if ej.get("bitrate") else None
     except Exception:
         pass
-    dst = dd / ("old_" + (old or datetime.now().strftime("%Y%m%d-%H%M")))
+    dst = d / ("old_" + (old or datetime.now().strftime("%Y%m%d-%H%M")))
     k = 2
     while dst.exists():
         dst = dst.with_name(dst.name.split("~")[0] + "~%d" % k)
@@ -370,7 +369,7 @@ def _queue_archive_old(dd, cfg):
     dst.mkdir()
     moved = []
     try:
-        for f in [fin] + [dd / x for x in ("encode.json", "descriere.txt", "x264.log", "x265.log")]:
+        for f in [fin] + [d / x for x in ("encode.json", "descriere.txt", "x264.log", "x265.log")]:
             if f.is_file():
                 f.rename(dst / f.name)
                 moved.append(f)
@@ -384,70 +383,20 @@ def _queue_archive_old(dd, cfg):
     return dst
 
 
-def _seconds(cfg):
-    return float((cfg.get("info") or {}).get("frames") or 0) / (fps_float(cfg) or 24.0)
+def restore_archived(folder, d):
+    """Undo archive_finished for an encode that stopped before its encoder started."""
+    for f in list(folder.iterdir()):
+        os.replace(f, d / f.name)
+    folder.rmdir()
 
 
-def estimate_video_bytes(cfg, d, crf=None):
-    """Size of the encoded video: the target bitrate, else the film's own tests, else finished films of the
-    same codec and tier (the larger ones), else 60% of the source. Never more than a source of the same size."""
-    codec, tier = cfg.get("codec", "x265"), film_tier(cfg)
-    rc = film_rc(cfg, crf=crf)
-    kbps = None
-    if rc[0] == "2pass":
-        kbps = rc[1]
-    else:
-        points = _read_json(Path(d) / "tests" / "crf_points.json")
-        points = (points.get("points") or []) if isinstance(points, dict) else []
-        try:
-            kbps = crf_kbps_at(points, codec, rc[1]) if points else None
-        except Exception:
-            kbps = None
-        if kbps:
-            kbps *= 1.1
-        else:
-            seen = []
-            for p in paths.WORKROOT.glob("*/encode.json"):
-                stats = _read_json(p)
-                stats = (stats.get("stats") or {}) if isinstance(stats, dict) and stats.get("finished") else {}
-                try:
-                    other = read_film(p.parent)
-                    if stats.get("kbps") and (other.get("codec", "x265"), film_tier(other)) == (codec, tier):
-                        seen.append(float(stats["kbps"]))
-                except Exception:
-                    continue
-            if seen:
-                kbps = sorted(seen)[int(0.75 * (len(seen) - 1) + 0.5)]
-    try:
-        source = Path(cfg.get("source") or "").stat().st_size
-    except OSError:
-        source = 0
-    size = (kbps * 125 * _seconds(cfg)) if kbps else 0.6 * source
-    return min(size, source) if source else size
-
-
-def queue_space_problem(cfg, d, crf=None, resume=False):
-    """Why this encode would fill the disk, or None. Counts the video twice: the stream and the final .mkv
-    (once when the finished stream is reused)."""
-    try:
-        free = shutil.disk_usage(str(d)).free
-    except OSError:
-        return None
-    video = estimate_video_bytes(cfg, d, crf)
-    audio = sum((float(e.get("bitrate") or 0) or 1500) * 125 * _seconds(cfg)
-                for e in cfg.get("audio") or [] if e.get("engine") not in ("skip", "manual") and not e.get("done"))
-    need = (1 if resume else 2) * video + 2 * audio + 2 ** 30
-    if not resume and (cfg.get("video") or {}).get("bake"):
+def _encoder_started(d, since):
+    """Did an encoder write its log after this time? From then on the old stream is gone."""
+    for name in ("x264.log", "x265.log", "x264.pass1.log", "x265.pass1.log"):
         with contextlib.suppress(OSError):
-            need = max(need, Path(cfg["source"]).stat().st_size * 6826 / 3000)   # as in film check
-    for name in () if resume else ("video.264", "video.hevc", "video_dv.hevc", "out.hevc"):
-        with contextlib.suppress(OSError):
-            free += (Path(d) / name).stat().st_size   # overwritten by the new encode
-    if free >= need:
-        return None
-    return "not enough space on %s: %.1f GB free, the encode needs about %.0f GB" % (
-        Path(d).drive or d, free / 2 ** 30, need / 2 ** 30)
-
+            if (d / name).stat().st_mtime >= since - 2:
+                return True
+    return False
 
 # ---------------------------------------------------------------- commands that edit the queue
 def queue_test_line(d, mode, value, variants=(), chunks=None, resample=False):
@@ -495,11 +444,9 @@ def _queue_add_film(x, crf=None):
         cfg = read_film(dd)
     if any(_same_entry(str(dd), y) for y in _queue_read()):
         return   # already waiting, or encoding right now: leave its files alone
-    # A finished video that still matches is reused (only audio and mux run again), so it stays in place.
-    arch = None if encode_can_resume(cfg, dd) else _queue_archive_old(dd, cfg)
-    if arch:
-        print("%s: old encode moved to %s (so it isn't overwritten)" % (dd.name, arch.name))
     queue_add(dd)
+    if (dd / (cfg["name"] + ".mkv")).is_file() and not encode_can_resume(cfg, dd):
+        print("%s: the finished encode stays until the new one starts, then it moves to an old_ folder" % dd.name)
 
 
 def _queue_add_mux(x):
@@ -881,7 +828,7 @@ def _queue_entry(a, steps, raw, log):
         if not (dd / (name + ".mkv")).is_file():
             if not encode_can_resume(cfg, dd):
                 return name, "the video is not encoded with the present settings; add the encode to the queue"
-            return name, _queue_child("encode", ["encode", "--dir", str(dd)], dd, log)
+            return name, _queue_child("encode", ["encode", "--dir", str(dd), "--reuse-only"], dd, log)
         return name, _queue_child("mux", ["mux", "--dir", str(dd), "--no-ask"], dd, log)
 
     if spec is not None:
@@ -895,18 +842,18 @@ def _queue_entry(a, steps, raw, log):
         log('  tests: %s' % _queue_test_summary(spec))
         return name + " [tests]", _queue_child("test", cmd, dd, log)
 
+    arch = None
     if "encode" in steps:
-        resume = encode_can_resume(cfg, dd, crf=a.crf, preset=a.preset)
-        # Before archiving: a film that cannot be encoded keeps its old final in place.
-        reason = None if getattr(a, "limit", None) else queue_space_problem(cfg, dd, a.crf, bool(resume))
-        if reason:
-            log('ERROR: %s: %s' % (dd.name, reason))
-            return name, reason
-        arch = None if resume else _queue_archive_old(dd, cfg)
-        if resume:
+        if encode_can_resume(cfg, dd, crf=a.crf, preset=a.preset):
             log('  the video is already encoded with these settings: continuing with audio and mux')
-        if arch:
+        elif (dd / (name + ".mkv")).is_file():
+            # film encode makes the same checks, but by then the old final would be gone from the folder.
+            reason = None if os.environ.get("FILM_SKIP_CHECK") == "1" else _queue_check(dd, log)
+            if reason:
+                return name, reason
+            arch = archive_finished(cfg, dd)
             log('  already had a final .mkv: old encode moved to %s' % arch.name)
+    started = time.time()
     for step in steps:
         cmd = [step, "--dir", str(dd)]
         if step == "encode":
@@ -918,8 +865,29 @@ def _queue_entry(a, steps, raw, log):
                 cmd += ["--limit", str(a.limit)]
         reason = _queue_child(step, cmd, dd, log)
         if reason:
+            if step == "encode" and arch and not _encoder_started(dd, started):
+                try:
+                    restore_archived(arch, dd)
+                    log('  nothing was encoded: the old encode was put back')
+                except OSError as exc:
+                    log('  nothing was encoded, but the old encode could not be put back from %s: %s' % (arch.name, exc))
             return name, reason
     return name, None
+
+
+def _queue_check(dd, log):
+    """Run film check, which also counts the disk space; None when the film can be encoded, else why not."""
+    r = subprocess.run([sys.executable, str(paths.ENTRY), "check", "--dir", str(dd)], stdout=subprocess.PIPE,
+                       text=True, encoding="utf-8", errors="replace")
+    said = (r.stdout or "").strip()
+    if said:
+        print(said, flush=True)
+    if r.returncode == 0:
+        return None
+    errors = [line[7:].strip() for line in said.splitlines() if line.startswith("ERROR: ")]
+    reason = "film check: %s" % ("; ".join(errors)[:300] or "exit code %d" % r.returncode)
+    log('ERROR: %s: %s' % (dd.name, reason))
+    return reason
 
 
 def _queue_child(step, args, dd, log):
