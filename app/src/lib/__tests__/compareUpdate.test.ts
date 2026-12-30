@@ -80,6 +80,7 @@ describe("per-film comparison history", () => {
   it("summarizes stored extra lines with their synced offsets", () => {
     expect(compareExtraSummary("F:\\Alt.mkv|AltGroup|+12")).toBe("AltGroup · +12");
     expect(compareExtraSummary("F:\\Alt.mkv|DON | 313")).toBe("DON · 313");
+    expect(compareExtraSummary("F:\\Alt.mkv|1080|+0")).toBe("1080");
     expect(compareExtraSummary("F:\\Alt.mkv|jus (WEB-DL) |")).toBe("jus (WEB-DL)");
     expect(compareExtraSummary("F:\\Downloads\\Alt.mkv")).toBe("Alt.mkv");
     expect(compareExtraSummary("F:\\Alt.mkv|aBD @460=512|-722")).toBe("aBD · -722 · 1 sync point");
@@ -104,6 +105,12 @@ describe("compare rows", () => {
       "F:\\a.mkv|aBD @460=512 @900=990|-722",
     ],
     ["F:\\a.mkv|@460=512", { path: "F:\\a.mkv", label: "", offset: 0, points: [{ frame: 460, seen: 512 }] }, "F:\\a.mkv|@460=512"],
+    ["F:\\a.mkv|1080", { path: "F:\\a.mkv", label: "1080", offset: 0, points: [] }, "F:\\a.mkv|1080|+0"],
+    ["F:\\a.mkv|1080|+0", { path: "F:\\a.mkv", label: "1080", offset: 0, points: [] }, "F:\\a.mkv|1080|+0"],
+    ["F:\\a.mkv|1080|-3", { path: "F:\\a.mkv", label: "1080", offset: -3, points: [] }, "F:\\a.mkv|1080|-3"],
+    ["F:\\a.mkv|+5|+0", { path: "F:\\a.mkv", label: "+5", offset: 0, points: [] }, "F:\\a.mkv|+5|+0"],
+    ["F:\\a.mkv|1080p", { path: "F:\\a.mkv", label: "1080p", offset: 0, points: [] }, "F:\\a.mkv|1080p"],
+    ["F:\\a.mkv|Alt|0", { path: "F:\\a.mkv", label: "Alt", offset: 0, points: [] }, "F:\\a.mkv|Alt"],
     ["F:\\a.mkv|LK@GRPB", { path: "F:\\a.mkv", label: "LK@GRPB", offset: 0, points: [] }, "F:\\a.mkv|LK@GRPB"],
   ])("%s", (line, row, text) => {
     expect(parseExtraLine(line)).toEqual(row);

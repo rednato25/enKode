@@ -109,14 +109,7 @@ function CompareRow({ file, onChange, onRemove }: CompareRowProps) {
         <span className="cmppath mono" title={file.path}>
           {fileName(file.path)}
         </span>
-        <input
-          className="dinput"
-          value={file.label}
-          aria-label={`Name for ${fileName(file.path)}`}
-          placeholder="Name on image"
-          spellCheck={false}
-          onChange={(event) => onChange({ label: event.target.value.replace(/\|/g, "") })}
-        />
+        <LabelInput value={file.label} label={`Name for ${fileName(file.path)}`} onChange={(label) => onChange({ label })} />
         <span className="cmpoffset" role="group" aria-label={`Offset of ${name} in frames`}>
           <button type="button" className="diconbtn" aria-label={`${name}: one frame less`} onClick={() => onChange({ offset: file.offset - 1 })}>
             <Icon name="minus" size={12} />
@@ -205,6 +198,26 @@ function SyncPoints({ id, name, points, onChange }: { id: string; name: string; 
         <span className="dhint">Press Ctrl+R in VSView before you look for the next one.</span>
       </div>
     </div>
+  );
+}
+
+/** Shows what is typed: the line it is written to does not keep the space before the next word. */
+function LabelInput({ value, label, onChange }: { value: string; label: string; onChange: (value: string) => void }) {
+  const [typed, setTyped] = useState<string | null>(null);
+  return (
+    <input
+      className="dinput"
+      value={typed !== null && typed.trim() === value ? typed : value}
+      aria-label={label}
+      placeholder="Name on image"
+      spellCheck={false}
+      onChange={(event) => {
+        const name = event.target.value.replace(/\|/g, "");
+        setTyped(name);
+        onChange(name);
+      }}
+      onBlur={() => setTyped(null)}
+    />
   );
 }
 
