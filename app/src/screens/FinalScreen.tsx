@@ -1,12 +1,11 @@
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
-import type { Film } from "../data/types";
+import type { Film, TabKey } from "../data/types";
 import { ChecksSection } from "../components/final/ChecksSection";
 import { CompareSection } from "../components/final/CompareSection";
 import { MoreSection } from "../components/final/MoreSection";
-import { QualityReport } from "../components/QualityReport";
 import { ReleaseBar } from "../components/final/ReleaseBar";
+import { ReleaseFacts } from "../components/final/ReleaseFacts";
 import { ReleaseStatus } from "../components/final/ReleaseStatus";
-import { TagsSection } from "../components/final/TagsSection";
 import { ToolsSection } from "../components/final/ToolsSection";
 import { DescriptionSection } from "../components/description/DescriptionSection";
 import { useDescription } from "../components/description/useDescription";
@@ -37,12 +36,13 @@ interface FinalScreenProps {
   busy: boolean;
   blockedReason?: string;
   compareRunning?: boolean;
-  paths: Pick<BridgeSettings, "python" | "filmPy" | "tmdbApiKey" | "tvdbApiKey">;
+  paths: Pick<BridgeSettings, "python" | "filmPy">;
   engineFeatures: readonly string[];
   onRun: (action: FinalActionKey, options?: FinalRunOptions) => void;
   onUpdateCompare?: (extras: string[], baked: boolean) => Promise<{ ok: boolean; error?: string }>;
   onPreviewDeinterlace?: () => void;
-  onSaveTags: (pairs: string[]) => Promise<boolean>;
+  /** IDs are edited on Mux, the full quality report is on Encode. */
+  onOpenTab: (tab: TabKey) => void;
   /** A description was written, for the copy in the tracker. */
   onDescriptionSaved: (filmDirs: string[], text: string) => void;
   onOpenFilm: (filmId: string) => void;
@@ -72,7 +72,7 @@ export function FinalScreen({
   onRun,
   onUpdateCompare,
   onPreviewDeinterlace,
-  onSaveTags,
+  onOpenTab,
   onDescriptionSaved,
   onOpenFilm,
 }: FinalScreenProps) {
@@ -112,23 +112,8 @@ export function FinalScreen({
           onPreviewDeinterlace={onPreviewDeinterlace}
         />
       </Section>
-      {film.encodeResult ? (
-        <Section id="quality" title="Encode quality">
-          <QualityReport film={film} />
-        </Section>
-      ) : null}
+      <ReleaseFacts {...locks} onOpenTab={onOpenTab} />
       <MoreSection film={film}>
-      <Section id="tags" title="Tags">
-        <TagsSection
-          film={film}
-          busy={busy}
-          blockedReason={blockedReason}
-          apiKey={paths.tmdbApiKey}
-          tvdbApiKey={paths.tvdbApiKey}
-          onSave={onSaveTags}
-          onApply={() => onRun("tags")}
-        />
-      </Section>
       <Section id="checks" title="Quality checks">
         <ChecksSection {...locks} />
       </Section>

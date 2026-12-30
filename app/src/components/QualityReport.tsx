@@ -109,20 +109,15 @@ export function QualityReport({ film }: { film: Film }) {
         </div>
       ) : null}
 
-      <div className="quality-vmaf">
-        <b>Final VMAF</b>
-        {report.vmaf ? (
-          <>
-            <span>
-              Mean <b>{report.vmaf.mean.toFixed(2)}</b>, 5% low <b>{report.vmaf.p5.toFixed(2)}</b>, minimum{" "}
-              <b>{report.vmaf.min.toFixed(2)}</b>.
-            </span>
-            {report.vmafStale ? <span className="quality-stale">Measured on an older final; measure it again for the current one.</span> : null}
-          </>
-        ) : (
-          <span className="note">Not measured. Use Measure VMAF under Quality checks; the full film takes a long time.</span>
-        )}
-      </div>
+      {report.vmaf ? (
+        <div className="quality-vmaf">
+          <b>Final VMAF</b>
+          <span>
+            Mean <b>{report.vmaf.mean.toFixed(2)}</b>, 5% low <b>{report.vmaf.p5.toFixed(2)}</b>, minimum <b>{report.vmaf.min.toFixed(2)}</b>.
+          </span>
+          {report.vmafStale ? <span className="quality-stale">Measured on an older final; measure it again for the current one.</span> : null}
+        </div>
+      ) : null}
     </div>
   );
 }
