@@ -243,7 +243,8 @@
 
 /* ---------- table ---------- */
 .tablecard {
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   background: rgba(255, 255, 255, 0.012);
@@ -637,7 +638,7 @@
 .seg {
   display: flex;
   gap: 2px;
-  padding: 3px;
+  padding: 2px;
   border: 1px solid var(--line2);
   border-radius: var(--radius-field);
   background: rgba(0, 0, 0, 0.26);
@@ -650,7 +651,7 @@
 
 .seg button {
   flex: 1;
-  padding: 5px 10px;
+  padding: 4px 10px;
   border-radius: 7px;
   color: var(--muted);
   font-size: 12px;

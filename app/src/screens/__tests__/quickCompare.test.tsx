@@ -30,13 +30,13 @@ describe("Try other settings", () => {
     const user = userEvent.setup();
     const actions = panel();
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Compare" }).disabled).toBe(true);
-    await user.click(screen.getByRole("button", { name: "Add the usual three" }));
+    await user.click(screen.getByRole("button", { name: "Add 3 common changes" }));
     await user.click(screen.getByRole("button", { name: "Remove psy1.1" }));
     await user.click(screen.getByRole("button", { name: "Compare" }));
     expect(actions.onRun).toHaveBeenCalledWith(["aq0.7:aq-strength=0.7", "ip1.25-pb1.15:ipratio=1.25;pbratio=1.15"]);
     cleanup();
     const waiting = panel({ blockedReason: "Encoding.", disabled: true });
-    await user.click(screen.getByRole("button", { name: "Add the usual three" }));
+    await user.click(screen.getByRole("button", { name: "Add 3 common changes" }));
     await user.click(screen.getByRole("button", { name: "Queue comparison" }));
     expect(waiting.onQueue).toHaveBeenCalledTimes(1);
     expect(waiting.onRun).not.toHaveBeenCalled();
@@ -45,11 +45,20 @@ describe("Try other settings", () => {
   it("tries the same list at every CRF of the tests", async () => {
     const user = userEvent.setup();
     const actions = panel();
-    await user.click(screen.getByRole("button", { name: "Add the usual three" }));
-    await user.click(screen.getByRole("button", { name: "At every CRF below" }));
+    await user.click(screen.getByRole("button", { name: "Add 3 common changes" }));
+    await user.click(screen.getByRole("button", { name: "With the CRF tests" }));
     await user.click(screen.getByRole("button", { name: "Compare" }));
     expect(actions.onRunTests).toHaveBeenCalledWith("17,18", expect.arrayContaining(["aq0.7:aq-strength=0.7"]), "crf");
     expect(actions.onRun).not.toHaveBeenCalled();
+  });
+
+  it("keeps the list while another tab is open", async () => {
+    const user = userEvent.setup();
+    panel();
+    await user.click(screen.getByRole("button", { name: "Add 3 common changes" }));
+    cleanup();
+    panel();
+    expect(screen.getByRole("button", { name: "Remove psy1.1" })).toBeTruthy();
   });
 
   it("needs no name for your own settings", async () => {
@@ -74,7 +83,7 @@ describe("Try other settings", () => {
     const user = userEvent.setup();
     const actions = panel();
     expect(within(screen.getByRole("table")).getByText("Better")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Use for this film" }));
+    await user.click(screen.getByRole("button", { name: "Use aq-strength=0.7 for this film" }));
     await user.click(screen.getByRole("button", { name: "Make default" }));
     expect(actions.onUse).toHaveBeenCalledWith(row);
     expect(actions.onMakeDefault).toHaveBeenCalledWith(row);
@@ -83,6 +92,6 @@ describe("Try other settings", () => {
   it("says when the film has other settings now", () => {
     panel({}, { ...film, quickCompare: { ...film.quickCompare!, current: false } });
     expect(screen.getByRole("status").textContent).toContain("other settings now");
-    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Use for this film" }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Use aq-strength=0.7 for this film" }).disabled).toBe(true);
   });
 });

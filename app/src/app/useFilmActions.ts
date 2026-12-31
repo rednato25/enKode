@@ -108,7 +108,8 @@ export function useFilmActions({
 
     const openCompareScript = () => {
       const files = new Set((film?.testFiles ?? []).map((file) => file.toLowerCase()));
-      if (files.has("compare_files.vpy")) openScript("tests", "compare_files.vpy");
+      // Through the engine, which first renews the script: the ones in older films are copies of an old version.
+      if (files.has("compare_files.vpy")) preview("Open the tests in VSView", (path) => ["view", "tests/compare_files.vpy", "--dir", path]);
       else openScript("video.vpy");
     };
 
@@ -122,7 +123,8 @@ export function useFilmActions({
     const runFinal = (action: FinalActionKey, options?: FinalRunOptions) => {
       const command = film ? finalCommand(film, action, options) : null;
       if (!film || !command) return;
-      if (action === "compare") void startCompare(film, command.args);
+      // The log would cover the offsets just when they are needed; a failure opens it by itself.
+      if (action === "compare") void startCompare(film, command.args, { log: false });
       else void startAction(command.label, "final", command.args);
     };
 
@@ -165,7 +167,7 @@ export function useFilmActions({
         start("Run tests", "test", (path) => runTestsArgs(path, value, variants, mode, sample)),
       runQuickCompare: (variants: string[]) =>
         start("Compare settings", "test", (path) => quickCompareArgs(path, variants)),
-      openQuickCompare: () => openScript("tests", "quick", "compare_files.vpy"),
+      openQuickCompare: () => preview("Open the comparison in VSView", (path) => ["view", "tests/quick/compare_files.vpy", "--dir", path]),
       /** The CRF stays: it is chosen from the tests of the new settings. */
       applyQuickSettings: (row: QuickRow) =>
         save("Use these settings", (path) =>

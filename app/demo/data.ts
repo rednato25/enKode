@@ -365,7 +365,19 @@ fake.films = [
       ...tests([[18, 23110, 17.5, 18.7, 20.6, 95.4, 92.2], [19, 19880, 18.5, 19.8, 21.6, 94.7, 91.3]], 18.7, 20842, 33_600),
       rootFiles: ["chapters.xml", "film.json", "plan.txt", "video.vpy", "compare.vpy", `${FRIDAY}.mkv`],
     },
-    state: { encode: friday.encode, final_freshness: friday.fresh },
+    state: {
+      encode: friday.encode,
+      final_freshness: friday.fresh,
+      compare: {
+        baked: false,
+        labels: true,
+        extra: [
+          "F:\\Downloads\\His.Girl.Friday.1940.1080p.BluRay.x264-GRPA.mkv|GRPA|+1881",
+          "F:\\Downloads\\His.Girl.Friday.1940.Criterion.1080p.BluRay.x264-GRPB.mkv|GRPB ^2,-1|-98",
+          "F:\\Downloads\\His.Girl.Friday.1940.1080p.WEB-DL.H.264-GRPC.mkv|GRPC @46000=46120",
+        ],
+      },
+    },
   }),
   film({
     folder: DETOUR,
@@ -466,6 +478,7 @@ fake.engineFeatures = [
   "suggest_names",
   "newbatch_plan",
   "queue_tests_on_create",
+  "compare_align",
   "quick_compare",
   "encoder_defaults",
   "copy_settings",

@@ -68,3 +68,5 @@ Tool updates: the app holds `.tool-update.lock` next to `film.py` while it repla
 Queue space: `film queue-space --json` goes through the queue in order. What a film leaves on its drive (video, audio, final) counts for the ones after it; `short` is the first entry that does not fit. `film queue retry` puts an entry whose video is finished right after the running one.
 
 Weakest places: `film vmaf` stores the twelve lowest frames of the final, at least two seconds apart; `film worst --final` opens them next to the picture the encoder got. `film queue restore POSITION LINE` puts a removed entry back. `film.json.bak` is the version before the last save.
+
+Aligning a comparison: `film compare --align` runs `compare_tool.py --align`, which lets `vs/align_find.py` look at the pictures: 72 frames at six places of the film give the frame offset (and sync points where it changes), nine frames give the move and the stretch in pixels, and a second look checks the result. An extra file is written `path|Name @frame=seen ^right,down,wider,higher|+N`; a file shown pixel for pixel is only moved by whole pixels. `tests/compare_files.vpy` only runs the script in `vs/`.

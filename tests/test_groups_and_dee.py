@@ -85,12 +85,11 @@ class Tools(unittest.TestCase):
     def test_the_compare_script_knows_where_its_helper_is(self):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertTrue(compare.refresh_compare_script(tmp))
-            text = (Path(tmp) / "compare_files.vpy").read_text(encoding="utf-8")
-            line = next(x for x in text.splitlines() if x.startswith("sys.path.insert"))
-            self.assertIn(json.dumps(str(paths.ENGINE_DIR / "vs"))[1:-1].replace("\\\\", "\\").split("\\")[-1], line)
-            scope = {"sys": types.SimpleNamespace(path=[])}
-            exec(line, scope)  # noqa: S102 - the line this engine just wrote
-            self.assertEqual(Path(scope["sys"].path[0]), paths.ENGINE_DIR / "vs")
+            script = Path(tmp) / "compare_files.vpy"
+            with mock.patch("runpy.run_path") as ran:
+                exec(compile(script.read_text(encoding="utf-8"), str(script), "exec"), {"__file__": str(script)})  # noqa: S102
+            self.assertEqual(Path(ran.call_args.args[0]), paths.ENGINE_DIR / "vs" / "compare_files.vpy")
+            self.assertEqual(ran.call_args.kwargs["init_globals"], {"FOLDER": Path(tmp).resolve()})
             self.assertFalse(compare.refresh_compare_script(tmp))
 
 

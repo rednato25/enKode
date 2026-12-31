@@ -94,13 +94,14 @@ export function muxArgs(filmDir: string, pgs: boolean | null = null): string[] {
 
 export function compareArgs(
   filmDir: string,
-  options: { extras?: readonly string[]; baked?: boolean; update?: boolean; reupscaled?: boolean },
+  options: { extras?: readonly string[]; baked?: boolean; update?: boolean; align?: boolean; reupscaled?: boolean },
 ): string[] {
   if (options.reupscaled) return ["reupscaled", "--dir", filmDir];
   return [
     "compare",
     "--no-ask",
     ...(options.update ? ["--update"] : []),
+    ...(options.align ? ["--align"] : []),
     ...(options.baked ? ["--baked"] : []),
     ...(options.extras ?? []).map((extra) => extra.trim()).filter(Boolean),
     "--dir",

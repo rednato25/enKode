@@ -20,29 +20,82 @@ export interface CompareFile {
   offset: number;
   /** For a release with other cuts; written after the name as `@frame=seen`. */
   points: SyncPoint[];
+  /** For a release whose picture lies elsewhere; written after the name as `^x,y` or `^x,y,wider,higher`. */
+  place: Place;
 }
+
+/** Pixels of the comparison: right, down, wider, higher. */
+export type Place = [number, number, number, number];
+export const NO_PLACE: Place = [0, 0, 0, 0];
+
+/** "2 px right, 1 px up", empty when the file lies where its size says. */
+export function placeText([x, y, wider, higher]: Place): string {
+  const part = (value: number, more: string, less: string) => (value ? `${Math.abs(value)} px ${value > 0 ? more : less}` : "");
+  return [part(x, "right", "left"), part(y, "down", "up"), part(wider, "wider", "narrower"), part(higher, "higher", "lower")]
+    .filter(Boolean)
+    .join(", ");
+}
+
+/** What the engine takes for a file: a full path, not some word that was typed. */
+export const looksLikePath = (text: string) => /[\\/]/.test(text);
+
+/** The answer of `film compare --align` for one file. */
+export interface AlignedFile {
+  line: string;
+  /** Why it could not be aligned; empty when it was. */
+  problem: string;
+}
+
+/** Reads the result out of the log of `film compare --align`. */
+export function alignedFiles(log: string): AlignedFile[] | null {
+  const line = log.split(/\r?\n/).filter((text) => text.startsWith("ALIGNED [")).pop();
+  try {
+    return line ? (JSON.parse(line.slice(8)) as AlignedFile[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Files the engine left out because they are gone. */
+export const missingFiles = (log: string): string[] =>
+  [...log.matchAll(/^WARNING: not there any more, left out: (.+)$/gm)].map((match) => match[1].trim());
+
+export interface CompareUpdate {
+  ok: boolean;
+  error?: string;
+  aligned?: AlignedFile[];
+  missing?: string[];
+}
+
+/** Rewrites compare.vpy; `align` measures frames and position first. */
+export type UpdateCompare = (extras: string[], baked: boolean, align?: boolean) => Promise<CompareUpdate>;
 
 /** `path|Name @frame=seen|+N` as a row; all but the path are optional. */
 export function parseExtraLine(line: string): CompareFile {
   const [path = "", ...rest] = line.split("|").map((part) => part.trim());
   const offset = extraOffset(line);
   if (offset !== null && rest.length) rest.pop();
-  const { label, points } = splitSyncPoints(rest.join("|"));
-  return { path: path.replace(/^"|"$/g, ""), label, offset: offset ?? 0, points };
+  const { label, points, place } = splitMoves(rest.join("|"));
+  return { path: path.replace(/^"|"$/g, ""), label, offset: offset ?? 0, points, place };
 }
 
-function splitSyncPoints(text: string): { label: string; points: SyncPoint[] } {
-  const match = text.match(/^(.*?)((?:\s*@\d+=\d+)+)$/);
-  if (!match) return { label: text, points: [] };
+const NUMBER = String.raw`[-+]?\d+(?:\.\d+)?`;
+const MOVES = new RegExp(String.raw`^(.*?)((?:\s*(?:@\d+=\d+|\^${NUMBER}(?:,${NUMBER}){1,3}))+)$`);
+
+function splitMoves(text: string): { label: string; points: SyncPoint[]; place: Place } {
+  const match = text.match(MOVES);
+  if (!match) return { label: text, points: [], place: NO_PLACE };
   const points = [...match[2].matchAll(/@(\d+)=(\d+)/g)].map((point) => ({
     frame: Number(point[1]),
     seen: Number(point[2]),
   }));
-  return { label: match[1].trim(), points };
+  const [x = 0, y = 0, wider = 0, higher = 0] = (/\^([-+\d.,]+)/.exec(match[2])?.[1] ?? "").split(",").map((part) => Number(part) || 0);
+  return { label: match[1].trim(), points, place: [x, y, wider, higher] };
 }
 
-export function formatExtraLine({ path, label, offset, points }: CompareFile): string {
-  const name = [label.trim(), ...points.map(({ frame, seen }) => `@${frame}=${seen}`)].filter(Boolean).join(" ");
+export function formatExtraLine({ path, label, offset, points, place }: CompareFile): string {
+  const moved = place.some(Boolean) ? `^${(place[2] || place[3] ? place : place.slice(0, 2)).join(",")}` : "";
+  const name = [label.trim(), ...points.map(({ frame, seen }) => `@${frame}=${seen}`), moved].filter(Boolean).join(" ");
   // A name that is a number needs its offset written, or it would be read as one.
   const written = offset || /^[+-]?\d+$/.test(name) ? `${offset >= 0 ? "+" : ""}${offset}` : "";
   return [path, name, written].filter(Boolean).join("|");
@@ -108,10 +161,10 @@ export function compareExtraSummary(line: string): string {
   const [pathPart, labelPart = "", ...offsetParts] = line.split("|");
   const filename =
     pathPart.trim().replace(/\\/g, "/").split("/").filter(Boolean).pop() ?? pathPart.trim();
-  const { label, points } = splitSyncPoints(labelPart.trim());
+  const { label, points, place } = splitMoves(labelPart.trim());
   const offset = offsetParts.join("|").trim().replace(/^[+-]?0+$/, "");
   const synced = points.length ? `${points.length} sync ${points.length === 1 ? "point" : "points"}` : "";
-  return [label || filename || "Extra", offset, synced].filter(Boolean).join(" · ");
+  return [label || filename || "Extra", offset, synced, placeText(place)].filter(Boolean).join(" · ");
 }
 
 /** Compact timestamp for the history rows; invalid values are shown unchanged. */

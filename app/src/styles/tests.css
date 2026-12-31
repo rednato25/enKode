@@ -36,14 +36,36 @@
   color: var(--text);
 }
 
+/* 16 px between groups, 8 px inside one */
 .testsbody {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-.testsbody .testbar {
-  margin: 4px 0 0;
+.testsbody > .testschoice,
+.testsbody > .testbar {
+  margin: 0 0 8px;
+}
+
+.testsbody > .testsfoot + .testbar {
+  margin-top: 12px;
+}
+
+.testbar-title {
+  margin: 0 4px 0 0;
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+/* The error gets its own line under the row, so that the buttons stay where they are. */
+.testbar .testlist {
+  display: contents;
+}
+
+.testbar .testlist-error {
+  order: 1;
 }
 
 .testsample {
@@ -167,7 +189,7 @@
 }
 
 .teststable td:last-child {
-  width: 116px;
+  width: 1%;
   padding-top: 5px;
   padding-bottom: 5px;
   font-family: var(--sans);
@@ -287,7 +309,7 @@
 
 .variantedit {
   display: grid;
-  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.5fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
   gap: 8px 10px;
   margin-bottom: 10px;
@@ -491,21 +513,6 @@
   line-height: 1.4;
 }
 
-.testbase {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 10px;
-  padding: 9px 14px;
-  border-bottom: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 11.5px;
-}
-
-.testbase b {
-  color: var(--text);
-  font-weight: 600;
-}
-
 .teststable .rowbadge {
   max-width: 260px;
   font-size: 11px;
@@ -516,8 +523,16 @@
   font-weight: 600;
 }
 
-.quickcompare > .note {
-  margin: 0;
+.quickcompare .quickhow {
+  margin-top: 6px;
+}
+
+/* The section is the card already. */
+.quickcompare .tablecard {
+  border-width: 1px 0 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
 }
 
 .quickcompare[open] > summary {

@@ -52,15 +52,16 @@ export function RatePanel({ film, films, value, onChange, onSubmit, disabled, ch
       });
     }
   }
+  const more: string[] = [];
   if (prediction && model && typed !== null && !bitrate) {
     const step = crfStep(model, typed);
-    facts.push({
-      label: "0.1 CRF",
-      value: `~${formatKbps(step)}`,
-      note: model.seconds ? `about ${formatSize(videoSizeMb(step, model.seconds))}` : undefined,
-    });
+    const size = model.seconds ? `, ${formatSize(videoSizeMb(step, model.seconds))}` : "";
+    more.push(`0.1 CRF is about ${formatKbps(step)}${size}.`);
   }
-  if (seconds !== null) facts.push({ label: "Encode time", value: `~${formatEstimate(seconds)}`, note: "like finished films" });
+  if (seconds !== null) more.push(`The encode takes about ${formatEstimate(seconds)}, like finished films.`);
+  const tested = model?.points.map((point) => point.crf) ?? [];
+  const [lowest, highest] = [Math.min(...tested), Math.max(...tested)];
+  const outside = !bitrate && tested.length > 1 && typed !== null && (typed < lowest - 0.5 || typed > highest + 0.5);
 
   return (
     <div className="ratepanel">
@@ -112,11 +113,16 @@ export function RatePanel({ film, films, value, onChange, onSubmit, disabled, ch
           ))}
         </dl>
       ) : null}
+      {!invalid && more.length ? <div className="ratepanel-more">{more.join(" ")}</div> : null}
       {!invalid && !bitrate && !model ? (
         <div className="ratepanel-note">
           {film.hasTests
             ? "The tests have no results table yet, so the bitrate is unknown. Build it on the Tests tab."
             : `No tests yet, so the bitrate is unknown. CRF ${savedRate(film) || "—"} is only the starting value.`}
+        </div>
+      ) : outside ? (
+        <div className="ratepanel-note is-warning" role="status">
+          Outside the tested CRFs ({lowest} to {highest}): these numbers are a rough guess. Test CRF {typed} to know them.
         </div>
       ) : range ? (
         <div className="ratepanel-note">

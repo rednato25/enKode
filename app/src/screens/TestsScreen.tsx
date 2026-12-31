@@ -15,7 +15,9 @@ import { testStep } from "../lib/filmStage";
 import type { SampleRequest } from "../lib/queue";
 import { encodeProgress, wholePercent } from "../lib/queueEstimate";
 import { formatEstimate } from "../lib/encodeEstimate";
-import { sampleText } from "../lib/testSample";
+import { keepTestDraft, testDraft } from "../lib/testDrafts";
+import { sampleSize, sampleText } from "../lib/testSample";
+import { filmTuneText } from "../lib/testSettings";
 import { useRebasedDraft } from "../lib/rebaseDraft";
 
 interface TestsScreenProps {
@@ -69,7 +71,11 @@ export function TestsScreen({
   onQueueEncode,
   onOpenQueue,
 }: TestsScreenProps) {
-  const [list, setList] = useState(() => (film.tests?.crfInput ?? film.testCrfInput ?? "").replace(/,\s*/g, ", "));
+  const [list, setListText] = useState(() => testDraft(film.id).list ?? (film.tests?.crfInput ?? film.testCrfInput ?? "").replace(/,\s*/g, ", "));
+  const setList = (next: string) => {
+    keepTestDraft(film.id, { list: next });
+    setListText(next);
+  };
   const [saving, setSaving] = useState(false);
   const bitrate = isBitrateFilm(film);
   const tests = film.tests;
@@ -102,6 +108,37 @@ export function TestsScreen({
     void work.finally(() => setSaving(false));
   };
   const applyCrf = (crf: number) => run(onUseCrf(String(crf)));
+
+  const settings = (
+    <OtherSettings
+      key={`settings-${film.id}`}
+      film={film}
+      quick={quick}
+      crfList={list}
+      disabled={locked}
+      blockedReason={blockedReason ?? (queue.running ? "The queue is running." : undefined)}
+      queueWorking={queue.working}
+      onRunTests={onRunTests}
+      onQueueTests={onQueueTests}
+    />
+  );
+  const bar = (
+    <TestRunBar
+      key="bar"
+      film={film}
+      list={list}
+      onList={setList}
+      autoSupported={autoSupported}
+      sampleSupported={sampleSupported}
+      disabled={busy}
+      blockedReason={blockedReason ?? (queue.running ? "The queue is running." : undefined)}
+      queueWorking={queue.working}
+      primary={!tests && !running && !encoded}
+      again={Boolean(tests)}
+      onRun={onRunTests}
+      onQueue={onQueueTests}
+    />
+  );
 
   return (
     <div className="testsbody">
@@ -156,31 +193,8 @@ export function TestsScreen({
         </section>
       ) : null}
 
-      <OtherSettings
-        key={film.id}
-        film={film}
-        quick={quick}
-        crfList={list}
-        disabled={locked}
-        blockedReason={blockedReason ?? (queue.running ? "The queue is running." : undefined)}
-        queueWorking={queue.working}
-        onRunTests={onRunTests}
-        onQueueTests={onQueueTests}
-      />
-      <TestRunBar
-        film={film}
-        list={list}
-        onList={setList}
-        autoSupported={autoSupported}
-        sampleSupported={sampleSupported}
-        disabled={busy}
-        blockedReason={blockedReason ?? (queue.running ? "The queue is running." : undefined)}
-        queueWorking={queue.working}
-        primary={!tests && !running && !encoded}
-        onRun={onRunTests}
-        onQueue={onQueueTests}
-      />
-
+      {/* First the settings and the tests, once there are results the results: the order in which they are used. */}
+      {tests ? null : [settings, bar]}
       {live ? (
         <div
           className="testsprogress"
@@ -214,7 +228,6 @@ export function TestsScreen({
           ) : null}
         </div>
       ) : null}
-
       {tests ? (
         <>
           <TestsTable
@@ -246,8 +259,9 @@ export function TestsScreen({
             </div>
           ) : null}
           <div className="testsfoot">
-            <span className="note">
-              {sampleText(film.testSample, film)} The numbers above the table are for the full film.
+            <span className="note" title={sampleText(film.testSample, film)}>
+              {sampleSize(film.testSample, film)}
+              {tests.rows.some((row) => row.variant && row.settings?.length) ? ` Film settings now: ${filmTuneText(film)}.` : null}
               {sampleSupported && film.testSample?.joined
                 ? " This sample is from an older version and lost some frames where its scenes meet; choose “cut again” before new tests."
                 : null}
@@ -274,11 +288,13 @@ export function TestsScreen({
       ) : running ? null : (
         <div className="testsempty">
           <p>
-            Tests encode short samples of this film and measure bitrate and VMAF. You choose the CRF from the results; nothing
-            starts on its own.
+            {bitrate
+              ? "Tests encode short samples of this film at its bitrate and measure VMAF. The bitrate stays as it is."
+              : "Tests encode short samples of this film and measure bitrate and VMAF. You choose the CRF from the results; nothing starts on its own."}
           </p>
         </div>
       )}
+      {tests ? [bar, settings] : null}
     </div>
   );
 }

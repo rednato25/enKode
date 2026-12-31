@@ -88,8 +88,6 @@
   margin: 0;
   color: var(--text);
   font-size: 18px;
-  letter-spacing: 0;
-  text-transform: none;
 }
 
 .setupcard > .form,

@@ -3,6 +3,8 @@ import { Button } from "../Button";
 export interface EncodeQueueState {
   /** 1-based position of this film's encode; null when it is not queued. */
   position: number | null;
+  /** The runner works on it now. */
+  active?: boolean;
   /** Jobs in the queue. */
   count: number;
   running: boolean;
@@ -28,14 +30,16 @@ export function EncodeActions({ queue, blockedReason, disabled, onStart, onQueue
     return (
       <div className="encodeactionsrow" role="status">
         <span className="queuednote">
-          <b>Queued, number {queue.position}.</b>{" "}
-          {queue.paused
-            ? "The queue is paused."
-            : !queue.running
-              ? "The queue is stopped."
-              : queue.position === 1
-                ? "It is next."
-                : ""}
+          <b>{queue.active ? "Encoding now." : `Queued, number ${queue.position}.`}</b>{" "}
+          {queue.active
+            ? "The CRF cannot change any more."
+            : queue.paused
+              ? "The queue is paused."
+              : !queue.running
+                ? "The queue is stopped."
+                : queue.position === 1
+                  ? "It is next."
+                  : ""}
         </span>
         <Button onClick={onOpenQueue}>Open queue</Button>
       </div>

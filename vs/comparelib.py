@@ -34,6 +34,10 @@ BESTSOURCE = _tool_path_value("bestsource", _plugin("bestsource.dll", "libbestso
 FFMS2 = _tool_path_value("ffms2", _plugin("ffms2/ffms2.dll", "ffms2/libffms2.so"))
 PLACEBO = _tool_path_value("placebo", _plugin("libvs_placebo.dll", "libvs_placebo.so"))
 
+def load_flags(_folder):
+    """Nothing any more. Copies of compare_files.vpy that enKode 0.12.1 and older left in tests folders call it."""
+
+
 def _vs():
     import vapoursynth as vs
     return vs

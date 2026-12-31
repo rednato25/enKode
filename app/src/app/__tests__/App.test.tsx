@@ -688,7 +688,56 @@ describe("comparisons", () => {
       "--dir",
       ALPHA_DIR,
     ]);
-    await waitFor(() => expect(screen.getByText(/compare.vpy updated/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/The script is updated/)).toBeTruthy());
+  });
+
+  it("goes on updating the script after another tab was open, or the app was started again", async () => {
+    fake.films[0].state.encode.final = true;
+    fake.films[0].state.compare = { baked: false, extra: ["F:\\alt.mkv|Alt|+12"], labels: true };
+    fake.exitFor = (args) => (args[0] === "compare" ? "0" : null);
+    const user = await renderApp();
+    await user.click(tab("Final"));
+    await advance(900);
+    expect(actionFor("compare")).toBeUndefined();       // nothing was changed yet
+    await user.click(screen.getByRole("button", { name: "Alt: one frame more" }));
+    await user.click(tab("Tests"));
+    await user.click(tab("Final"));
+    await advance(900);
+    expect(actionFor("compare", "--no-ask", "--update")?.args).toContain("F:\\alt.mkv|Alt|+13");
+  });
+
+  it("aligns the files from their pictures", async () => {
+    fake.engineFeatures = [...REQUIRED_FEATURES, "compare_align"];
+    fake.films[0].state.encode.final = true;
+    fake.films[0].state.compare = { baked: false, extra: ["F:\\a.mkv|A", "F:\\b.mkv|B"], labels: true };
+    fake.exitFor = (args) => (args[0] === "compare" ? "0" : null);
+    const log = `ALIGNED ${JSON.stringify([
+      { line: "F:\\a.mkv|A ^2,0|+5", problem: "" },
+      { line: "F:\\b.mkv|B", problem: "no matching pictures found; set the frames by hand" },
+    ])}`;
+    const user = await renderApp();
+    await user.click(tab("Final"));
+    fake.onStart = (action) => {
+      fake.logs[`E:\\logs\\${action.id}.log`] = log;
+    };
+    await user.click(screen.getByRole("button", { name: "Align automatically" }));
+    await advance(1200);
+    expect(actionFor("compare", "--no-ask", "--update")?.args).toContain("--align");
+    await waitFor(() => expect(screen.getByText(/^1 of 2 files are aligned/)).toBeTruthy());
+    expect(screen.getByLabelText<HTMLInputElement>("Offset of A").value).toBe("+5");
+    expect(screen.getByText("2 px right")).toBeTruthy();
+    expect(screen.getByText(/^Not aligned: no matching pictures/)).toBeTruthy();
+    await advance(900);
+    expect(fake.actions.filter((action) => action.args[0] === "compare")).toHaveLength(1);      // written already
+  });
+
+  it("does not cover the page with the log when VSView opens", async () => {
+    fake.films[0].state.encode.final = true;
+    const user = await renderApp();
+    await user.click(tab("Final"));
+    await user.click(screen.getByRole("button", { name: "Compare in VSView" }));
+    await waitFor(() => expect(actionFor("compare")).toBeTruthy());
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("runs the film comparison beside another job", async () => {

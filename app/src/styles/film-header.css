@@ -24,6 +24,7 @@
 }
 
 .screen-scroll {
+  position: relative;      /* text for screen readers must not leave it and make the page scroll */
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;

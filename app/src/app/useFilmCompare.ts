@@ -9,6 +9,7 @@ import {
 } from "../lib/bridge";
 import { ENGINE_LEGACY_WARNING } from "../lib/engine";
 import { errorText } from "../lib/errors";
+import { alignedFiles, missingFiles, type UpdateCompare } from "../lib/compareUpdate";
 import { normalizeActionLog } from "../lib/logText";
 import { isAnyModalOpen } from "../lib/modalStack";
 import type { BridgeSettings } from "../lib/settings";
@@ -204,8 +205,8 @@ export function useFilmCompare({
   );
 
   /** Rewrites compare.vpy in place, for VSView's reload. Not shown as a job. */
-  const updateScript = useCallback(
-    async (extras: string[], baked: boolean): Promise<{ ok: boolean; error?: string }> => {
+  const updateScript = useCallback<UpdateCompare>(
+    async (extras, baked, align = false) => {
       if (!IS_DESKTOP || !selectedFilm?.path) {
         return { ok: false, error: "Updating the compare script is available only in the desktop app." };
       }
@@ -222,14 +223,15 @@ export function useFilmCompare({
           paths.python,
           paths.filmPy,
           selectedFilm.path,
-          compareArgs(selectedFilm.path, { extras, baked, update: true }),
+          compareArgs(selectedFilm.path, { extras, baked, update: true, align }),
         );
-        const deadline = Date.now() + 60_000;
+        // A release that was never opened is indexed first, and new sync points are looked for in the pictures.
+        const deadline = Date.now() + (align ? 60 : 15) * 60_000;
         let exit: string | null = null;
         while (Date.now() < deadline) {
           exit = (await readActionExit(started.exitPath))?.trim() ?? null;
           if (exit !== null) break;
-          await wait(150);
+          await wait(align ? 500 : 150);
         }
         if (exit === null) {
           return { ok: false, error: "Updating compare.vpy is still running. Try again shortly." };
@@ -248,8 +250,9 @@ export function useFilmCompare({
               : `Could not update compare.vpy (exit ${exit}). Check the extra paths and offsets.`,
           };
         }
+        const said = (await readActionLog(started.logPath, 200).catch(() => null)) ?? "";
         await refreshWorkspace();
-        return { ok: true };
+        return { ok: true, missing: missingFiles(said), ...(align ? { aligned: alignedFiles(said) ?? [] } : {}) };
       } catch (caught) {
         return { ok: false, error: `Could not update compare.vpy: ${errorText(caught)}` };
       }

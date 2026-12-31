@@ -348,7 +348,9 @@ export function TrackerDialog({ workDir, films, foldersKnown, onOpenRelease, onC
                         {entry.title}
                         {entry.year ? ` (${entry.year})` : ""}
                       </span>
-                      <span className="trackerrowrelease">{entry.name}</span>
+                      <span className="trackerrowrelease" title={entry.name}>
+                        {entry.name}
+                      </span>
                       <span className="trackerrowmeta">{rowMeta(entry)}</span>
                     </button>
                   ))

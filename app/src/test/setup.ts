@@ -1,7 +1,9 @@
 import { cleanup } from "@testing-library/react";
 import { afterEach, beforeEach, vi } from "vitest";
 import { resetSubtitleSync } from "../lib/subtitleSyncSession";
+import { resetTestDrafts } from "../lib/testDrafts";
 import { forgetTmdbAnswers } from "../lib/tmdb";
+import { resetCompareDrafts } from "../components/final/CompareSection";
 import { resetFakeBridge } from "./fakeBridge";
 import { resetFakeTauri } from "./fakeTauri";
 
@@ -30,6 +32,8 @@ beforeEach(() => {
   resetFakeTauri();
   resetSubtitleSync();
   forgetTmdbAnswers();
+  resetTestDrafts();
+  resetCompareDrafts();
 });
 
 afterEach(() => {

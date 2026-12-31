@@ -24,6 +24,8 @@ interface TestRunBarProps {
   blockedReason?: string;
   queueWorking: boolean;
   primary: boolean;
+  /** There are results: these are more tests. */
+  again?: boolean;
   onRun: (value: string, variants: string[], mode: TestMode, sample?: SampleRequest) => void;
   onQueue: (value: string, variants: string[], mode: TestMode, sample?: SampleRequest) => void;
 }
@@ -39,6 +41,7 @@ export function TestRunBar({
   blockedReason,
   queueWorking,
   primary,
+  again = false,
   onRun,
   onQueue,
 }: TestRunBarProps) {
@@ -61,6 +64,7 @@ export function TestRunBar({
   return (
     <>
       <div className="testbar">
+        {again ? <h2 className="testbar-title">{bitrate ? "Test again" : "Test more CRFs"}</h2> : null}
         {bitrate ? (
           <span className="testbar-fixed">
             Tests at {value ? `${value} kb/s` : "no bitrate yet"}, two passes

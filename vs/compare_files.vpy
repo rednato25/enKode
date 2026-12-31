@@ -36,7 +36,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import comparelib as cl  # noqa: E402
 from vsview import set_output  # noqa: E402
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(globals().get("FOLDER") or Path(__file__).resolve().parent)        # the folder with the files
 LIST = HERE / "compare_files.txt"
 
 

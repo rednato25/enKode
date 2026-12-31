@@ -429,6 +429,8 @@ def main():
     cp.add_argument("--no-labels", action="store_true", help='no top-left text (name, frame, frame type)')
     cp.add_argument("--no-tonemap", action="store_true", help='raw HDR instead of tonemapped (default tonemapped)')
     cp.add_argument("--update", action="store_true", help='regenerate compare.vpy without opening VSView (press Ctrl+R in the open viewer)')
+    cp.add_argument("--align", action="store_true",
+                    help='find the frame offset and the position of the other files from their pictures first')
     cp.set_defaults(func=cmd_compare)
 
     la = sub.add_parser("link-add", parents=[common], help="save a slow.pics link in film.json -> links.slowpics[]")

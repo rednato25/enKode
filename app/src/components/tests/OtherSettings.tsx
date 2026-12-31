@@ -7,6 +7,7 @@ import { Button } from "../Button";
 import { Icon } from "../Icon";
 import { Segmented } from "../Segmented";
 import { MAX_VARIANTS, VariantEditor } from "./VariantEditor";
+import { keepTestDraft, testDraft } from "../../lib/testDrafts";
 import type { TestMode } from "./TestRunBar";
 
 export interface QuickCompareActions {
@@ -46,7 +47,11 @@ export function OtherSettings({
   onRunTests,
   onQueueTests,
 }: OtherSettingsProps) {
-  const [variants, setVariants] = useState<string[]>([]);
+  const [variants, setList] = useState<string[]>(() => testDraft(film.id).variants ?? []);
+  const setVariants = (next: string[]) => {
+    keepTestDraft(film.id, { variants: next });
+    setList(next);
+  };
   const [how, setHow] = useState<keyof typeof HOW>(quick ? "same" : "crf");
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -59,11 +64,10 @@ export function OtherSettings({
   const waits = Boolean(blockedReason);
   const tooMany = variants.length > max;
   const ready = variants.length > 0 && !tooMany && !queueWorking && (waits || !disabled) && (how === "same" || Boolean(value));
-  const add = (specs: readonly string[]) =>
-    setVariants((current) => {
-      const names = new Set(current.map((item) => item.split(":")[0]));
-      return [...current, ...specs.filter((item) => !names.has(item.split(":")[0]))].slice(0, max);
-    });
+  const add = (specs: readonly string[]) => {
+    const names = new Set(variants.map((item) => item.split(":")[0]));
+    setVariants([...variants, ...specs.filter((item) => !names.has(item.split(":")[0]))].slice(0, max));
+  };
   const start = () => {
     if (how === "same") (waits ? quick?.onQueue : quick?.onRun)?.(variants);
     else if (value) (waits ? onQueueTests : onRunTests)(value, variants, bitrate ? "bitrate" : "crf");
@@ -94,7 +98,7 @@ export function OtherSettings({
             <button
               type="button"
               aria-label={`Remove ${variant.split(":")[0]}`}
-              onClick={() => setVariants((current) => current.filter((item) => item !== variant))}
+              onClick={() => setVariants(variants.filter((item) => item !== variant))}
             >
               <Icon name="close" size={11} strokeWidth={2} />
             </button>
@@ -106,7 +110,7 @@ export function OtherSettings({
           title="Lower AQ, more psy, better B-frames: one change each."
           onClick={() => add(usualVariants(film))}
         >
-          Add the usual three
+          Add 3 common changes
         </Button>
         <Button variant="ghost" aria-expanded={editing} onClick={() => setEditing((current) => !current)}>
           Add your own
@@ -121,7 +125,7 @@ export function OtherSettings({
             label="How to compare"
             options={[
               { value: "same", label: "At the same bitrate" },
-              { value: "crf", label: bitrate ? "With the tests" : "At every CRF below" },
+              { value: "crf", label: bitrate ? "With the tests" : "With the CRF tests" },
             ]}
             value={how}
             onChange={setHow}
@@ -136,7 +140,7 @@ export function OtherSettings({
           {queueWorking ? "Adding…" : waits ? "Queue comparison" : "Compare"}
         </Button>
       </div>
-      <p className="note">{tooMany ? `At most ${max} settings for the tests at every CRF. Remove some.` : HOW[how]}</p>
+      <p className="note quickhow">{tooMany ? `At most ${max} settings for the tests at every CRF. Remove some.` : HOW[how]}</p>
 
       {result?.rows.length ? (
         <>
@@ -146,7 +150,7 @@ export function OtherSettings({
             </p>
           )}
           <div className="tablecard">
-            <table className={`teststable quicktable${result.current ? "" : " stale"}`}>
+            <table aria-label="Compared settings" className={`teststable quicktable${result.current ? "" : " stale"}`}>
               <thead>
                 <tr>
                   <th scope="col">Settings</th>
@@ -185,8 +189,14 @@ export function OtherSettings({
                       <td>{signed(row.against.detail)}</td>
                       <td>{signed(row.against.bits, 0)}%</td>
                       <td className="quickuse">
-                        <Button size="sm" disabled={locked || !result.current} onClick={() => save(quick?.onUse(row))}>
-                          Use for this film
+                        <Button
+                          size="sm"
+                          disabled={locked || !result.current}
+                          title="Use these settings for this film"
+                          aria-label={`Use ${row.changes.join(", ")} for this film`}
+                          onClick={() => save(quick?.onUse(row))}
+                        >
+                          Use
                         </Button>
                         <Button
                           size="sm"

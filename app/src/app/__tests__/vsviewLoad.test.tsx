@@ -43,12 +43,24 @@ describe("opening VSView", () => {
 describe("0.1 CRF", () => {
   const points = { src_kbps: 29987, points: [[18, 22505, 19.78], [19, 19615, 20.89], [20, 16933, 22.04]] };
 
-  it("is shown next to the bitrate, from the tests of this film", async () => {
+  it("is shown under the numbers, from the tests of this film", async () => {
     fake.films[0].bundle.testsCrfPointsJson = JSON.stringify(points);
     const user = await renderApp();
     await user.click(tab("Tests"));
-    const fact = [...document.querySelectorAll(".ratefacts > div")].find((node) => node.textContent?.startsWith("0.1 CRF"));
-    expect(fact?.textContent).toMatch(/~\d{3} kb\/s/);
+    expect(document.querySelector(".ratepanel-more")?.textContent).toMatch(/^0\.1 CRF is about \d{3} kb\/s/);
+  });
+
+  it("warns outside the tested CRFs", async () => {
+    fake.films[0].bundle.testsCrfPointsJson = JSON.stringify(points);
+    const user = await renderApp();
+    await user.click(tab("Tests"));
+    const crf = screen.getByLabelText("CRF");
+    await user.clear(crf);
+    await user.type(crf, "30");
+    expect(screen.getByText(/^Outside the tested CRFs \(18 to 20\)/)).toBeTruthy();
+    await user.clear(crf);
+    await user.type(crf, "19.2");
+    expect(screen.queryByText(/^Outside the tested/)).toBeNull();
   });
 
   it("is what the curve says between two neighbouring CRFs", () => {

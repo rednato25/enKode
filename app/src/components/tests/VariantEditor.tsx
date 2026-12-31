@@ -211,7 +211,7 @@ export function VariantEditor({ film, variants, max = MAX_VARIANTS, onAdd, onClo
       ) : null}
       {error || description.errors.length ? (
         <div className="variant-error" role="alert">
-          {error ? <div>{error}</div> : null}
+          {error && !description.errors.includes(error) ? <div>{error}</div> : null}
           {description.errors.map((error) => (
             <div key={error}>{error}</div>
           ))}

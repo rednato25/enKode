@@ -20,19 +20,16 @@ from .proofs import compare_command
 
 
 def refresh_compare_script(tdir):
-    """Copy the current vs/compare_files.vpy into a work/tests folder.
-
-    The staged copy is the one VSView opens. It imports the shared comparelib
-    at runtime, so after a comparelib change an old copy fails on removed
-    helpers (e.g. cl.FFMS2). Refresh it before every open.
-    """
+    """Write tests/compare_files.vpy, which VSView opens. It only runs vs/compare_files.vpy for this folder, so it is
+    never older than the engine. Until 0.12.1 it was a copy, and those stayed as they were."""
     src = paths.ENGINE_DIR / "vs" / "compare_files.vpy"
     dst = Path(tdir) / "compare_files.vpy"
     if not src.is_file():
         return False
     try:
-        # The copy lies in the film folder, so it is told where comparelib is.
-        text = src.read_text(encoding="utf-8").replace("str(Path(__file__).resolve().parent)", _py_str(src.parent), 1)
+        text = "\n".join(["# Written by enKode: the comparison of the files in this folder.", "import runpy",
+                          "from pathlib import Path", "",
+                          "runpy.run_path(%s, init_globals={\"FOLDER\": Path(__file__).resolve().parent})" % _py_str(src), ""])
         if dst.is_file() and dst.read_text(encoding="utf-8", errors="replace") == text:
             return False
         dst.parent.mkdir(parents=True, exist_ok=True)
@@ -248,7 +245,7 @@ def compare_items(config):
             rest.pop()
         name = release_name(path)
         label = " ".join("|".join(rest).strip(" |").split())
-        label = re.sub(r"(?:\s*@\d+=\d+)+$", "", label)      # the frame moves of compare_tool.py
+        label = re.sub(r"(?:\s*(?:@\d+=\d+|\^[-+\d.,]+))+$", "", label)      # frame and picture moves of compare_tool.py
         items.append({"name": name, "label": label or release_group(name) or name,
                       "own": is_own_release(name) or _in_work_folder(path)})
     return items
@@ -361,6 +358,38 @@ def compare_history_for_state(cfg, d):
     return []
 
 
+def _compare_crop(cfg, a):
+    cl, cr, ct, cb = (cfg.get("video") or {}).get("crop") or [0, 0, 0, 0]
+    return a.crop or "%d,%d,%d,%d" % (ct, cb, cl, cr)       # top,bottom,left,right
+
+
+def _aligned(a, cfg, d, final, crop, extra):
+    """The extra files with the frames and the position compare_tool.py measured for them."""
+    if not extra:
+        die("add a release to compare with first")
+    if fps_ratio(cfg) != 1:
+        die("deinterlacing changed the frame rate, so the files have to be aligned by hand")
+    cmd = compare_command(a, d, crop, [cfg["source"] + "|Source", str(final) + "|Encode"] + extra, "--align", "--no-open")
+    found = {}
+    # Its lines go on to the log, where the app follows them.
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace") as child:
+        for line in child.stdout:
+            if line.startswith("ALIGNED "):
+                item = json.loads(line[8:])
+                found[os.path.normcase(item["path"])] = item
+            else:
+                print(line.rstrip("\n"), flush=True)
+    if child.returncode:
+        die("the files could not be aligned (see above)")
+    out, said = [], []
+    for raw in extra:
+        item = found.get(os.path.normcase(raw.split("|")[0]))
+        out.append(item["line"] if item else raw)
+        said.append({"line": out[-1], "problem": item["problem"] if item else "the file is not there"})
+    print("ALIGNED " + json.dumps(said), flush=True)
+    return out
+
+
 def cmd_compare(a):
     cfg, d = load_film(a.dir)
     final = d / (cfg["name"] + ".mkv")
@@ -382,8 +411,8 @@ def cmd_compare(a):
     for x in (getattr(a, "extra", None) or []):
         pth, _, lab = x.partition("|")   # '|' cannot appear in a Windows path
         px = Path(pth.strip().strip('"'))
-        if not px.is_file():
-            die("can't find %s" % pth)
+        if not px.is_file():        # a deleted download must not stop the others; it stays in the list
+            print("WARNING: not there any more, left out: %s" % px)
         extra.append(str(px.resolve()) + ("|" + lab.strip() if lab.strip() else ""))
     want_baked = bool(getattr(a, "baked", False))
     update_only = bool(getattr(a, "update", False))
@@ -440,6 +469,9 @@ def cmd_compare(a):
             a.no_labels = r.strip().lower().startswith("n")
         cfg["compare"] = {"baked": want_baked, "extra": extra, "labels": not a.no_labels}
         save_film(cfg, d)
+    crop = _compare_crop(cfg, a)
+    if getattr(a, "align", False):
+        extra = _aligned(a, cfg, d, final, crop, extra)
     # Explicit app/CLI arguments must also survive reload (including an empty
     # list, which clears old extras). Previously only the interactive branch
     # wrote cfg["compare"], so the UI reopened with an empty editor.
@@ -455,9 +487,7 @@ def cmd_compare(a):
         baked = [str(compare_baked_vpy(cfg, d)) + "|" + (src_lab + " (baked)" if src_lab else "Source (baked)")]
     inputs = [cfg["source"] + "|" + (src_lab or "Source"), *baked,
               str(final) + "|" + (fin_lab or name_group(cfg["name"])[0])] + extra
-    cl, cr, ct, cb = (cfg.get("video") or {}).get("crop") or [0, 0, 0, 0]
-    crop_arg = a.crop or "%d,%d,%d,%d" % (ct, cb, cl, cr)   # top,bottom,left,right
-    cmd = compare_command(a, d, crop_arg, inputs, *(["--no-open"] if update_only else []))
+    cmd = compare_command(a, d, crop, inputs, *(["--no-open"] if update_only else []))
     print('compare: source%s + %s%s' % (' + baked source' if baked else "", final.name, "".join(" + " + Path(x.split("|")[0]).name for x in extra)))
     if fps_ratio(cfg) != 1:
         print("WARNING: deinterlacing changed the frame rate, so frame N of the source is not frame N of the encode")

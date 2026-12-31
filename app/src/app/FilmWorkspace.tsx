@@ -5,6 +5,7 @@ import { MovedFinalBanner } from "../components/MovedFinalBanner";
 import { Tabs, type TabItem } from "../components/Tabs";
 import { TABS } from "../data/fixtures";
 import type { Film, TabKey } from "../data/types";
+import type { UpdateCompare } from "../lib/compareUpdate";
 import { resumesEncodes, supportsAutoTests, supportsQuickCompare, supportsQueueMux, supportsReuseOnly, supportsTestSample } from "../lib/engineFeatures";
 import type { FilmStage, NextStep } from "../lib/filmStage";
 import type { EngineInfo } from "../lib/bridge";
@@ -45,7 +46,7 @@ interface FilmWorkspaceProps {
   next: NextStep | null;
   queue: { count: number; paused: boolean; running: boolean; selectedPosition: number };
   queueControl: QueueController;
-  onUpdateCompare: (extras: string[], baked: boolean) => Promise<{ ok: boolean; error?: string }>;
+  onUpdateCompare: UpdateCompare;
   onRefreshWorkspace: () => Promise<void>;
 }
 
@@ -122,6 +123,7 @@ function TabContent({
     rateKnown: features.has("rate_set"),
     queue: {
       position: queue.selectedPosition || null,
+      active: film.jobPhase === "encode",
       count: queue.count,
       running: queue.running,
       paused: queue.paused,
@@ -305,6 +307,7 @@ function TabContent({
           engineFeatures={engineFeatures}
           onRun={actions.runFinal}
           onUpdateCompare={onUpdateCompare}
+          canAlign={features.has("compare_align")}
           onPreviewDeinterlace={actions.previewDeinterlace}
           onOpenTab={navigation.selectTab}
           onDescriptionSaved={actions.descriptionSaved}

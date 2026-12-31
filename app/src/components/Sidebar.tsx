@@ -106,7 +106,9 @@ export const Sidebar = memo(function Sidebar({
   return (
     <aside className="sidebar" aria-label="Films" inert={inert}>
       <div className="sidehead">
-        <h2 title={workDir}>Films</h2>
+        <div className="sidetitle" title={workDir}>
+          Films
+        </div>
         <button
           className="newbtn"
           type="button"

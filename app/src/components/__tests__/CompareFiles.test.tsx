@@ -18,7 +18,7 @@ it("adds sync points under a file and writes a point once both frames are typed"
   const user = userEvent.setup();
   render(<Editor start={"F:\\a.mkv|aBD|-722\nF:\\b.mkv|LSt"} />);
 
-  await user.click(screen.getByRole("button", { name: "Sync points of aBD" }));
+  await user.click(screen.getByRole("button", { name: "Position and sync points of aBD" }));
   const points = within(screen.getByRole("group", { name: "Sync points of aBD" }));
   await user.type(points.getByLabelText("Frame in Source"), "46000");
   expect(text).toBe("F:\\a.mkv|aBD|-722\nF:\\b.mkv|LSt");
@@ -31,7 +31,7 @@ it("adds sync points under a file and writes a point once both frames are typed"
   await user.type(points.getAllByLabelText("Frame in Source")[1], "90000");
   await user.type(points.getAllByLabelText("Same picture in aBD")[1], "90310");
   expect(text).toBe("F:\\a.mkv|aBD @46000=46120 @90000=90310|-722\nF:\\b.mkv|LSt");
-  expect(screen.getByRole("button", { name: "Sync points of aBD, 2 set" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Position and sync points of aBD, 2 sync points" })).toBeTruthy();
 
   await user.click(points.getByRole("button", { name: "Remove sync point 1 of aBD" }));
   expect(text).toBe("F:\\a.mkv|aBD @90000=90310|-722\nF:\\b.mkv|LSt");
@@ -71,4 +71,27 @@ it("shows a name that was changed from outside", async () => {
   await user.click(screen.getByLabelText("Name for a.mkv"));
   rerender(<CompareFiles text={"F:\\a.mkv|Two"} onChange={() => {}} />);
   expect(screen.getByLabelText("Name for a.mkv")).toHaveProperty("value", "Two");
+});
+
+it("moves the picture of a file by pixels and says so in its row", async () => {
+  const user = userEvent.setup();
+  render(<Editor start={"F:\\a.mkv|KG|-98"} />);
+  await user.click(screen.getByRole("button", { name: "Position and sync points of KG" }));
+  await user.click(screen.getByRole("button", { name: "KG: Right one pixel more" }));
+  await user.click(screen.getByRole("button", { name: "KG: Right one pixel more" }));
+  await user.click(screen.getByRole("button", { name: "KG: Down one pixel less" }));
+  expect(text).toBe("F:\\a.mkv|KG ^2,-1|-98");
+  await user.click(screen.getByRole("button", { name: "Position and sync points of KG, 2 px right, 1 px up" }));
+  expect(screen.getByText("2 px right, 1 px up")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: /^Position and sync points of KG/ }));
+  await user.click(screen.getByRole("button", { name: "Reset" }));
+  expect(text).toBe("F:\\a.mkv|KG|-98");
+});
+
+it("does not take a word for a file", async () => {
+  const user = userEvent.setup();
+  render(<Editor start="" />);
+  await user.type(screen.getByLabelText("Path of a release to add"), "not a path{Enter}");
+  expect(screen.getByRole("alert").textContent).toContain("not the path of a file");
+  expect(text).toBe("");
 });

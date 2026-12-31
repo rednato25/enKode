@@ -10,6 +10,7 @@ import { ReleaseStatus } from "../components/final/ReleaseStatus";
 import { ToolsSection } from "../components/final/ToolsSection";
 import { DescriptionSection } from "../components/description/DescriptionSection";
 import { useDescription } from "../components/description/useDescription";
+import type { UpdateCompare } from "../lib/compareUpdate";
 import type { BridgeSettings } from "../lib/settings";
 
 export type FinalActionKey =
@@ -41,7 +42,8 @@ interface FinalScreenProps {
   paths: Pick<BridgeSettings, "python" | "filmPy" | "workDir">;
   engineFeatures: readonly string[];
   onRun: (action: FinalActionKey, options?: FinalRunOptions) => void;
-  onUpdateCompare?: (extras: string[], baked: boolean) => Promise<{ ok: boolean; error?: string }>;
+  onUpdateCompare?: UpdateCompare;
+  canAlign?: boolean;
   onPreviewDeinterlace?: () => void;
   /** IDs are edited on Mux, the full quality report is on Encode. */
   onOpenTab: (tab: TabKey) => void;
@@ -73,6 +75,7 @@ export function FinalScreen({
   engineFeatures,
   onRun,
   onUpdateCompare,
+  canAlign,
   onPreviewDeinterlace,
   onOpenTab,
   onDescriptionSaved,
@@ -111,6 +114,7 @@ export function FinalScreen({
           {...locks}
           compareRunning={compareRunning}
           onUpdateCompare={onUpdateCompare}
+          canAlign={canAlign}
           onPreviewDeinterlace={onPreviewDeinterlace}
         />
       </Section>

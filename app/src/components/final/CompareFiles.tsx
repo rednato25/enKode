@@ -1,7 +1,17 @@
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { sourceGroup } from "../../lib/description";
-import { formatExtraLine, parseExtraLine, parseExtraLines, type CompareFile, type SyncPoint } from "../../lib/compareUpdate";
+import {
+  formatExtraLine,
+  looksLikePath,
+  NO_PLACE,
+  parseExtraLine,
+  parseExtraLines,
+  placeText,
+  type CompareFile,
+  type Place,
+  type SyncPoint,
+} from "../../lib/compareUpdate";
 import { Button } from "../Button";
 import { Icon } from "../Icon";
 
@@ -9,12 +19,18 @@ interface CompareFilesProps {
   /** One `path|Name @frame=seen|+N` per line, the form film.py takes. */
   text: string;
   onChange: (text: string) => void;
+  /** The button that aligns all of them. */
+  align?: ReactNode;
+  /** By path: why a file could not be aligned. */
+  problems?: Readonly<Record<string, string>>;
+  disabled?: boolean;
 }
 
 const fileName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 
 /** Releases to compare with: name, frame offset and sync points per file. */
-export function CompareFiles({ text, onChange }: CompareFilesProps) {
+export function CompareFiles({ text, onChange, align, problems = {}, disabled = false }: CompareFilesProps) {
+  const [notAPath, setNotAPath] = useState(false);
   const [asText, setAsText] = useState(false);
   const [path, setPath] = useState("");
   const files = parseExtraLines(text).map(parseExtraLine);
@@ -36,10 +52,11 @@ export function CompareFiles({ text, onChange }: CompareFilesProps) {
   };
 
   return (
-    <div className="cmpfiles">
+    <fieldset className="cmpfiles" disabled={disabled} aria-label="Other releases">
       <div className="cmphead">
-        <h3>Extra files</h3>
-        <button type="button" className="linkbtn" aria-pressed={asText} onClick={() => setAsText(!asText)}>
+        <h3>Other releases</h3>
+        {align}
+        <button type="button" className="linkbtn cmpastext" aria-pressed={asText} onClick={() => setAsText(!asText)}>
           {asText ? "Edit as rows" : "Edit as text"}
         </button>
       </div>
@@ -58,6 +75,7 @@ export function CompareFiles({ text, onChange }: CompareFilesProps) {
             <CompareRow
               key={`${index}-${file.path}`}
               file={file}
+              problem={problems[file.path]}
               onChange={(patch) => change(index, patch)}
               onRemove={() => write(files.filter((_file, at) => at !== index))}
             />
@@ -69,15 +87,23 @@ export function CompareFiles({ text, onChange }: CompareFilesProps) {
               aria-label="Path of a release to add"
               placeholder="Paste the path of a release and press Enter"
               spellCheck={false}
-              onChange={(event) => setPath(event.target.value)}
+              aria-invalid={notAPath}
+              onChange={(event) => {
+                setPath(event.target.value);
+                setNotAPath(false);
+              }}
               onPaste={(event) => {
                 const lines = parseExtraLines(event.clipboardData.getData("text"));
-                if (!lines.length || !lines.every((line) => /[\\/]/.test(line))) return;
+                if (!lines.length || !lines.every(looksLikePath)) return;
                 event.preventDefault();
                 add(lines);
               }}
               onKeyDown={(event) => {
                 if (event.key !== "Enter" || !path.trim()) return;
+                if (!looksLikePath(path)) {
+                  setNotAPath(true);
+                  return;
+                }
                 add([path]);
                 setPath("");
               }}
@@ -86,23 +112,30 @@ export function CompareFiles({ text, onChange }: CompareFilesProps) {
               Choose files…
             </Button>
           </div>
+          {notAPath ? (
+            <p className="form-error" role="alert">
+              This is not the path of a file. Paste the whole path, for example F:\\Torrents\\Film.mkv, or choose it.
+            </p>
+          ) : null}
         </>
       )}
-    </div>
+    </fieldset>
   );
 }
 
 interface CompareRowProps {
   file: CompareFile;
+  problem?: string;
   onChange: (patch: Partial<CompareFile>) => void;
   onRemove: () => void;
 }
 
-function CompareRow({ file, onChange, onRemove }: CompareRowProps) {
+function CompareRow({ file, problem, onChange, onRemove }: CompareRowProps) {
   const [open, setOpen] = useState(false);
   const panel = useId();
   const name = file.label || fileName(file.path);
   const count = file.points.length;
+  const moved = placeText(file.place);
   return (
     <div className="cmpitem">
       <div className="cmprow">
@@ -124,18 +157,65 @@ function CompareRow({ file, onChange, onRemove }: CompareRowProps) {
           className="cmpsync"
           aria-expanded={open}
           aria-controls={panel}
-          aria-label={`Sync points of ${name}${count ? `, ${count} set` : ""}`}
-          title="For a release that loses sync later in the film"
+          aria-label={`Position and sync points of ${name}${moved ? `, ${moved}` : ""}${count ? `, ${count} sync points` : ""}`}
+          title="Move the picture by pixels, or set sync points for a release that loses sync later in the film"
           onClick={() => setOpen(!open)}
         >
           <Icon name="chevron" size={11} />
-          Sync{count ? <span className="cmpsynccount">{count}</span> : null}
+          Adjust{count || moved ? <i className="cmpdot" /> : null}
         </button>
         <button type="button" className="diconbtn" aria-label={`Remove ${name}`} title="Remove from the comparison" onClick={onRemove}>
           <Icon name="close" size={10} />
         </button>
       </div>
-      {open ? <SyncPoints id={panel} name={name} points={file.points} onChange={(points) => onChange({ points })} /> : null}
+      {problem ? (
+        <p className="cmpproblem" role="status">
+          Not aligned: {problem}.
+        </p>
+      ) : moved && !open ? (
+        <p className="cmpmoved">{moved}</p>
+      ) : null}
+      {open ? (
+        <div id={panel}>
+          <PlaceControls name={name} place={file.place} onChange={(place) => onChange({ place })} />
+          <SyncPoints name={name} points={file.points} onChange={(points) => onChange({ points })} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+const PLACE_FIELDS = [
+  { label: "Right", hint: "Pixels to the right; negative moves it left" },
+  { label: "Down", hint: "Pixels down; negative moves it up" },
+  { label: "Wider", hint: "Pixels the picture gets wider; negative makes it narrower" },
+  { label: "Higher", hint: "Pixels the picture gets higher; negative makes it lower" },
+];
+
+/** Moves the picture of one file. The part that all files have in common is what every tab shows. */
+function PlaceControls({ name, place, onChange }: { name: string; place: Place; onChange: (place: Place) => void }) {
+  const set = (index: number, value: number) => onChange(place.map((old, at) => (at === index ? value : old)) as Place);
+  return (
+    <div className="cmpplace" role="group" aria-label={`Position of ${name}`}>
+      {PLACE_FIELDS.map(({ label, hint }, index) => (
+        <div className="cmpplacefield" key={label}>
+          <span>{label}</span>
+          <span className="cmpoffset">
+            <button type="button" className="diconbtn" aria-label={`${name}: ${label} one pixel less`} onClick={() => set(index, place[index] - 1)}>
+              <Icon name="minus" size={12} />
+            </button>
+            <OffsetInput value={place[index]} label={`${label} of ${name}`} title={hint} onChange={(value) => set(index, value)} />
+            <button type="button" className="diconbtn" aria-label={`${name}: ${label} one pixel more`} onClick={() => set(index, place[index] + 1)}>
+              <Icon name="plus" size={12} />
+            </button>
+          </span>
+        </div>
+      ))}
+      {place.some(Boolean) ? (
+        <button type="button" className="linkbtn" onClick={() => onChange(NO_PLACE)}>
+          Reset
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -152,7 +232,7 @@ const pointDrafts = (points: SyncPoint[]): PointDraft[] =>
 const finishedPoints = (drafts: PointDraft[]): SyncPoint[] =>
   drafts.filter(({ frame, seen }) => frame && seen).map(({ frame, seen }) => ({ frame: Number(frame), seen: Number(seen) }));
 
-function SyncPoints({ id, name, points, onChange }: { id: string; name: string; points: SyncPoint[]; onChange: (points: SyncPoint[]) => void }) {
+function SyncPoints({ name, points, onChange }: { name: string; points: SyncPoint[]; onChange: (points: SyncPoint[]) => void }) {
   const [drafts, setDrafts] = useState(() => pointDrafts(points));
   // Changed from outside, as with "Use" in the history.
   if (JSON.stringify(finishedPoints(drafts)) !== JSON.stringify(points)) setDrafts(pointDrafts(points));
@@ -165,7 +245,7 @@ function SyncPoints({ id, name, points, onChange }: { id: string; name: string; 
   const digits = (text: string) => text.replace(/\D/g, "").slice(0, 7);
   const last = drafts[drafts.length - 1];
   return (
-    <div className="cmppoints" id={id} role="group" aria-label={`Sync points of ${name}`}>
+    <div className="cmppoints" role="group" aria-label={`Sync points of ${name}`}>
       <p className="dhint">
         Find the same picture in both VSView tabs and type the two frame numbers. It stays in sync from there until the next point.
       </p>
@@ -221,7 +301,9 @@ function LabelInput({ value, label, onChange }: { value: string; label: string; 
   );
 }
 
-function OffsetInput({ value, label, onChange }: { value: number; label: string; onChange: (value: number) => void }) {
+const FRAMES_HINT = "Frames: + skips the first frames of this file, - adds frames before it";
+
+function OffsetInput({ value, label, title = FRAMES_HINT, onChange }: { value: number; label: string; title?: string; onChange: (value: number) => void }) {
   const [typed, setTyped] = useState<string | null>(null);
   const shown = value > 0 ? `+${value}` : String(value);
   return (
@@ -229,13 +311,14 @@ function OffsetInput({ value, label, onChange }: { value: number; label: string;
       className="dinput mono"
       value={typed ?? shown}
       aria-label={label}
-      title="Frames: + skips the first frames of this file, - adds frames before it"
+      title={title}
       inputMode="numeric"
       onFocus={(event) => event.target.select()}
       onChange={(event) => {
         setTyped(event.target.value);
         const number = Number(event.target.value.trim() || "0");
-        if (Number.isSafeInteger(number)) onChange(number);
+        // Frames are whole; a picture that is resized can lie between two pixels.
+        if (title === FRAMES_HINT ? Number.isSafeInteger(number) : Number.isFinite(number)) onChange(number);
       }}
       onKeyDown={(event) => {
         if (event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  alignedFiles,
+  type CompareFile,
+  missingFiles,
+  NO_PLACE,
+  placeText,
   compareEditorDraft,
   compareExtraSummary,
   compareHistoryTime,
@@ -94,26 +99,44 @@ describe("per-film comparison history", () => {
 });
 
 describe("compare rows", () => {
-  it.each([
-    ["F:\\a.mkv|DON | 313", { path: "F:\\a.mkv", label: "DON", offset: 313, points: [] }, "F:\\a.mkv|DON|+313"],
-    ["F:\\a.mkv|jus (WEB-DL)|-23", { path: "F:\\a.mkv", label: "jus (WEB-DL)", offset: -23, points: [] }, "F:\\a.mkv|jus (WEB-DL)|-23"],
-    ["F:\\a.mkv", { path: "F:\\a.mkv", label: "", offset: 0, points: [] }, "F:\\a.mkv"],
-    ["F:\\a.mkv|+12", { path: "F:\\a.mkv", label: "", offset: 12, points: [] }, "F:\\a.mkv|+12"],
+  it.each<[string, CompareFile, string]>([
+    ["F:\\a.mkv|DON | 313", { path: "F:\\a.mkv", label: "DON", offset: 313, points: [], place: NO_PLACE }, "F:\\a.mkv|DON|+313"],
+    ["F:\\a.mkv|jus (WEB-DL)|-23", { path: "F:\\a.mkv", label: "jus (WEB-DL)", offset: -23, points: [], place: NO_PLACE }, "F:\\a.mkv|jus (WEB-DL)|-23"],
+    ["F:\\a.mkv", { path: "F:\\a.mkv", label: "", offset: 0, points: [], place: NO_PLACE }, "F:\\a.mkv"],
+    ["F:\\a.mkv|+12", { path: "F:\\a.mkv", label: "", offset: 12, points: [], place: NO_PLACE }, "F:\\a.mkv|+12"],
     [
       "F:\\a.mkv|aBD@460=512 @900=990|-722",
-      { path: "F:\\a.mkv", label: "aBD", offset: -722, points: [{ frame: 460, seen: 512 }, { frame: 900, seen: 990 }] },
+      { path: "F:\\a.mkv", label: "aBD", offset: -722, points: [{ frame: 460, seen: 512 }, { frame: 900, seen: 990 }], place: NO_PLACE },
       "F:\\a.mkv|aBD @460=512 @900=990|-722",
     ],
-    ["F:\\a.mkv|@460=512", { path: "F:\\a.mkv", label: "", offset: 0, points: [{ frame: 460, seen: 512 }] }, "F:\\a.mkv|@460=512"],
-    ["F:\\a.mkv|1080", { path: "F:\\a.mkv", label: "1080", offset: 0, points: [] }, "F:\\a.mkv|1080|+0"],
-    ["F:\\a.mkv|1080|+0", { path: "F:\\a.mkv", label: "1080", offset: 0, points: [] }, "F:\\a.mkv|1080|+0"],
-    ["F:\\a.mkv|1080|-3", { path: "F:\\a.mkv", label: "1080", offset: -3, points: [] }, "F:\\a.mkv|1080|-3"],
-    ["F:\\a.mkv|+5|+0", { path: "F:\\a.mkv", label: "+5", offset: 0, points: [] }, "F:\\a.mkv|+5|+0"],
-    ["F:\\a.mkv|1080p", { path: "F:\\a.mkv", label: "1080p", offset: 0, points: [] }, "F:\\a.mkv|1080p"],
-    ["F:\\a.mkv|Alt|0", { path: "F:\\a.mkv", label: "Alt", offset: 0, points: [] }, "F:\\a.mkv|Alt"],
-    ["F:\\a.mkv|LK@GRPB", { path: "F:\\a.mkv", label: "LK@GRPB", offset: 0, points: [] }, "F:\\a.mkv|LK@GRPB"],
+    ["F:\\a.mkv|@460=512", { path: "F:\\a.mkv", label: "", offset: 0, points: [{ frame: 460, seen: 512 }], place: NO_PLACE }, "F:\\a.mkv|@460=512"],
+    ["F:\\a.mkv|1080", { path: "F:\\a.mkv", label: "1080", offset: 0, points: [], place: NO_PLACE }, "F:\\a.mkv|1080|+0"],
+    ["F:\\a.mkv|1080|+0", { path: "F:\\a.mkv", label: "1080", offset: 0, points: [], place: NO_PLACE }, "F:\\a.mkv|1080|+0"],
+    ["F:\\a.mkv|1080|-3", { path: "F:\\a.mkv", label: "1080", offset: -3, points: [], place: NO_PLACE }, "F:\\a.mkv|1080|-3"],
+    ["F:\\a.mkv|+5|+0", { path: "F:\\a.mkv", label: "+5", offset: 0, points: [], place: NO_PLACE }, "F:\\a.mkv|+5|+0"],
+    ["F:\\a.mkv|1080p", { path: "F:\\a.mkv", label: "1080p", offset: 0, points: [], place: NO_PLACE }, "F:\\a.mkv|1080p"],
+    ["F:\\a.mkv|Alt|0", { path: "F:\\a.mkv", label: "Alt", offset: 0, points: [], place: NO_PLACE }, "F:\\a.mkv|Alt"],
+    ["F:\\a.mkv|KG ^2,-1|-98", { path: "F:\\a.mkv", label: "KG", offset: -98, points: [], place: [2, -1, 0, 0] }, "F:\\a.mkv|KG ^2,-1|-98"],
+    [
+      "F:\\a.mkv|KG @9=12 ^0.5,0,4,-2",
+      { path: "F:\\a.mkv", label: "KG", offset: 0, points: [{ frame: 9, seen: 12 }], place: [0.5, 0, 4, -2] },
+      "F:\\a.mkv|KG @9=12 ^0.5,0,4,-2",
+    ],
+    ["F:\\a.mkv|LK@GRPB", { path: "F:\\a.mkv", label: "LK@GRPB", offset: 0, points: [], place: NO_PLACE }, "F:\\a.mkv|LK@GRPB"],
   ])("%s", (line, row, text) => {
     expect(parseExtraLine(line)).toEqual(row);
     expect(formatExtraLine(row)).toBe(text);
+  });
+});
+
+describe("film compare --align", () => {
+  it("says what was moved, and reads the answer from the log", () => {
+    expect(placeText([2, -1, 0, 0])).toBe("2 px right, 1 px up");
+    expect(placeText([0, 0, -12, 0.5])).toBe("12 px narrower, 0.5 px higher");
+    expect(compareExtraSummary("F:\\a.mkv|KG ^2,-1|-98")).toBe("KG · -98 · 2 px right, 1 px up");
+    const log = 'Looking…\n  frame 9: +5 (1.000)\nALIGNED [{"line": "F:\\\\a.mkv|KG|+5", "problem": ""}]\r\ncompare: source';
+    expect(alignedFiles(log)).toEqual([{ line: "F:\\a.mkv|KG|+5", problem: "" }]);
+    expect(alignedFiles("nothing")).toBeNull();
+    expect(missingFiles("WARNING: not there any more, left out: F:\\x\\b.mkv\r\nok")).toEqual(["F:\\x\\b.mkv"]);
   });
 });

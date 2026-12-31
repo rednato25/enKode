@@ -24,6 +24,17 @@
 - An encoder no longer goes on alone after an error of the engine, and an interrupted encode is not shown as done.
 - A tracker file that cannot be read is never replaced by an empty one.
 
+**Compare**
+- Changes on the Final page reach the open VSView again: the script went stale once another tab was open, the app was restarted, or one of the files was deleted. A deleted file is now left out and named.
+- **Align automatically** finds the frame offset and the position of other releases from their pictures, cuts later in the film included. Every file can also be moved or stretched by pixels under **Adjust**.
+- The comparison of the tests always runs the current script; until now older films kept the copy they were made with.
+- The log no longer covers the page when VSView opens.
+
+**Tests page**
+- The order is now the order of the work: the CRF, the results right under it, more tests, other settings. Four numbers stand out and the rest is one line.
+- What you typed stays when you open another tab or film. A CRF outside the tested ones says that its numbers are a guess.
+- Buttons of the tables are no longer cut off in a small window. Headings, buttons and fields have the same size on every page.
+
 **One place for other settings**
 - **Try other settings** on Tests replaces the two editors. Make one list, then compare it at the same bitrate or at every CRF of the tests. The settings need no name.
 - The jobs started from the app are on the Queue page, each with its log; the Jobs window is gone.

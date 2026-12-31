@@ -27,7 +27,7 @@ import shlex
 import shutil
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Sequence
 
@@ -87,12 +87,17 @@ class Crop:
         return bool(self.top or self.bottom or self.left or self.right)
 
 
+# Right, down, wider, higher: what a file is moved and stretched by, in pixels of the comparison.
+Place = tuple[float, float, float, float]
+
+
 @dataclass(frozen=True)
 class InputSpec:
     path_text: str
     label: str = ""
     offset: int = 0
     moves: tuple[tuple[int, int], ...] = ()
+    place: Place = (0.0, 0.0, 0.0, 0.0)
 
 
 @dataclass(frozen=True)
@@ -106,6 +111,7 @@ class MediaInfo:
     duration: float
     is_vpy: bool
     moves: tuple[tuple[int, int], ...] = ()
+    place: Place = (0.0, 0.0, 0.0, 0.0)
 
 
 @dataclass(frozen=True)
@@ -173,6 +179,7 @@ def parse_input_arg(value: str) -> InputSpec:
     A number without a sign right after the path is a label (``path|1080``); after a label it is the offset.
 
     ``Label @46000=46120``: from frame 46000 on, show the picture seen at 46120 in this file's tab.
+    ``Label ^2,-1``: move the picture 2 pixels right and 1 up; ``^2,-1,4,0`` also makes it 4 pixels wider.
     """
 
     if not value or not value.strip():
@@ -187,11 +194,33 @@ def parse_input_arg(value: str) -> InputSpec:
         offset = int(rest.pop().strip())
     label = "|".join(rest).strip()
     moves: tuple[tuple[int, int], ...] = ()
-    match = re.fullmatch(r"(.*?)((?:\s*@\d+=\d+)+)", label)
+    place: Place = (0.0, 0.0, 0.0, 0.0)
+    match = re.fullmatch(r"(.*?)((?:\s*(?:@\d+=\d+|\^%s(?:,%s){1,3}))+)" % (_NUMBER, _NUMBER), label)
     if match:
         label = match.group(1).strip()
         moves = tuple((int(a), int(b)) for a, b in re.findall(r"@(\d+)=(\d+)", match.group(2)))
-    return InputSpec(path_text=path_text, label=label, offset=offset, moves=moves)
+        for found in re.findall(r"\^([-+\d.,]+)", match.group(2)):
+            values = [float(x) for x in found.split(",")] + [0.0, 0.0]
+            place = (values[0], values[1], values[2], values[3])
+    return InputSpec(path_text=path_text, label=label, offset=offset, moves=moves, place=place)
+
+
+_NUMBER = r"[-+]?\d+(?:\.\d+)?"
+
+
+def input_line(spec: InputSpec) -> str:
+    """The text parse_input_arg() reads."""
+
+    place = [_num(round(x, 2)) for x in spec.place]
+    if place[2:] == ["0", "0"]:
+        place = place[:2]
+    name = " ".join([
+        *([spec.label] if spec.label else []),
+        *("@%d=%d" % move for move in spec.moves),
+        *(["^" + ",".join(place)] if any(spec.place) else []),
+    ])
+    offset = "%+d" % spec.offset if spec.offset or re.fullmatch(r"[+-]?\d+", name) else ""
+    return "|".join(part for part in (spec.path_text, name, offset) if part)
 
 
 def collect_inputs(values: Sequence[str], needed: int = 0) -> list[InputSpec]:
@@ -231,7 +260,7 @@ def collect_inputs(values: Sequence[str], needed: int = 0) -> list[InputSpec]:
         if key in seen:
             continue
         seen.add(key)
-        specs.append(InputSpec(path_text=str(resolved), label=parsed.label, offset=parsed.offset, moves=parsed.moves))
+        specs.append(replace(parsed, path_text=str(resolved)))
     if len(specs) < 2:
         raise CompareError(
             "At least two input files are required. Pass --input once per file "
@@ -276,6 +305,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Keep HDR raw when all inputs are HDR; mixed HDR+SDR still tonemaps HDR inputs",
     )
     parser.add_argument("--interleave", action="store_true", help="Add the interleaved COMPARE tab first")
+    parser.add_argument(
+        "--align",
+        action="store_true",
+        help="Find frame offset and position of the files after the first two, print them as ALIGNED lines and use them",
+    )
     parser.add_argument("--no-open", action="store_true", help="Do not launch VSView after writing the script")
     parser.add_argument("--vspy", metavar="PATH", help="Python with VapourSynth (default: tool_paths.json / venv / PATH)")
     parser.add_argument("--ffprobe", metavar="PATH", help="ffprobe executable (default: tool_paths.json / PATH)")
@@ -455,6 +489,15 @@ def _whole(value: float) -> float | int:
     return round(value) if abs(value - round(value)) < 1e-6 else value
 
 
+def _moved(axis: _Axis, picture: Span, by: float, longer: float) -> _Axis:
+    """The side after the user (or --align) moved it by and made it longer by these pixels of the comparison."""
+
+    if not by and not longer:
+        return axis
+    zoom, middle = 1 + longer / picture[1], picture[0] + picture[1] / 2
+    return _Axis(_whole(middle + (axis.start - middle) * zoom + by), axis.scale * zoom, axis.cropped)
+
+
 def plan_geometry(
     infos: Sequence[MediaInfo],
     crop: Crop = Crop(),
@@ -510,6 +553,9 @@ def plan_geometry(
             files.append(tuple(_Axis(start, length / size) for (start, length), size in zip(frame, sizes[ref])))
         else:
             files.append(_locate(sizes[i], frame, picture))
+        if i != base:
+            right, down, wider, higher = infos[i].place
+            files[i] = (_moved(files[i][0], picture[0], right, wider), _moved(files[i][1], picture[1], down, higher))
 
     common: list[tuple[int, int]] = []
     for side in (0, 1):
@@ -1549,6 +1595,7 @@ def build_compare_script(
     no_labels: bool = False,
     no_tonemap: bool = False,
     interleave: bool = False,
+    whole: bool = False,
 ) -> str:
     """Build the compare.vpy text.
 
@@ -1715,6 +1762,7 @@ def build_compare_script(
                 f"clips[{index}] = _label(clips[{index}], {label_text!r} + _sfx[{index}], _raw[{index}])"
             )
     lines += [
+        *(["_whole = list(clips)"] if whole else []),       # for align_find.py
         "clips = [_fix(c, raw) for c, raw in zip(clips, _raw)]",
         "n = min([c.num_frames for c in clips])",
         "clips = [c[:n] for c in clips]",
@@ -1807,9 +1855,87 @@ def _probe_inputs(specs: Sequence[InputSpec], tools: ToolPaths) -> list[MediaInf
                 duration=duration,
                 is_vpy=is_vpy,
                 moves=spec.moves,
+                place=spec.place,
             )
         )
     return infos
+
+
+def _tidy(info: MediaInfo, geometry: FileGeometry, move: Sequence[float]) -> Place:
+    """The measured place without what is only noise. A file shown pixel for pixel moves by whole pixels: a part of
+    one would blur it."""
+
+    right, down, wider, higher = (float(x) for x in move)
+    if abs(wider) < 1 and abs(higher) < 1:
+        wider = higher = 0.0
+    if geometry.kind == "crop" and not wider and not higher:
+        return (float(round(right)), float(round(down)), 0.0, 0.0)
+    quarter = [round(x * 4) / 4 for x in (right, down)]
+    return (quarter[0], quarter[1], round(wider * 2) / 2, round(higher * 2) / 2)
+
+
+def align(infos: list[MediaInfo], specs: list[InputSpec], crop: Crop, args: argparse.Namespace, tools: ToolPaths,
+          use_bestsource: Sequence[bool], script_path: Path) -> tuple[list[MediaInfo], list[InputSpec]]:
+    """Where the files after the first two belong. What the user set for the frames of a file with sync points stays."""
+
+    infos, specs = list(infos), list(specs)
+    first = 2 if args.crop_first else 1
+    jobs = [{"index": i, "offset": infos[i].offset, "time": not infos[i].moves and frame_speed(infos[i], infos[0]) == 1}
+            for i in range(first, len(infos))]
+    notes = {job["index"]: "" for job in jobs}
+    helper = Path(__file__).resolve().parent / "vs" / "align_find.py"
+
+    def measure(todo: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], GeometryPlan]:
+        geometry = plan_geometry(infos, crop, args.width, args.crop_first)
+        searched = {job["index"] for job in todo if job["time"]}
+        plain = [replace(info, offset=0) if i in searched else info for i, info in enumerate(infos)]
+        script_path.write_text(build_compare_script(plain, geometry, [str(i) for i in range(len(infos))], use_bestsource, tools,
+                                                    ("", ""), no_labels=True, whole=True), encoding="utf-8", newline="\n")
+        found = []
+        with subprocess.Popen([str(tools.vspy), str(helper), str(script_path), json.dumps(todo)], stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
+                              env={**os.environ, "PYTHONUTF8": "1", "ENKODE_SYNC_SEARCH": "1500"}) as child:
+            said = ""
+            for line in child.stdout or ():
+                if line.startswith("FOUND "):
+                    found.append(json.loads(line[6:]))
+                elif line.strip():
+                    said = line.strip()
+                    if line.startswith("  frame "):
+                        print(line.rstrip(), flush=True)
+        if not found and todo:
+            raise CompareError(f"The pictures could not be read: {said[:300]}")
+        return found, geometry
+
+    try:
+        if jobs:
+            print("Looking for the same pictures (a minute or two per file)...", flush=True)
+        for step in range(2):
+            found, geometry = measure(jobs)
+            again = []
+            for item in found:
+                i, problem = item["index"], item["problem"]
+                if step == 0 and item["offset"] != infos[i].offset or item["points"]:
+                    points = tuple((int(a), int(b)) for a, b in item["points"])
+                    infos[i] = replace(infos[i], offset=int(item["offset"]), moves=points)
+                move = _tidy(infos[i], geometry.files[i], item["move"]) if item["move"] else None
+                if problem or move is None:
+                    notes[i] = problem or notes[i]
+                    continue
+                if any(move):
+                    was = infos[i].place
+                    infos[i] = replace(infos[i], place=(was[0] + move[0], was[1] + move[1], was[2] + move[2], was[3] + move[3]))
+                    if step == 0:       # look once more at what it is now
+                        again.append({"index": i, "offset": infos[i].offset, "time": False})
+            jobs = again
+            if not jobs:
+                break
+    finally:
+        script_path.unlink(missing_ok=True)
+    for i in notes:
+        specs[i] = replace(specs[i], offset=infos[i].offset, moves=infos[i].moves, place=infos[i].place)
+        print("ALIGNED " + json.dumps({"path": specs[i].path_text, "line": input_line(specs[i]), "problem": notes[i]}), flush=True)
+    return infos, specs
 
 
 def _write_script(path: Path, script: str) -> None:
@@ -1863,6 +1989,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"{number}. {info.width}x{info.height}  {info.path.name}")
 
         use_bestsource = prepare_sources(infos, tools)
+        if args.align:
+            infos, specs = align(infos, specs, crop, args, tools, use_bestsource, out_dir / ".compare_align.vpy")
+            geometry = plan_geometry(infos, crop, args.width, args.crop_first)
         names = [display_name(info) for info in infos]
         fonts = find_fonts()
         script = build_compare_script(

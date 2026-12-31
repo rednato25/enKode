@@ -45,6 +45,12 @@ export function sampleOptions(film: Film): SampleOption[] {
   ];
 }
 
+/** The short form of sampleText(). */
+export function sampleSize(sample: TestSample | undefined, film: Film): string {
+  if (!sample) return "Measured on short scenes from the whole film.";
+  return `Measured on ${sample.scenes} scenes${sample.frames ? `, ${duration(sample.frames, film)} of film` : ""}.`;
+}
+
 /** What the numbers in the table were measured on. */
 export function sampleText(sample: TestSample | undefined, film: Film): string {
   if (!sample) return "Measured on short scenes from the whole film.";

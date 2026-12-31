@@ -7,6 +7,7 @@ import {
   compareScriptKey,
   parseExtraLines,
   type CompareEditorDraft,
+  type UpdateCompare,
 } from "../../lib/compareUpdate";
 import { openExternal } from "../../lib/openExternal";
 import type { FinalActionKey, FinalRunOptions } from "../../screens/FinalScreen";
@@ -19,9 +20,14 @@ interface CompareSectionProps {
   blockedReason?: string;
   compareRunning: boolean;
   onRun: (action: FinalActionKey, options?: FinalRunOptions) => void;
-  onUpdateCompare?: (extras: string[], baked: boolean) => Promise<{ ok: boolean; error?: string }>;
+  onUpdateCompare?: UpdateCompare;
+  /** The engine can measure where the other files lie. */
+  canAlign?: boolean;
   onPreviewDeinterlace?: () => void;
 }
+
+const updatedText = (missing: string[] = []) =>
+  `The script is updated. Press Ctrl+R in VSView.${missing.length ? ` Not there any more: ${missing.map((path) => path.split(/[\\/]/).pop()).join(", ")}.` : ""}`;
 
 /** Extra files typed but not compared yet, so a tab change does not lose them. */
 const drafts = new Map<string, CompareEditorDraft>();
@@ -37,6 +43,7 @@ export function CompareSection({
   compareRunning,
   onRun,
   onUpdateCompare,
+  canAlign = false,
   onPreviewDeinterlace,
 }: CompareSectionProps) {
   const [draft, setDraft] = useState(() => drafts.get(film.id) ?? compareEditorDraft(film.compare));
@@ -46,12 +53,21 @@ export function CompareSection({
     drafts.set(film.id, next);
     setDraft(next);
   };
-  const [liveCompare, setLiveCompare] = useState(false);
-  const [generatedScriptKey, setGeneratedScriptKey] = useState<string | null>(null);
+  // A film that was compared before has a script, and VSView may still show it: every change goes there, also after
+  // another tab was open or the app was started again.
+  const [liveCompare, setLiveCompare] = useState(Boolean(film.compare));
+  /** What compare.vpy was written with. */
+  const [generatedScriptKey, setGeneratedScriptKey] = useState<string | null>(() => {
+    const saved = film.compare ? compareEditorDraft(film.compare) : null;
+    return saved && compareScriptKey(parseExtraLines(saved.extrasText), saved.baked);
+  });
   const [scriptState, setScriptState] = useState<{
     status: "armed" | "waiting" | "updating" | "updated" | "error";
     message: string;
   } | null>(null);
+  const [aligning, setAligning] = useState(false);
+  /** By line of the list: why a file could not be aligned. */
+  const [problems, setProblems] = useState<Record<string, string>>({});
   const [retryTick, setRetryTick] = useState(0);
   const updateInFlight = useRef(false);
   const extras = parseExtraLines(extrasText);
@@ -83,6 +99,7 @@ export function CompareSection({
   useEffect(() => {
     if (!liveCompare || !film.hasFinal || !onUpdateCompare) return;
     if (generatedScriptKey === scriptKey) return;
+    if (aligning) return;
     if (compareRunning || busy) {
       setScriptState({
         status: "waiting",
@@ -99,7 +116,7 @@ export function CompareSection({
         updateInFlight.current = false;
         if (result.ok) {
           setGeneratedScriptKey(updatingKey);
-          setScriptState({ status: "updated", message: "compare.vpy updated. Press Ctrl+R in VSView." });
+          setScriptState({ status: "updated", message: updatedText(result.missing) });
         } else {
           setScriptState({ status: "error", message: result.error ?? "Could not update compare.vpy." });
           // An edit made while this update was running still needs a retry.
@@ -108,13 +125,38 @@ export function CompareSection({
       });
     }, 650);
     return () => window.clearTimeout(timer);
-  }, [liveCompare, film.hasFinal, onUpdateCompare, generatedScriptKey, scriptKey, compareRunning, busy, retryTick]);
+  }, [liveCompare, film.hasFinal, onUpdateCompare, generatedScriptKey, scriptKey, compareRunning, busy, retryTick, aligning]);
+
+  const align = () => {
+    if (!onUpdateCompare || updateInFlight.current) return;
+    updateInFlight.current = true;
+    setAligning(true);
+    setScriptState({ status: "updating", message: "Looking for the same pictures in every file. This can take a few minutes the first time." });
+    void onUpdateCompare(extras, baked, true).then((result) => {
+      updateInFlight.current = false;
+      setAligning(false);
+      if (!result.ok || !result.aligned?.length) {
+        setScriptState({ status: "error", message: result.error ?? "The files could not be aligned." });
+        return;
+      }
+      const lines = result.aligned.map((file) => file.line);
+      change({ extrasText: lines.join("\n") });
+      setLiveCompare(true);
+      setGeneratedScriptKey(compareScriptKey(lines, baked));
+      setProblems(Object.fromEntries(result.aligned.filter((file) => file.problem).map((file) => [file.line.split("|")[0], file.problem])));
+      const failed = result.aligned.filter((file) => file.problem).length;
+      setScriptState({
+        status: "updated",
+        message: `${failed ? `${lines.length - failed} of ${lines.length} files are aligned.` : "All files are aligned."} Press Ctrl+R in VSView, or open it.`,
+      });
+    });
+  };
 
   const start = () => {
     if (film.hasFinal) {
       setLiveCompare(true);
       setGeneratedScriptKey(scriptKey);
-      setScriptState({ status: "armed", message: "Change a name or an offset here, then press Ctrl+R in VSView." });
+      setScriptState({ status: "armed", message: "What you change here is in VSView after Ctrl+R there." });
     }
     onRun("compare", { extras, baked });
   };
@@ -127,7 +169,7 @@ export function CompareSection({
           title={reason ?? (blockedReason ? "film compare: opens VSView, also while another job runs" : "film compare: opens VSView")}
           onClick={start}
         >
-          {liveCompare ? "Open again in VSView" : "Compare in VSView"}
+          Compare in VSView
         </Button>
         {canReupscale ? (
           <Button
@@ -173,7 +215,24 @@ export function CompareSection({
           </span>
         ) : null}
       </div>
-      <CompareFiles text={extrasText} onChange={(text) => change({ extrasText: text })} />
+      <CompareFiles
+        text={extrasText}
+        problems={problems}
+        disabled={aligning}
+        onChange={(text) => change({ extrasText: text })}
+        align={
+          canAlign && onUpdateCompare && film.hasFinal && extras.length ? (
+            <Button
+              size="sm"
+              disabled={reason !== null || aligning}
+              title={reason ?? "Finds the frame offset and the position of every file from its pictures. What you set by hand is the starting point."}
+              onClick={align}
+            >
+              {aligning ? "Aligning…" : "Align automatically"}
+            </Button>
+          ) : null
+        }
+      />
       <div className="cmpbelow">
         <div>
           <h3>slow.pics</h3>

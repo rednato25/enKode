@@ -2,7 +2,7 @@ import type { Film, TestRowData } from "../../data/types";
 import { isBitrateFilm, RATIO_HELP } from "../../lib/batch";
 import { encodedRate } from "../../lib/filmSettings";
 import { BFRAMES_TITLE, bframesAdvice } from "../../lib/film-mapping/progress";
-import { describeTestSetting, filmTuneText, filmValueFor } from "../../lib/testSettings";
+import { describeTestSetting, filmValueFor } from "../../lib/testSettings";
 import { variantGainText, variantGainTitle } from "../../lib/variantGain";
 import { Button } from "../Button";
 import { Icon } from "../Icon";
@@ -27,15 +27,10 @@ function rowName(row: TestRowData): string {
 export function TestsTable({ film, rows, disabled, chosen, onUseCrf, onUseSettings }: TestsTableProps) {
   const bitrate = isBitrateFilm(film);
   const made = encodedRate(film)?.crf ?? null;
-  const hasVariants = rows.some((row) => row.variant && row.settings?.length);
+  // Logs of x265 and of older tests say nothing about B-frames; an empty column only takes room.
+  const showBframes = rows.some((row) => row.bframes);
   return (
     <div className="tablecard">
-      {hasVariants ? (
-        <div className="testbase">
-          <b>Film settings now</b>
-          <span className="mono">{filmTuneText(film)}</span>
-        </div>
-      ) : null}
       <table aria-label={bitrate ? "Bitrate test results" : "CRF test results"} className="teststable">
         <thead>
           <tr>
@@ -51,9 +46,11 @@ export function TestsTable({ film, rows, disabled, chosen, onUseCrf, onUseSettin
             <th scope="col" title="VMAF of the worst 5% of the frames.">
               5% low
             </th>
-            <th scope="col" title={BFRAMES_TITLE}>
-              B-frames
-            </th>
+            {showBframes ? (
+              <th scope="col" title={BFRAMES_TITLE}>
+                B-frames
+              </th>
+            ) : null}
             <th scope="col">
               <span className="sr-only">Use</span>
             </th>
@@ -119,12 +116,14 @@ export function TestsTable({ film, rows, disabled, chosen, onUseCrf, onUseSettin
                 <td className="ratio">{row.ratio}</td>
                 <td>{row.vmaf}</td>
                 <td>{row.low5}</td>
-                <td
-                  className={`bframes${row.bframes && row.bframes.hit > 5 ? " hot" : ""}`}
-                  title={row.bframes ? bframesAdvice(row.bframes) ?? BFRAMES_TITLE : "No x264 B-frames histogram in this test log."}
-                >
-                  {row.bframes ? `${row.bframes.hit.toFixed(1)}% at ${row.bframes.limit}` : "—"}
-                </td>
+                {showBframes ? (
+                  <td
+                    className={`bframes${row.bframes && row.bframes.hit > 5 ? " hot" : ""}`}
+                    title={row.bframes ? bframesAdvice(row.bframes) ?? BFRAMES_TITLE : "No x264 B-frames histogram in this test log."}
+                  >
+                    {row.bframes ? `${row.bframes.hit.toFixed(1)}% at ${row.bframes.limit}` : "—"}
+                  </td>
+                ) : null}
                 <td>
                   {encoded && (saved || !usable) ? (
                     <span className="testinuse">
@@ -141,12 +140,12 @@ export function TestsTable({ film, rows, disabled, chosen, onUseCrf, onUseSettin
                       size="sm"
                       disabled={disabled}
                       title={
-                        row.variant ? "Save this CRF or bitrate together with the settings of the variant." : undefined
+                        row.variant ? "Save this CRF or bitrate together with these settings." : `Save CRF ${row.crf} for the film`
                       }
                       aria-label={row.variant ? `Use the settings of ${rowName(row)}` : `Use ${rowName(row)}`}
                       onClick={() => (row.variant ? onUseSettings(row) : onUseCrf(row.crf!))}
                     >
-                      {row.variant ? "Use settings" : "Use CRF"}
+                      Use
                     </Button>
                   ) : null}
                 </td>

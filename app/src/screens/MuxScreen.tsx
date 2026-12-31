@@ -287,7 +287,7 @@ export function MuxScreen({
             </div>
           ))}
           {!tagErrors.length && !muxErrors.length && !warnings.length ? (
-            <div className="note">Ready to mux.</div>
+            <div className="note">{encodeDone ? "Ready to mux." : "The video is not encoded yet; the mux comes after it."}</div>
           ) : null}
           <div className="muxsum">
             <div>
