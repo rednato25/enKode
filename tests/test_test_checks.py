@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 
@@ -12,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from engine import config, quality  # noqa: E402
+from engine import config, quality, settings  # noqa: E402
 
 
 def log_text(crf: float, histogram: str, b_qp: float = 20.0, kbps: float = 18603.16) -> str:
@@ -108,6 +111,66 @@ class TestChecks(unittest.TestCase):
         changes = quality.test_settings_changes(saved, self.cfg)
         self.assertEqual(changes, ["bframes 8 -> 12", "extra --deblock -2:-2 -> (none)", "preset slow -> veryslow"])
         self.assertEqual(quality.test_settings_changes({"tune": dict(self.now_tune), "extra": "", "preset": "veryslow"}, self.cfg), [])
+
+    def header(self, tag: str, text: str):
+        """The line in which the frame server says what it gave the encoder."""
+        p = self.tdir / (tag + ".log")
+        p.write_text("vpy  [INFO]: %s\n" % text + p.read_text(encoding="utf-8"), encoding="utf-8")
+
+    def points(self):
+        return json.loads((self.tdir / "crf_points.json").read_text(encoding="utf-8"))
+
+    def test_a_test_at_another_size_is_not_a_point_of_the_curve(self):
+        for tag, size in (("crf_17", "1920x800"), ("crf_18", "1920x1080")):
+            self.write_test(tag)
+            self.header(tag, size + " 1:1 @ 24/1 fps (cfr)")
+        table = "\n".join(quality.test_summary(self.cfg, self.d, show=False))
+        self.assertIn("different resolution", table)
+        self.assertEqual([p[0] for p in self.points()["points"]], [18.0])
+        self.header("crf_17", "1920x1078 1:1 @ 24/1 fps (cfr)")         # a crop corrected by two lines
+        quality.test_summary(self.cfg, self.d, show=False)
+        self.assertEqual([p[0] for p in self.points()["points"]], [17.0, 18.0])
+
+    def test_another_crop_or_filter_makes_every_test_old(self):
+        self.write_test("crf_17")
+        self.write_test("crf_17_aq", tune=dict(self.now_tune, **{"aq-strength": 0.9}), variant=True)
+        saved = json.loads((self.tdir / "settings.json").read_text())
+        for row in saved.values():
+            row["picture"] = quality.picture_of(self.cfg)
+        (self.tdir / "settings.json").write_text(json.dumps(saved), encoding="utf-8")
+        quality.test_summary(self.cfg, self.d, show=False)
+        self.assertEqual(len(self.points()["points"]), 1)
+        self.cfg["video"]["filters"] = {"pre": ["clip = deband(clip)"], "edges": ["not a reason"], "dirty_top": 0}
+        table = "\n".join(quality.test_summary(self.cfg, self.d, show=False))
+        self.assertIn("pre (none) -> clip = deband(clip)", table)
+        self.assertEqual((self.points()["points"], self.points()["recommended"]), ([], None))
+        self.assertIn("settings_changed", self.checks()["crf_17_aq"])
+
+    def test_a_variant_the_film_uses_now_is_a_test_of_the_film(self):
+        self.write_test("crf_17", tune=dict(self.now_tune, **{"aq-strength": 0.8}))
+        self.write_test("crf_18_aq", variant=True)
+        quality.test_summary(self.cfg, self.d, show=False)
+        self.assertEqual([p[0] for p in self.points()["points"]], [18.0])
+
+    def test_a_new_tune_takes_the_old_recommendation_away_at_once(self):
+        config.save_film(self.cfg, self.d)
+        self.write_test("crf_17")
+        self.write_test("crf_18")
+        (self.tdir / "crf_18.log").write_text(log_text(18, HIST8, b_qp=21.0, kbps=16000), encoding="utf-8")
+        quality.test_summary(self.cfg, self.d, show=False)
+        self.assertIsNotNone(self.points()["recommended"])
+        with contextlib.redirect_stdout(io.StringIO()):
+            settings.cmd_set(types.SimpleNamespace(dir=str(self.d), set=["title=Film"], vpy=False))
+            self.assertIsNotNone(self.points()["recommended"])
+            settings.cmd_set(types.SimpleNamespace(dir=str(self.d), set=["tune.aq-strength=0.95"], vpy=False))
+        self.assertIsNone(self.points()["recommended"])
+
+    def test_the_calibration_leaves_out_tests_at_another_frame_rate(self):
+        settings_line = "x264 [INFO]: cabac=1 ref=4 bframes=8"
+        for name, rate in (("tests/crf_17.log", "60000/1001"), ("tests/crf_18.log", "30000/1001"), ("x264.log", "30000/1001")):
+            (self.d / name).write_text("vpy  [INFO]: 1920x1080 1:1 @ %s fps (cfr)\n%s\n%s" % (
+                rate, settings_line, "\n".join(log_text(17, HIST8).splitlines()[1:])), encoding="utf-8")
+        self.assertEqual([p[0] for p in quality.encoded_test_points(self.d, "x264")], [18.0])
 
     def test_bframes_histogram_parser(self):
         self.assertEqual(quality.bframes_distribution("x264 [INFO]: " + "consecutive B-frames: " + HIST8),

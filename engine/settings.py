@@ -18,6 +18,23 @@ from .config import (
 from .audio import _apply_audio_field, _validate_audio_entry, measure_before_nudge, remove_added_audio
 from .subs import _apply_subs_field
 from .vpy import resize_report, target_size, write_vpy
+from .quality import picture_of, test_summary
+
+
+def _test_settings(cfg):
+    """What a test was measured with, as far as film set can change it."""
+    v = cfg.get("video") or {}
+    return json.dumps([film_tune(cfg), v.get("x265_extra") or "", v.get("preset"), picture_of(cfg)], sort_keys=True)
+
+
+def _refresh_tests(cfg, d, before):
+    """Judge the tests of the film again after a change they depend on, so an old recommendation does not stay."""
+    if _test_settings(cfg) == before or not any((d / "tests").glob("crf_*.log")):
+        return
+    try:
+        test_summary(cfg, d, show=False)
+    except (Exception, SystemExit) as exc:
+        print("warning: the tests summary was not renewed: %s" % exc)
 
 
 # ---------------------------------------------------------------- tune
@@ -26,9 +43,11 @@ def cmd_tune(a):
     cfg, d = load_film(a.dir)
     codec = cfg.get("codec", "x265")
     v = cfg["video"]
+    before = _test_settings(cfg)
     if a.reset:
         v["tune"] = default_tune(codec, film_tier(cfg))
         save_film(cfg, d)
+        _refresh_tests(cfg, d, before)
         print('tune reset to default (%s): %s' % (codec, tune_str(cfg)))
         return
     if a.set:
@@ -51,6 +70,7 @@ def cmd_tune(a):
                 t[k] = int(f) if (isinstance(base.get(k), int) and f.is_integer()) else f
         v["tune"] = t
         save_film(cfg, d)
+        _refresh_tests(cfg, d, before)
         print("tune written to film.json -> video.tune: %s" % tune_str(cfg))
         print('film test and film encode use it (now, with no extra step)')
         return
@@ -104,6 +124,7 @@ def cmd_set(a):
     cfg, d = load_film(a.dir)
     codec = cfg.get("codec", "x265")
     v = cfg["video"]
+    before = _test_settings(cfg)
     changed = []
     crop_changed = False
     geometry_changed = False
@@ -398,6 +419,7 @@ def cmd_set(a):
                     geometry_changed = True
                     changed.append("height=%d" % th)
     save_film(cfg, d)
+    _refresh_tests(cfg, d, before)
     for line in changed:
         print("set: " + line)
     if crop_changed:

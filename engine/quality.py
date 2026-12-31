@@ -458,7 +458,8 @@ SMOKE_FRAMES = 60       # a real sample has thousands; film selftest uses 120
 def encoded_test_points(d, codec):
     """Test points made with the settings the film was really encoded with (base or variant): [(CRF, kb/s, B QP)]."""
     log = d / ("%s.log" % codec)
-    want = log_settings(_read_log_window(log)) if log.is_file() else None
+    made = _read_log_window(log) if log.is_file() else ""
+    want = log_settings(made)
     if not want:
         return []
     encode, saved = _read_json(d / "encode.json"), _read_json(d / "tests" / "settings.json")
@@ -468,6 +469,8 @@ def encoded_test_points(d, codec):
         item = _curve_log(path)
         if not item or item[2] != want:
             continue
+        if other_picture(_read_log_window(path), _log_geometry(made), _log_fps(made)):
+            continue        # another crop, size or frame rate: its bitrate says nothing about this encode
         mine = saved.get(path.stem)
         if ((mine or {}).get("sample") or None) != sample:
             continue        # measured on other scenes than the newest tests
@@ -655,19 +658,33 @@ def _variants_note(tdir, tag, ch):
     atomic_write_text(pj, json.dumps(m, indent=1, ensure_ascii=False))
 
 
+# video fields that change the picture the tests encode. The dirty lines are left out: they touch a few rows only, and
+# the bake has its own sample key.
+_PICTURE = ("crop", "width", "height", "resize", "dither", "hdr", "dv")
+_FILTERS = ("imports", "plugins", "pre", "post", "dirty_top", "dirty_bottom", "deinterlace")
+
+
+def picture_of(cfg):
+    """What the picture of a test was made with, without empty values, as film.json stores it."""
+    v = cfg.get("video") or {}
+    f = v.get("filters") or {}
+    return dict({k: v[k] for k in _PICTURE if v.get(k)}, **{k: f[k] for k in _FILTERS if f.get(k)})
+
+
 def _settings_note(tdir, tag, cfg, preset, sample=None):
-    """tests/settings.json: the settings each test was made with, compared with encode.json by the calibration."""
+    """tests/settings.json: the settings and picture each test was made with. The calibration compares them with
+    encode.json, the test table with film.json."""
     pj = Path(tdir) / "settings.json"
     m = _read_json(pj)
-    m[tag] = {"tune": film_tune(cfg), "extra": cfg["video"].get("x265_extra") or "", "preset": preset}
+    m[tag] = {"tune": film_tune(cfg), "extra": cfg["video"].get("x265_extra") or "", "preset": preset, "picture": picture_of(cfg)}
     if sample:
         m[tag]["sample"] = sample
     atomic_write_text(pj, json.dumps(m, indent=1, ensure_ascii=False))
 
 
 def _log_geometry(text):
-    """(w, h) from the top of the log: x264 'raw  [INFO]: 1918x802 ...', x265 'yuv  [INFO]: 1920x1038 ...'."""
-    m = re.search(r"^(?:raw|yuv|y4m)\s+\[INFO\]:\s*(\d+)x(\d+)", text, re.M | re.I)
+    """(w, h) from the top of the log: 'vpy  [INFO]: 1920x1080 ...' (VapourSynth), x264 'raw ...', x265 'yuv ...'."""
+    m = re.search(r"^(?:vpy|raw|yuv|y4m)\s+\[INFO\]:\s*(\d+)x(\d+)", text, re.M | re.I)
     return (int(m.group(1)), int(m.group(2))) if m else None
 
 
@@ -678,6 +695,20 @@ def _log_fps(text):
     if not m or float(m.group(2)) == 0:
         return None
     return float(m.group(1)) / float(m.group(2))
+
+
+def same_size(a, b):
+    """Sizes whose tests can stand for each other: a crop corrected by a few lines does not change the bitrate."""
+    return abs(a[0] * a[1] / (b[0] * b[1]) - 1) <= 0.01
+
+
+def other_picture(text, size, fps):
+    """Was this log made at another size, or another frame rate? What a log does not say does not count.
+
+    24 vs 23.976 in an old log is rounding; deinterlace changes the rate by 20-50%."""
+    its_size, its_fps = _log_geometry(text), _log_fps(text)
+    return (bool(its_size and size and all(size) and not same_size(its_size, size))
+            or bool(its_fps and fps and abs(its_fps - fps) > max(0.05, fps * 0.01)))
 
 
 def _is_base_test(stem, manifest):
@@ -721,6 +752,21 @@ def _setting_text(value):
     if isinstance(value, float) and value.is_integer():
         return str(int(value))
     return str(value)
+
+
+def picture_changes(saved, cfg):
+    """Differences between the picture of a test and the one of the film now; [] when the test did not save it."""
+    was = saved.get("picture") if isinstance(saved, dict) else None
+    if not isinstance(was, dict):
+        return []
+    now = json.loads(json.dumps(picture_of(cfg)))
+    if all(x.get(k) for x in (was, now) for k in ("width", "height")) and same_size((was["width"], was["height"]), (now["width"], now["height"])):
+        was = dict(was, **{k: now.get(k) for k in ("crop", "width", "height")})
+
+    def text(value):
+        return ("(none)" if value is None else ",".join(map(str, value)) if isinstance(value, list) else
+                value.get("method", "on") if isinstance(value, dict) else str(value))
+    return ["%s %s -> %s" % (k, text(was.get(k)), text(now.get(k))) for k in sorted(set(was) | set(now)) if was.get(k) != now.get(k)]
 
 
 def test_settings_changes(saved, cfg):
@@ -774,7 +820,7 @@ def test_summary(cfg, d, show=True):
         m = re.search(r"\bcrf=([\d.]+)", t) or re.search(r"(?:crf|abr)_([\d.]+)", lg.stem)
         crf = float(m.group(1)) if m and "crf" in lg.stem else None
         lg_geom = _log_geometry(t)
-        other = bool(lg_geom and all(geom) and lg_geom != geom)
+        other = bool(lg_geom and all(geom) and not same_size(lg_geom, geom))
         lg_fps = _log_fps(t)
         # 24 vs 23.976 in an old log is rounding; deinterlace changes the rate by 20-50%.
         rate_stale = bool(lg_fps and current_fps and abs(lg_fps - current_fps) > max(0.05, current_fps * 0.01))
@@ -788,8 +834,12 @@ def test_summary(cfg, d, show=True):
         base = _is_base_test(lg.stem, manifest)
         made = made_with.get(lg.stem) or {}
         moved = (made.get("sample") or None) != sample
-        # A variant differs on purpose. Only a base test (the film's own settings) can be outdated as a whole.
-        changed = test_settings_changes(made, cfg) if made and base else []
+        differs = test_settings_changes(made, cfg) if made else []
+        if made and all(k in made for k in ("tune", "extra", "preset")) and not differs:
+            base = True         # a variant whose settings the film has now is a test of the film
+        # A variant differs on purpose. Only a base test (the film's own settings) can be outdated as a whole; another
+        # crop or filter makes every test outdated.
+        changed = (differs if base else []) + picture_changes(made, cfg)
         bframes = bframes_distribution(t) if codec == "x264" else None
         check = {}
         if bframes:
@@ -807,7 +857,7 @@ def test_summary(cfg, d, show=True):
             fps_stale.append((lg.stem, lg_fps))
         elif moved:
             elsewhere.append(lg.stem)
-        elif not changed and not rate_stale and crf is not None and st.get("b_qp") and base:
+        elif not changed and not other and crf is not None and st.get("b_qp") and base:
             pts.append((crf, st["kbps"], st["b_qp"]))
     if not rows:
         if show:
@@ -890,14 +940,14 @@ def test_summary(cfg, d, show=True):
             tinta.append("")
             tinta.append("AFTER ENCODE check the 'frame B: ... Avg QP:' line in <film>\\%s.log - it should come out close to the B QP of the CRF used." % codec)
             tinta.append('ratio = kb/s / 1000 / QP B. Above ~1.0 = enough bits; below 1.0 = too few (lower CRF = more bits).')
-    if (settings_stale or fps_stale) and not pts:
+    if (settings_stale or fps_stale or stale) and not pts:
         tinta = ["WHICH CRF TO USE:",
-                 "  no current recommendation: the base tests were made with other settings or a different frame rate.",
+                 "  no current recommendation: the base tests were made with other settings, another picture or a different frame rate.",
                  "  rerun film test to measure the current video pipeline / settings."]
     if pts:
         known = {"src_kbps": round(src_kbps), "src_from": src_from} if rec is not None and src_kbps else {}
         _save_points(tdir, codec, pts, geometry="%dx%d" % geom, **choice, **known)
-    elif settings_stale or fps_stale or (tdir / "crf_points.json").is_file():
+    elif settings_stale or fps_stale or stale or (tdir / "crf_points.json").is_file():
         _save_points(tdir, codec, [], geometry="%dx%d" % geom, **choice)
     sect = [PLAN_TESTE, '(from tests\\*.log; QP B = the one to go by, B-frames are ~80% of the movie)'] + out + [""] + tinta
     atomic_write_text(tdir / "rezultate.txt", "\n".join(sect) + "\n")
