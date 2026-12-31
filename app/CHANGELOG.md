@@ -106,7 +106,6 @@
 **Create film**
 - The codec follows the source until you choose one: x265 for HDR, x264 for SDR. HDR with x264 is refused.
 
-**Removed**
 ## 0.12.1 (2026-12-31)
 
 **Encode**
