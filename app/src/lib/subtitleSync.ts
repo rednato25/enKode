@@ -23,6 +23,8 @@ export interface SyncReport {
   tracks: SyncTrack[];
   /** `key` is added when the report arrives: the track the code belongs to. */
   codes: { index: number; lang: string; better: string; key?: string }[];
+  /** Full PGS tracks of the source with some forced lines in them; only after the disc was read. */
+  forced?: { track: number; lang: string; lines: number; of: number }[];
 }
 
 export interface SyncFix {

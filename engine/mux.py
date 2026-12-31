@@ -22,7 +22,7 @@ from .config import (
     TIER_GROUP, film_tier, fps_float, group_fits, group_names, load_film, mkv_fps, name_group, output_fps_float, save_film,
     same_build, video_build_key,
 )
-from .probe import extract_chapters_xml, probe_chapters_count, title_from_name
+from .probe import extract_chapters_xml, picture_start_ms, probe_chapters_count, title_from_name
 from .subs import (
     auto_src_subs, choose_default_sub, dedupe_sub_names, discover_subs, merge_src_subs, normalize_subtitle_languages,
     source_mkv_meta,
@@ -564,8 +564,11 @@ def _mux_args(cfg, d, a, vf, from_final, ready, src_meta, out):
     if src_entries:
         args += ["--no-video", "--no-audio", "--no-buttons", "--no-chapters", "--no-attachments", "--no-global-tags", "--no-track-tags",
                  "--subtitle-tracks", ",".join(str(x["src_id"]) for x in src_entries)]
+        late = picture_start_ms(src_path)
         for x in src_entries:
             tid = x["src_id"]
+            if late:        # their times count from the start of the source, those of the encode from its first frame
+                args += ["--sync", "%s:%d" % (tid, -late)]
             args += ["--language", "%s:%s" % (tid, x.get("lang", "eng"))]
             if x.get("name"):
                 args += ["--track-name", "%s:%s" % (tid, x["name"])]

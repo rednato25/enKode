@@ -10,7 +10,7 @@ from fractions import Fraction
 from pathlib import Path
 
 from . import paths
-from .core import die, run
+from .core import atomic_write_text, die, run
 
 
 def src_video_expected_bytes(cfg):
@@ -416,6 +416,38 @@ def probe_chapters_count(src: Path):
         return None
 
 
+def first_packet_pts(path, selector):
+    """First packet timestamp of one stream, in seconds; None when the file/stream cannot be read."""
+    try:
+        r = run([paths.FFPROBE, "-v", "error", "-select_streams", selector, "-show_entries", "packet=pts_time",
+                 "-read_intervals", "%+#1", "-of", "default=nw=1:nk=1", str(path)])
+    except Exception:
+        return None
+    for line in (r.stdout or "").splitlines():
+        try:
+            return float(line.strip().rstrip(","))
+        except ValueError:
+            pass
+    return None
+
+
+def picture_start_ms(src):
+    """When the picture of a source starts, in ms. The encode starts at zero, so whatever keeps the times of the source
+    (its subtitles, its chapters) has to move by this; 0 for the few milliseconds of a B-frame delay."""
+    start = int(round((first_packet_pts(src, "v:0") or 0) * 1000))
+    return start if abs(start) > 50 else 0
+
+
+def move_chapters(xml, ms):
+    """Every time in a chapters.xml `ms` earlier, not before zero."""
+    def earlier(m):
+        h, mi, s = m.group(2).split(":")
+        t = max(0.0, int(h) * 3600 + int(mi) * 60 + float(s) - ms / 1000)
+        return "%s%02d:%02d:%012.9f%s" % (m.group(1), t // 3600, t // 60 % 60, t % 60, m.group(3))
+    text = Path(xml).read_text(encoding="utf-8-sig", errors="replace")
+    atomic_write_text(xml, re.sub(r"(<ChapterTime(?:Start|End)>\s*)(\d+:\d+:[\d.]+)(\s*<)", earlier, text))
+
+
 def extract_chapters_xml(src: Path, d: Path):
     dst = d / "chapters.xml"
     if dst.is_file() and dst.stat().st_size > 100:
@@ -426,12 +458,20 @@ def extract_chapters_xml(src: Path, d: Path):
         cand = sorted(tmp.glob("*_chapters.xml"))
         if cand:
             shutil.copyfile(cand[0], dst)
-            return dst
+            return _from_picture_start(src, dst)
     r = run([paths.MKVEXTRACT, str(src), "chapters", str(dst)])
     if dst.is_file() and dst.stat().st_size > 100:
-        return dst
+        return _from_picture_start(src, dst)
     print("   (couldn't extract chapters: %s)" % (r.stderr or "").strip()[:200])
     return None
+
+
+def _from_picture_start(src, xml):
+    late = picture_start_ms(src)
+    if late:
+        move_chapters(xml, late)
+        print("   the picture of the source starts at %.3f s: the chapters were moved to match the encode" % (late / 1000))
+    return xml
 
 
 def source_video_kbps(path):

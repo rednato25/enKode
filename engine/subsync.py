@@ -148,6 +148,39 @@ def _sup_cues(raw):
     return cues
 
 
+def forced_lines(raw):
+    """(lines that a player shows also with subtitles off, all lines) of a PGS track.
+
+    A disc can mark single lines of a full track so; a track of its own is then missing from the release."""
+    forced = shown = 0
+    for _at, kind, body in _sup_segments(raw):
+        if kind != 0x16 or len(body) < 11 or not body[10] or not body[7] & 0x80:
+            continue
+        shown += 1
+        at = 11
+        for _object in range(body[10]):
+            if at + 8 > len(body):
+                break
+            if body[at + 3] & 0x40:
+                forced += 1
+                break
+            at += 16 if body[at + 3] & 0x80 else 8      # cropped: four more values
+    return forced, shown
+
+
+def _forced_in_full_tracks(cfg, d):
+    """[{track, lang, lines, of}] of the extracted PGS tracks of the source that mix forced lines with the others."""
+    from .subs import source_mkv_meta
+    out = []
+    for m in source_mkv_meta(cfg.get("source"))[1]:
+        p = d / "subs" / DISC / ("%02d.sup" % m["id"])
+        if m["pgs"] and p.is_file():
+            forced, shown = forced_lines(p.read_bytes())
+            if 0 < forced < shown:
+                out.append({"track": m["id"], "lang": m["lang"], "lines": forced, "of": shown})
+    return out
+
+
 def _sup_retimed(raw, move):
     out = bytearray(raw)
     for at, _kind, _body in _sup_segments(raw):
@@ -460,7 +493,7 @@ def _film_fps(cfg):
 def check_film(cfg, d, disc=False, only=None):
     """The report of film subs-check. Reads files, changes nothing (disc=True keeps extracted tracks in subs\\_disc)."""
     subs = cfg.get("subs") or []
-    report = {"schema": 1, "fps": round(_film_fps(cfg), 3), "sound": None, "reference": None, "tracks": [],
+    report = {"schema": 1, "fps": round(_film_fps(cfg), 3), "sound": None, "reference": None, "tracks": [], "forced": [],
               "codes": [{"index": i, "lang": a, "better": b} for i, a, b in language_code_problems(subs)]}
     loaded = []
     for i, s in enumerate(subs):
@@ -494,6 +527,8 @@ def check_film(cfg, d, disc=False, only=None):
     lead = best[2] if best else 0.0
     if best:
         report["reference"] = {"name": _entry_name(best[3]), "file": best[3].get("file"), "disc": best[0] == 0}
+    if disc:
+        report["forced"] = _forced_in_full_tracks(cfg, d)
     for row, s, sub in loaded:
         if only is not None and row["index"] not in only:
             continue
@@ -658,6 +693,9 @@ def cmd_subs_check(a):
                                           "".join("; " + x["text"] for x in row["issues"])))
         if row["text"] and row["text"]["changed"]:
             print("      words changed since the copy for the AI: %d lines" % row["text"]["changed"])
+    for x in report["forced"]:
+        print("  source track %d (%s) has %d forced lines among its %d: they need a forced track of their own" % (
+            x["track"], x["lang"], x["lines"], x["of"]))
     for x in report["codes"]:
         print("  language of track %d: %s, its name says %s" % (x["index"], x["lang"], x["better"]))
 

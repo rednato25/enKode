@@ -14,7 +14,7 @@ from .audio import dee_problems, extra_dubs, layout_problems, main_track, name_a
 from .indexing import prepare, sees_whole_film, uses_ffms2
 from .probe import chapter_times, odd_pixels, refresh_qpfile
 from .langs import known_language_tag, language_base_code, language_name
-from .subs import subtitle_is_english
+from .subs import source_mkv_meta, subtitle_is_english
 from .subsync import language_code_problems
 from .config import (
     DEINTERLACE, MASTER_DISPLAY, TIER_GROUP, cll_mode, deinterlace, film_rc, film_tier, film_tune, fps_float, fps_ratio, group_fits, group_names, load_film,
@@ -171,6 +171,24 @@ def subtitle_notes(cfg):
     return out
 
 
+def forced_left_out(cfg):
+    """Forced subtitles of the source, in the language of the film or in English, that the release would miss."""
+    source = Path(str(cfg.get("source") or ""))
+    subs = [s for s in cfg.get("subs") or [] if s.get("enabled", True)]
+    if not subs or not source.is_file():
+        return []
+    main = main_track(cfg.get("audio")) or {}
+    wanted = {"eng", language_base_code(main.get("lang") or "")}
+    have = {language_base_code(s.get("lang") or "") for s in subs if s.get("forced")}
+    out = []
+    for m in source_mkv_meta(source)[1]:
+        lang = language_base_code(m["lang"])
+        if (m["forced"] or "forced" in m["name"].lower()) and lang in wanted - have:
+            have.add(lang)
+            out.append("the source has a forced %s track (%s) that is not included; look at Subtitles" % (language_name(lang), m["codec"]))
+    return out
+
+
 def crop_warnings(cfg):
     """What the measured picture (film.json -> crop_scan) says about the crop of the film."""
     v, scan = cfg.get("video") or {}, cfg.get("crop_scan") or {}
@@ -307,7 +325,7 @@ def film_check(cfg, d, resume=None):
     errs += layout_problems(cfg) + dee_problems(cfg) + aq_problems(cfg)
     wrong, odd = tracker_problems(cfg)
     errs += wrong
-    warns += odd + subtitle_notes(cfg)
+    warns += odd + subtitle_notes(cfg) + forced_left_out(cfg)
     dubs = extra_dubs(cfg.get("audio"))
     if dubs:
         warns.append("extra dub: %s. Usual set: original language, one English dub, commentaries. Leave it out on the Audio page" % ", ".join(

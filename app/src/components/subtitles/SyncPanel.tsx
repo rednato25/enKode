@@ -132,6 +132,12 @@ export function SyncPanel({ sync, locked, codes, onUseCodes }: SyncPanelProps) {
           {note}
         </p>
       ))}
+      {(sync.report?.forced ?? []).map((track) => (
+        <p key={track.track} className="dhint">
+          Source track {track.track} ({track.lang}) has {track.lines} forced lines among its {track.of}. The release needs them as a
+          forced track of their own.
+        </p>
+      ))}
       {codes.length ? (
         <div className="synccodes">
           <span>

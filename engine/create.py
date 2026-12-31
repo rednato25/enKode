@@ -20,9 +20,9 @@ from .config import (
     save_film, tune_str, update_film,
 )
 from .probe import (
-    dv_info, extract_chapters_xml, join_release_name, odd_pixels, picture_class, probe_source, release_parts, write_qpfile,
+    chapter_times, dv_info, extract_chapters_xml, join_release_name, odd_pixels, picture_class, probe_source, release_parts, write_qpfile,
 )
-from .audio import build_audio_entries, fill_delays, load_audio_defaults, name_tags_by_language
+from .audio import build_audio_entries, fill_delays, find_dual_mono, load_audio_defaults, name_tags_by_language
 from .subs import cmd_subs_source
 from .vpy import is_uhd, resize_report, target_size, write_vpy
 from .edges import autocrop_probe, crop_scan
@@ -323,6 +323,7 @@ def cmd_new(a):
             print("warning: incomplete tags (--imdb/--tmdb don't look good); set them later with film tags")
     save_film(cfg, d)
     fill_delays(cfg, d)
+    find_dual_mono(cfg, d)
 
     # qpfile + chapters
     chx = extract_chapters_xml(src, d)
@@ -341,7 +342,8 @@ def cmd_new(a):
         crop, w, h = cfg["video"]["crop"], cfg["video"]["width"], cfg["video"]["height"]
 
     # last: deinterlacing, which can also be copied from another film, decides the frame rate
-    qpn = write_qpfile(inf["chapters"], output_fps_float(cfg), d / "qpfile.txt")
+    times = chapter_times(chx) if chx else []       # moved already when the picture of the source starts late
+    qpn = write_qpfile([{"start_time": t} for t in times] or inf["chapters"], output_fps_float(cfg), d / "qpfile.txt")
 
     # plan.txt (does not overwrite an existing one without --force)
     plan_path = d / "plan.txt"

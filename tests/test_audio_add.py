@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from engine import audio, config, settings  # noqa: E402
+from engine import audio, config, probe, settings  # noqa: E402
 
 
 class AudioAdd(unittest.TestCase):
@@ -139,7 +139,7 @@ class AudioAdd(unittest.TestCase):
         def fake_run(cmd):
             return types.SimpleNamespace(stdout=outputs[cmd[cmd.index("-select_streams") + 1]])
 
-        with mock.patch.object(audio, "run", side_effect=fake_run):
+        with mock.patch.object(probe, "run", side_effect=fake_run):
             self.assertEqual(audio.file_audio_delays(self.other, 3), [12314, 12374, 12314])
 
     def test_an_audio_only_file_is_measured_against_its_first_audio_track(self):
@@ -148,7 +148,7 @@ class AudioAdd(unittest.TestCase):
         def fake_run(cmd):
             return types.SimpleNamespace(stdout=outputs[cmd[cmd.index("-select_streams") + 1]])
 
-        with mock.patch.object(audio, "run", side_effect=fake_run):
+        with mock.patch.object(probe, "run", side_effect=fake_run):
             self.assertEqual(audio.file_audio_delays(self.other, 2), [0, 500])
 
     def test_the_film_source_is_not_added_to_itself(self):

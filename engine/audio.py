@@ -13,7 +13,7 @@ from .core import ask, atomic_write_text, die, run, run_prog
 from .config import _set_bool, edits_film, load_film, save_film, update_film
 from .langs import language_base_code, language_name
 from .langs_data import SUB_LANG_ALIASES
-from .probe import ffprobe_json
+from .probe import ffprobe_json, first_packet_pts as _first_packet_pts
 
 # ---------------------------------------------------------------- audio rules (ported from rules.ps1)
 LOSSY = {"ac3", "eac3", "aac", "opus", "mp2", "mp3", "vorbis"}
@@ -155,21 +155,6 @@ def entry_source(cfg, e):
     return Path(str(cfg.get("source") or "")), source_index(e)
 
 
-def _first_packet_pts(path, selector):
-    """First packet timestamp of one stream, in seconds; None when the file/stream cannot be read."""
-    try:
-        r = run([paths.FFPROBE, "-v", "error", "-select_streams", selector, "-show_entries", "packet=pts_time",
-                 "-read_intervals", "%+#1", "-of", "default=nw=1:nk=1", str(path)])
-    except Exception:
-        return None
-    for line in (r.stdout or "").splitlines():
-        try:
-            return float(line.strip().rstrip(","))
-        except ValueError:
-            pass
-    return None
-
-
 def file_audio_delays(path, count):
     """Per audio stream (0-based), how many ms after the picture's first packet it starts.
 
@@ -263,6 +248,43 @@ def fill_delays(cfg, d):
     if found:
         update_film(d, change)
     return bool(found)
+
+
+MONO_PROBES, MONO_SECONDS = 12, 8
+
+
+def is_dual_mono(src, index, seconds):
+    """Do both channels of a stereo track hold the same sound? Measured at 12 places; None when it cannot be told.
+
+    The difference of the channels has to be 50 dB below their sum wherever there is sound."""
+    heard = 0
+    for i in range(MONO_PROBES):
+        r = run([paths.FFMPEG, "-hide_banner", "-nostats", "-ss", "%.1f" % (seconds * (i + 0.5) / MONO_PROBES), "-t", str(MONO_SECONDS), "-i", str(src),
+                 "-map", "0:a:%d" % index, "-af",
+                 "aformat=sample_fmts=dbl,pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0-0.5*c1,astats=measure_overall=none:measure_perchannel=RMS_level",
+                 "-f", "null", "-"])
+        levels = [float(x) for x in re.findall(r"RMS level dB:\s*(-?inf|-?[\d.]+)", r.stderr or "")]
+        if len(levels) != 2 or levels[0] < -60:
+            continue        # silence, or nothing there
+        if levels[1] > levels[0] - 50:
+            return False
+        heard += 1
+    return True if heard >= 3 else None
+
+
+def find_dual_mono(cfg, d):
+    """Note in film.json which lossless stereo tracks are mono twice: BLU wants those as mono."""
+    seconds = float((cfg.get("info") or {}).get("video_seconds") or 0) or int((cfg.get("info") or {}).get("frames") or 0) / 24
+    found = []
+    for e in cfg.get("audio") or []:
+        if e.get("engine") != "flac" or int(e.get("channels") or 0) != 2:
+            continue
+        path, index = entry_source(cfg, e)
+        if path.is_file() and seconds and is_dual_mono(path, index, seconds):
+            found.append(e["track"])
+            print("audio [%d]: both channels are the same, so it is mono in a stereo track" % (int(e["track"]) + 1))
+    if found:
+        update_film(d, lambda c: [e.update(dual_mono=True) for e in c.get("audio") or [] if e.get("track") in found and not e.get("added_from")])
 
 
 def file_start_ms(e, path):
@@ -383,7 +405,7 @@ def audio_name_tags(track):
     if engine == "copy":
         return _source_tags(str(track.get("src") or ""), label) if track.get("src") else []
     if engine == "flac":
-        return ["FLAC" + label]
+        return ["FLAC" + made_label(track)]
     base = {"ddp": "DDP", "ddp-atmos": "DDP", "dd": "DD", "aac": "AAC"}.get(track.get("fmt"))
     if engine not in ("deew", "shim") or not base:
         return []
@@ -783,6 +805,9 @@ def tracker_problems(cfg):
             warns.append("%s stays %d-bit FLAC: the trackers want 16-bit" % (who, int(e["bits"])))
         if copied and src in ("OPUS", "VORBIS"):
             warns.append("%s is %s, which BLU does not take" % (who, src.capitalize()))
+        elif flac and e.get("dual_mono") and planned_downmix(e) != 1:
+            warns.append("%s is mono in a stereo track: BLU wants it as FLAC 1.0. Set Downmix to 1 under Details on the Audio page, "
+                         "and FLAC1.0 in the name" % who)
         elif copied and src == "DTS-HD HR":
             warns.append("%s stays DTS-HD HR: it should become DD+" % who)
         if src in ("TrueHD Atmos", "DTS:X") and not copied and fmt != "ddp-atmos" and not e.get("commentary"):
@@ -999,8 +1024,10 @@ def _track_commands(e, src, tmp):
             "-map_chapters", "-1", "-avoid_negative_ts", "make_zero", out])], out
     if eng == "flac":
         wav, out = tmp / (base + ".wav"), tmp / (base + ".flac")
+        mono = int(e.get("channels") or 0) == 2 and planned_downmix(e) == 1      # of two equal channels: the same samples
         cmd = [paths.FFMPEG, "-hide_banner", "-loglevel", "error", "-stats", "-y", "-i", src, "-map", "0:a:%d" % ti,
-               "-map_metadata", "-1", "-af", KEEP_TIME + (":osf=s16:dither_method=triangular" if (e.get("bits") or 0) > 16 else "")]
+               "-map_metadata", "-1", "-af",
+               KEEP_TIME + (",pan=mono|c0=0.5*c0+0.5*c1" if mono else "") + ((",aresample=" if mono else ":") + "osf=s16:dither_method=triangular" if (e.get("bits") or 0) > 16 else "")]
         # a WAV header ends at 4 GiB (1.5 hours of 7.1 at 48 kHz); flac reads RF64
         cmd += ["-c:a", "pcm_s16le", "-fflags", "+bitexact", "-rf64", "auto", wav]
         return "FLAC 16 " + out.name, [("ffmpeg -> wav 16", cmd),

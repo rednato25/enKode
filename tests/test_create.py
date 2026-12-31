@@ -54,6 +54,7 @@ class CreateCase(unittest.TestCase):
             (create, "extract_chapters_xml", lambda *a: None),
             (create, "cmd_subs_source", lambda ns: None),
             (create, "fill_delays", lambda cfg, d: False),
+            (create, "find_dual_mono", lambda cfg, d: None),
             (create, "lower_priority", lambda: self.children.append("lowered")),
             (create.subprocess, "run", lambda cmd, **k: self.children.append(cmd) or SimpleNamespace(returncode=0)),
         ):
