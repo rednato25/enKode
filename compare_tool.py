@@ -1945,7 +1945,9 @@ def align(infos: list[MediaInfo], specs: list[InputSpec], crop: Crop, args: argp
                     was = infos[i].place
                     infos[i] = replace(infos[i], place=(was[0] + move[0], was[1] + move[1], was[2] + move[2], was[3] + move[3]))
                     if step == 0:       # look once more at what it is now
-                        again.append({"index": i, "offset": infos[i].offset, "time": False, "again": True})
+                        again.append({"index": i, "offset": infos[i].offset, "time": False,
+                                      # a scan that was only moved is not stretched by the second look either
+                                      "again": "moved" if remarks[i] and not any(infos[i].place[2:]) else True})
             jobs = again
             if not jobs:
                 break

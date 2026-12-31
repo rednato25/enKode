@@ -122,6 +122,12 @@ class Measured(unittest.TestCase):
         self.assertEqual((got["offset"], got["place"]), (0, (0, 0, 0, 0)))
         self.assertIn("another scan", got["remark"])
 
+    def test_a_scan_that_moves_a_little_is_not_resampled(self) -> None:
+        got = self.align("core.std.Splice([core.resize.Spline36(film()[i * 90:(i + 1) * 90], src_left=2 + (i * 7) % 20 - 10, src_width=956) for i in range(26)])")
+        self.assertIn("another scan", got["remark"])
+        self.assertEqual(got["place"][2:], (0, 0))
+        self.assertEqual([x % 1 for x in got["place"][:2]], [0, 0])
+
     def test_slow_shots_and_the_end_make_no_false_sync_points(self) -> None:
         # one picture in 4 frames, and the other file ends early
         slow = "core.std.Interleave([film()[:600]] * 4)"

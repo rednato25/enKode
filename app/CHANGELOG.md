@@ -4,6 +4,7 @@
 
 - Comparisons use the frame indexes that older versions left next to the files. 0.13.0 made them again, which reads every file whole.
 - The frame index of a FEL source is made while its enhancement layer is read, so the disc is read once and not twice.
+- **Align automatically** no longer stretches another scan by a few pixels, which would soften it; it is moved by whole pixels.
 - The state of the release stays on one line on **Final**, also when something is missing.
 
 ## 0.13.0 (2026-12-31)

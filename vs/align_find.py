@@ -223,13 +223,16 @@ def find_place(ref, other, frames, again):
         return None, "the position differs from place to place"
     move = [across[0], down[0], across[1] * w, down[1] * h]
     if again:
-        return {"move": move}, ""
+        return {"move": move[:2] + [0.0, 0.0] if again == "moved" else move}, ""
     # Another scan is framed shot by shot: how far are the single frames from what they have in common?
     alone = [correlate([(grey(quarter[0], n), grey(quarter[1], n))]) for n in frames]
     off = [max(abs(x * 4 - move[0]), abs(y * 4 - move[1])) for x, y, clear in alone if clear > 9]
     apart = float(np.percentile(off, 80)) if len(off) > 3 else 0.0
     if apart > FAR:
         return {"move": None, "remark": "another scan, framed differently from shot to shot (by about %d px): only the frames are aligned" % round(apart)}, ""
+    if apart > 2.5 and max(abs(move[2]), abs(move[3])) <= apart:
+        # Smaller than what the shots differ by: it would only soften the other release, which is what is being judged.
+        move[2:] = [0.0, 0.0]
     remark = "another scan, about %d px off in some shots" % round(apart) if apart > 2.5 else ""
     return {"move": move, "remark": remark}, ""
 
