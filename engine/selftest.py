@@ -14,7 +14,7 @@ from . import paths
 from .core import die, run
 from .config import COMPACT_KBPS, film_rc, film_tune, save_film, strip_jsonc
 from .langs_data import SUB_LANG_ALIASES
-from .langs import language_label_is_bare, normalize_lang, pretty_sub_name, source_language_tag
+from .langs import language_base_code, language_label_is_bare, normalize_lang, pretty_sub_name, source_language_tag
 from .audio import AUDIO_DEFAULTS_BUILTIN, _deew_mode, audio_plan, merge_audio_defaults
 from .subs import dedupe_sub_names, normalize_subtitle_languages, source_mkv_meta
 from .vpy import build_vpy
@@ -567,8 +567,10 @@ def cmd_selftest(a):
             subs = cfg.get("subs") or []
             idx = next((i for i, s in enumerate(subs)
                         if str(s.get("file") or "").endswith("Selftest.eng.srt")), None)
-            check('subs-discover: finds Selftest.eng.srt [eng] default',
-                  idx is not None and subs[idx].get("lang") == "eng" and subs[idx].get("default"))
+            main = next((x for x in cfg["audio"] if x.get("default")), cfg["audio"][0])
+            foreign = language_base_code(main.get("lang") or "") not in ("eng", "und", "mul", "")
+            check('subs-discover: finds Selftest.eng.srt [eng]; default only for a film in another language',
+                  idx is not None and subs[idx].get("lang") == "eng" and bool(subs[idx].get("default")) == foreign)
             if idx is not None:
                 if step("subs-set", ["subs-set", "--dir", str(t), str(idx), "lang=rum",
                                       "name=Test RO", "default=true", "forced=false"]):
@@ -636,9 +638,9 @@ def cmd_selftest(a):
         cfg = json.loads(strip_jsonc((sh / "film.json").read_text(encoding="utf-8")))
         a4 = next((x for x in cfg.get("audio", []) if int(x.get("channels") or 0) == 4), {})
         a3 = next((x for x in cfg.get("audio", []) if int(x.get("channels") or 0) == 3), {})
-        check('audio plan: 4.0 -> shim ddp 448, 3.0 commentary -> shim dd 224',
+        check('audio plan: 4.0 -> shim ddp 448, 3.0 commentary -> shim ddp 320',
               a4.get("engine") == "shim" and a4.get("fmt") == "ddp" and a4.get("bitrate") == 448
-              and a3.get("engine") == "shim" and a3.get("fmt") == "dd" and a3.get("bitrate") == 224)
+              and a3.get("engine") == "shim" and a3.get("fmt") == "ddp" and a3.get("bitrate") == 320)
         # PCM in MKV does not name its layout: stop instead of guessing, then use what the user chose
         step('audio 3.0/4.0: an unknown layout stops', ["audio", "--dir", str(sh), "--no-ask"], expect_ok=False)
         step('audio-set layout=4.0', ["audio-set", str(cfg["audio"].index(a4)), "layout=4.0", "--dir", str(sh)])
