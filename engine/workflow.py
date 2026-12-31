@@ -12,7 +12,7 @@ from . import paths
 from .core import _fmt_size, _read_json, _spawn_kwargs, die
 from .audio import dee_problems, extra_dubs, layout_problems, main_track, name_audio_problem, tool_problems
 from .indexing import prepare, sees_whole_film, uses_ffms2
-from .probe import chapter_times, refresh_qpfile
+from .probe import chapter_times, odd_pixels, refresh_qpfile
 from .langs import known_language_tag, language_name
 from .subsync import language_code_problems
 from .config import (
@@ -136,6 +136,34 @@ def space_error(cfg, d, **kw):
 
 
 # ---------------------------------------------------------------- checks before encoding
+def length_problem(cfg, frames):
+    """Why the picture would drift away from the sound, or None.
+
+    The final gets one constant frame rate. When the source's own length is not frames / rate, its rate varies or is not
+    the one it says."""
+    said = (cfg.get("info") or {}).get("video_seconds")
+    if not said or not frames:
+        return None
+    made = frames / fps_float(cfg)
+    if abs(made - float(said)) <= 3:        # a late start and rounding stay below this
+        return None
+    return ("the video track of the source lasts %.1f s, but its %d frames at %.3f fps last %.1f s: the frame rate varies or is "
+            "wrong, and the sound would drift. Use a source with a constant frame rate" % (
+                float(said), frames, fps_float(cfg), made))
+
+
+def crop_warnings(cfg):
+    """What the measured picture (film.json -> crop_scan) says about the crop of the film."""
+    v, scan = cfg.get("video") or {}, cfg.get("crop_scan") or {}
+    crop, seen = list(v.get("crop") or [0, 0, 0, 0]), scan.get("crop")
+    if not seen:
+        return []
+    if crop == list(seen):
+        return ["crop: " + x for x in scan.get("notes") or []]
+    sides = ["%s %d instead of %d" % x for x in zip(("left", "right", "top", "bottom"), crop, seen) if x[1] > x[2] + 1]
+    return ["the crop cuts picture that some scenes have: %s" % ", ".join(sides)] if sides else []
+
+
 def _check_colours(cfg, errs, warns):
     """Sources whose colours the encoder blocks cannot describe: refuse them instead of encoding wrong colours."""
     v, inf = cfg.get("video") or {}, cfg.get("info") or {}
@@ -203,7 +231,21 @@ def film_check(cfg, d, resume=None):
     except Exception as e:
         warns.append("couldn't verify the crop: %s" % e)
     # FEL, HDR, levels
-    _check_colours(cfg, warns if resume else errs, warns)      # a finished video is not refused for what it already is
+    refused = warns if resume else errs         # a finished video is not refused for what it already is
+    _check_colours(cfg, refused, warns)
+    warns += crop_warnings(cfg)
+    if odd_pixels(inf.get("sar")):
+        refused.append("the pixels of the source are not square (%s); the encode would look squeezed. Such sources are not "
+                       "supported" % inf["sar"])
+    if inf.get("frames_counted") and not deinterlace(cfg):
+        drift = length_problem(cfg, int(inf.get("frames") or 0))
+        if drift:
+            refused.append(drift)
+    if cfg.get("codec", "x265") == "x265":
+        if 0 < int(v.get("width") or 0) <= 1280 and 0 < int(v.get("height") or 0) <= 720:
+            refused.append("%sx%s with x265: at 720p and below the trackers accept only x264" % (v["width"], v["height"]))
+        elif not (v.get("hdr") or v.get("dv")):
+            warns.append("SDR film with x265: the trackers ask for x264 for SDR live action; x265 is for HDR and animation")
     if cfg.get("codec") == "x264" and v.get("width") and v.get("height"):
         blocks = -(-int(v["width"]) // 16) * -(-int(v["height"]) // 16)
         if blocks > 8192:
@@ -218,11 +260,11 @@ def film_check(cfg, d, resume=None):
         errs.append("deinterlace tivtc drops one frame in five, which is for telecine at 29.97 fps, and the source has %.3f: "
                     "set \"decimate\": false to only match the fields" % fps_float(cfg))
     l5 = inf.get("l5") or {}
-    if v.get("dv") and l5 and v.get("crop"):
+    if v.get("dv") and any(l5.values()) and v.get("crop") and not cfg.get("crop_scan"):     # else crop_warnings says it
         want = [int(l5.get(k) or 0) for k in ("left", "right", "top", "bottom")]
         if any(abs(x - y) > 2 for x, y in zip(want, v["crop"])):
-            warns.append("crop %s is not the active area of the Dolby Vision metadata %s (left,right,top,bottom); the encode "
-                         "says the whole picture is active, so any bar left in it is treated as picture" % (v["crop"], want))
+            warns.append("crop %s is not the active area of the Dolby Vision metadata %s (left,right,top,bottom): look at "
+                         "Before/after crop" % (v["crop"], want))
     if wants_bake(cfg):
         f = v.get("filters") or {}
         skipped = [k for k in ("dirty_top", "dirty_bottom", "deinterlace") if f.get(k)]
@@ -463,6 +505,9 @@ def cmd_encode(a):
     if not limit:
         clip = _whole_film(cfg, d, clip)
         _use_measured_frames(cfg, d, clip["frames"])
+        drift = length_problem(cfg, clip["frames"]) if fps_ratio(cfg) == 1 else None
+        if drift:
+            die(drift)
     print("tier: %s | %s | tune: %s" % (film_tier(cfg), rc_str(rcs), tune_str(cfg)))
     if not limit:
         said = refresh_qpfile(d, output_fps_float(cfg))

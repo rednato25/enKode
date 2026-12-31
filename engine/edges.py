@@ -16,7 +16,6 @@ from .vpy import _filter_imports, edge_script, source_lines, target_size, write_
 # ---------------------------------------------------------------- edges (dirty lines)
 MARGIN_GENTLE = 6.0    # bbmod alone is enough up to here; above it, rektlvls first
 MARGIN_STRIP = 24
-CROP_SIDE_LABELS = {"st": "left", "dr": "right", "sus": "top", "jos": "bottom"}
 
 
 def margins_line_numbers(side, w, h):
@@ -171,7 +170,8 @@ def moved_ranges(ranges, ratio):
     return [r for r in out if r["to"] >= r["from"]]
 
 
-AUTOCROP_SAMPLES = 60
+AUTOCROP_SAMPLES = 240
+OPENING_SHARE = 20      # one more sample in the first minutes for every 20 in the film
 
 
 def _index_ready(cfg):
@@ -180,9 +180,45 @@ def _index_ready(cfg):
         cfg["source"], lambda p: print(progress_line("Indexing source", p, 100), flush=True))
 
 
+def choose_crop(bars, size, opening=()):
+    """(crop, notes, varies) from the black bars (left, right, top, bottom) of bright frames.
+
+    For each side the smallest bar decides, so a scene with a taller picture (IMAX) is never cut and the bars of the
+    other scenes stay. Bars are rounded up to even (4:2:0). The opening counts only when a third of its frames show
+    more picture: a studio logo often fills a frame that the film does not."""
+    w, h = size
+    crop, notes, varies = [], [], False
+    for i, side in enumerate(("left", "right", "top", "bottom")):
+        values = sorted(b[i] for b in bars)
+        low, usual = values[0], values[len(values) // 2]
+        if low > (w if i < 2 else h) * 0.4:
+            notes.append("%s: %d px looks wrong, setting 0" % (side, low))
+            low = usual = 0
+        first = sorted(b[i] for b in opening)
+        taller = [x for x in first if x < low - 2]
+        if taller and len(taller) * 3 >= len(first):
+            notes.append("%s: the opening shows more picture than the rest of the film (%d px of bars instead of %d); it is kept" % (
+                side, taller[0], low))
+            low = taller[0]
+        elif taller:
+            notes.append("%s: a few frames in the opening show more picture (%d px of bars instead of %d); usually a studio "
+                         "logo, but look at the first minutes" % (side, taller[0], low))
+        keep = low + low % 2
+        if usual - low >= 8:
+            varies = True
+            share = sum(1 for x in values if x - low >= 8) * 100 // len(values)
+            notes.append("%s varies: %d px on %d%% of frames, %d px on the rest (IMAX / alternate format in some scenes); set %d "
+                         "so as not to cut the picture" % (side, usual, share, low, keep))
+        elif usual - low >= 2:
+            notes.append("%s: %d px on most frames, but %d px on some; set %d, so a thin black line can remain: look at "
+                         "Before/after crop" % (side, usual, low, keep))
+        crop.append(keep)
+    return crop, notes, varies
+
+
 def autocrop_measure(src, samples=AUTOCROP_SAMPLES, progress=False, ffms2=False):
     """Black bars measured on bright frames spread over the film (in the VapourSynth python).
-    For each side: the minimum over the frames (never cuts picture), rounded up to even (4:2:0)."""
+    How they become a crop: choose_crop."""
     import numpy as np
     import vapoursynth as vs
     clip = indexing.open_clip(vs.core, src, ffms2)
@@ -190,10 +226,12 @@ def autocrop_measure(src, samples=AUTOCROP_SAMPLES, progress=False, ffms2=False)
     n, w, h = clip.num_frames, clip.width, clip.height
     sc = 1 << (clip.format.bits_per_sample - 8)
     black_mean, bright_px, frame_min = 24 * sc, 40 * sc, 30 * sc
-    per = {"st": [], "dr": [], "sus": [], "jos": []}
-    used = 0
-    for i in range(samples):
-        f = int(n * (0.05 + 0.9 * (i + 0.5) / samples))
+    first = samples // OPENING_SHARE
+    places = [(True, 0.005 + 0.045 * (i + 0.5) / first) for i in range(first)]
+    places += [(False, 0.05 + 0.9 * (i + 0.5) / samples) for i in range(samples)]
+    opening, bars = [], []
+    for i, (early, share) in enumerate(places):
+        f = int(n * share)
         y = np.asarray(clip.get_frame(f)[0]).astype(np.float32)
         if y.mean() < frame_min:
             continue
@@ -202,31 +240,28 @@ def autocrop_measure(src, samples=AUTOCROP_SAMPLES, progress=False, ffms2=False)
         if not rows.any() or not cols.any():
             continue
         r_idx, c_idx = np.flatnonzero(rows), np.flatnonzero(cols)
-        per["sus"].append(int(r_idx[0]))
-        per["jos"].append(int(h - 1 - r_idx[-1]))
-        per["st"].append(int(c_idx[0]))
-        per["dr"].append(int(w - 1 - c_idx[-1]))
-        used += 1
+        (opening if early else bars).append((int(c_idx[0]), int(w - 1 - c_idx[-1]), int(r_idx[0]), int(h - 1 - r_idx[-1])))
         if progress:
-            print(progress_line("Crop: measuring black bars", i + 1, samples, t0=t_measure), flush=True)
-    if used < 5:
-        return {"ok": False, "msg": 'only %d bright frames out of %d; set the crop manually (--crop)' % (used, samples)}
-    out, notes = {}, []
-    for k, vals in per.items():
-        vals = sorted(vals)
-        lo = vals[0]
-        med = vals[len(vals) // 2]
-        lim = (h if k in ("sus", "jos") else w) * 0.4
-        if lo > lim:
-            notes.append('%s: %d px looks wrong, setting 0' % (CROP_SIDE_LABELS.get(k, k), lo))
-            lo = 0
-        if med - lo >= 8:
-            share = sum(1 for x in vals if x - lo >= 8) * 100 // len(vals)
-            notes.append('%s varies: %d px on %d%% of frames, %d px on the rest (IMAX / alternate format in some scenes); set %d so as not to cut the picture' % (CROP_SIDE_LABELS.get(k, k), med, share, lo, lo + lo % 2))
-        out[k] = lo + (lo % 2)
-    crop = [out["st"], out["dr"], out["sus"], out["jos"]]
-    return {"ok": True, "crop": crop, "frames": used, "size": [w, h], "notes": notes, "total": n,
+            print(progress_line("Crop: measuring black bars", i + 1, len(places), t0=t_measure), flush=True)
+    if len(bars) < 5:
+        return {"ok": False, "msg": 'only %d bright frames out of %d; set the crop manually (--crop)' % (len(bars), samples)}
+    crop, notes, varies = choose_crop(bars, (w, h), opening)
+    return {"ok": True, "crop": crop, "frames": len(bars), "size": [w, h], "notes": notes, "varies": varies, "total": n,
             "active": [w - crop[0] - crop[1], h - crop[2] - crop[3]]}
+
+
+def crop_scan(measured, l5=None):
+    """What the measurement found, saved in film.json -> crop_scan for film check and the app.
+
+    l5: the active area of the Dolby Vision metadata. It is only a claim of the disc, and film new reads it from ten
+    seconds of film, so the measured picture decides and a difference is said."""
+    notes = list(measured.get("notes") or [])
+    if l5:
+        said = [int(l5.get(k) or 0) for k in ("left", "right", "top", "bottom")]
+        if any(abs(a - b) > 2 for a, b in zip(said, measured["crop"])):
+            notes.append("the Dolby Vision metadata says %s (left,right,top,bottom), the picture itself %s: the picture was "
+                         "used" % (said, measured["crop"]))
+    return {"crop": list(measured["crop"]), "frames": measured.get("frames"), "varies": bool(measured.get("varies")), "notes": notes}
 
 
 def autocrop_probe(src, ffms2=False):
@@ -279,11 +314,14 @@ def cmd_autocrop(a):
     if not res.get("ok"):
         die("autocrop: " + res.get("msg", "?"))
     v = cfg["video"]
+    scan = crop_scan(res, (cfg.get("info") or {}).get("l5"))
     print('crop measured: %s (left,right,top,bottom) from %d frames -> active picture %dx%d' % (
         res["crop"], res["frames"], res["active"][0], res["active"][1]))
-    for nt in res["notes"]:
+    for nt in scan["notes"]:
         print('  WARNING ' + nt)
     print('now in film.json: %s' % v.get("crop"))
+    if not a.dry:
+        update_film(d, lambda c: c.update(crop_scan=scan))
     if a.dry or list(v.get("crop") or []) == res["crop"]:
         print('not changing anything' + (" (--dry)" if a.dry else " (it's the same)"))
         return

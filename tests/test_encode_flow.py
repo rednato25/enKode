@@ -83,6 +83,9 @@ class Flow(unittest.TestCase):
 
     def fake_dovi(self, cmd, **kw):
         cmd = [str(x) for x in cmd]
+        if "export" in cmd:       # Level 5 of the RPU
+            Path(cmd[-1].partition("=")[2]).write_text('{"active_area": {"presets": [], "edits": {}}}')
+            return types.SimpleNamespace(returncode=0, stdout="", stderr="")
         out = Path(cmd[cmd.index("-o") + 1])
         out.write_bytes(b"d" * 60_000)
         return types.SimpleNamespace(returncode=0, stdout="", stderr="")
@@ -237,7 +240,7 @@ class DolbyVision(Flow):
         good = self.fake_dovi
 
         def no_editor(cmd, **kw):
-            if "editor" in [str(x) for x in cmd]:
+            if "level6" in " ".join(str(x) for x in cmd):
                 return types.SimpleNamespace(returncode=1, stdout="", stderr="bad json")
             return good(cmd, **kw)
         with mock.patch.object(hdr, "run", no_editor):

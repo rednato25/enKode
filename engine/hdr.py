@@ -266,30 +266,81 @@ def extract_layers(cfg, d, frames, need_rpu=True):
         die("can't prepare the FEL bake: %s (check disk space and the source)" % exc)
 
 
+def fitted_area(cfg, offsets):
+    """L5 offsets of the source ({left, right, top, bottom}) in the pixels of the encode: what is left of the bars after
+    crop and resize. All zero for a film whose bars are cropped; the bars that an IMAX film keeps stay described."""
+    v, info = cfg["video"], cfg["info"]
+    crop = dict(zip(("left", "right", "top", "bottom"), v.get("crop") or [0, 0, 0, 0]))
+    scale = {"left": v["width"] / (info["width"] - crop["left"] - crop["right"]),
+             "top": v["height"] / (info["height"] - crop["top"] - crop["bottom"])}
+    scale.update(right=scale["left"], bottom=scale["top"])
+    left_over = {k: int(offsets.get(k) or 0) - crop[k] for k in crop}
+    return {k: int(round(n * scale[k])) if n > 2 else 0 for k, n in left_over.items()}      # 2: rounding of the crop
+
+
+def fit_active_area(cfg, rpu):
+    """Bring Level 5 of an RPU, scene by scene, to the picture of the encode -> the areas it has now.
+
+    RuntimeError when dovi_tool fails; the RPU file is then as it was."""
+    rpu = Path(rpu)
+    said, edit, out = (rpu.with_suffix(x) for x in (".level5.json", ".level5.edit.json", ".level5.rpu"))
+    try:
+        r = run([paths.DOVI, "export", "-i", str(rpu), "-d", "level5=%s" % said])
+        area = (_read_json(said) or {}).get("active_area") if not r.returncode else None
+        if not isinstance(area, dict):
+            raise RuntimeError("dovi_tool could not read Level 5 (exit code %s): %s" % (
+                r.returncode, ((r.stdout or "") + (r.stderr or "")).strip()[-200:]))
+        presets = [dict(fitted_area(cfg, p), id=p["id"]) for p in area.get("presets") or []]
+        change = {"crop": True}         # sets every offset to zero, before the presets are applied
+        if any(p[k] for p in presets for k in ("left", "right", "top", "bottom")):
+            change.update(presets=presets, edits=area.get("edits") or {})
+        edit.write_text(json.dumps({"active_area": change}), encoding="utf-8")
+        r = run([paths.DOVI, "editor", "-i", str(rpu), "-j", str(edit), "-o", str(out)])
+        if r.returncode or not out.is_file() or out.stat().st_size < 0.5 * rpu.stat().st_size:
+            raise RuntimeError("dovi_tool could not set Level 5 (exit code %s): %s" % (
+                r.returncode, ((r.stdout or "") + (r.stderr or "")).strip()[-200:]))
+        os.replace(out, rpu)
+        return presets
+    finally:
+        for p in (said, edit, out):
+            p.unlink(missing_ok=True)
+
+
+def _rpu_made_for(cfg):
+    """What p81.rpu depends on: the source, and the picture its active area is described in."""
+    v = cfg["video"]
+    return {"source": _file_sig(cfg["source"]), "crop": list(v.get("crop") or [0, 0, 0, 0]), "size": [v["width"], v["height"]]}
+
+
 def ensure_rpu_p81(cfg, d: Path):
-    """p81.rpu: the source RPU converted to profile 8.1, with the letterbox offsets (L5) set to zero."""
-    rpu = d / "p81.rpu"
-    if rpu.is_file() and rpu.stat().st_size > 1024:
-        return rpu
-    mod = Path(str(cfg["source"]) + "_temp") / "HDRDVmetadata_Modified.rpu"
-    if mod.is_file() and mod.stat().st_size > 1024:
-        shutil.copyfile(mod, rpu)
+    """p81.rpu: the source RPU converted to profile 8.1, with the active area (L5) of the encode.
+
+    p81.json says which crop and size it was made for; another one, or a file of an older version, is made again."""
+    rpu, marker, wanted = d / "p81.rpu", d / "p81.json", _rpu_made_for(cfg)
+    if rpu.is_file() and rpu.stat().st_size > 1024 and _read_json(marker) == wanted:
         return rpu
     print('extracting the RPU (profile 8.1) from the source...')
-    part = _part(rpu)
+    part = d / "p81.new.rpu"
     try:
         if (d / "el.hevc").is_file():       # a bake: the RPUs are in the EL
-            return extract_rpu(d / "el.hevc", rpu, mode=("-m", "2", "-c"))
-        with PrepareStep(d, "rpu", "Reading the Dolby Vision metadata") as step:
-            pipe_source(cfg["source"], ["-m", "2", "-c", "extract-rpu", "-", "-o", part], [part], "RPU",
-                        on_frames=lambda n: step.update(n, (cfg.get("info") or {}).get("frames")))
+            extract_rpu(d / "el.hevc", part, mode=("-m", "2"))
+        else:
+            with PrepareStep(d, "rpu", "Reading the Dolby Vision metadata") as step:
+                pipe_source(cfg["source"], ["-m", "2", "extract-rpu", "-", "-o", part], [part], "RPU",
+                            on_frames=lambda n: step.update(n, (cfg.get("info") or {}).get("frames")))
         if part.stat().st_size <= 100:
             raise RuntimeError("the source gave an empty RPU")
+        areas = [p for p in fit_active_area(cfg, part) if any(p[k] for k in ("left", "right", "top", "bottom"))]
+        if areas:
+            print("the encode keeps black bars in some scenes; the Dolby Vision active area follows them: %s" % "; ".join(
+                "left %(left)d right %(right)d top %(top)d bottom %(bottom)d" % p for p in areas[:4]))
+        marker.unlink(missing_ok=True)
         os.replace(part, rpu)
+        atomic_write_text(marker, json.dumps(wanted))
         return rpu
     except RuntimeError as exc:
         part.unlink(missing_ok=True)
-        die("couldn't extract the RPU from the source: %s" % exc)
+        die("couldn't prepare the RPU of the source: %s" % exc)
 
 
 def set_rpu_level6(rpu, max_cll, master_display):

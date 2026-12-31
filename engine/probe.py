@@ -88,6 +88,8 @@ def probe_source(src: Path):
             dvp = int(sd["dv_profile"])
     cll = None
     md = None
+    length = next((tags[k] for k in tags if k.startswith("DURATION")), "")
+    m = re.match(r"(\d+):(\d+):([\d.]+)", length)
     for sd in (v.get("side_data_list") or []):
         if "max_content" in sd and "max_average" in sd:
             cll = (int(sd["max_content"]), int(sd["max_average"]))
@@ -111,7 +113,24 @@ def probe_source(src: Path):
         "audio": audio, "subs": subs,
         "chapters": j.get("chapters", []),
         "duration": float((j.get("format") or {}).get("duration") or 0),
+        # of the video track alone, when the file says it: length_problem compares it with the frames
+        "video_seconds": int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3)) if m else None,
+        "sar": str(v.get("sample_aspect_ratio") or ""),
     }
+
+
+def odd_pixels(sar):
+    """Is this sample aspect ratio ("4:3") something else than square? Unknown and rounding count as square."""
+    m = re.fullmatch(r"(\d+)[:/](\d+)", str(sar or ""))
+    return bool(m and int(m.group(1)) and int(m.group(2)) and abs(int(m.group(1)) / int(m.group(2)) - 1) > 0.01)
+
+
+def picture_class(width, height):
+    """The resolution a release name has for a picture of this size, also when its bars are already cropped."""
+    for lines, wide, high in ((2160, 2000, 1100), (1080, 1300, 730), (720, 1100, 580)):
+        if width > wide or height > high:
+            return lines
+    return 576 if height > 480 else 480
 
 
 # ---------------------------------------------------------------- DV (RPU)
@@ -137,6 +156,8 @@ def parse_dv_info(rpu: Path):
     m = re.search(r"L5 offsets:\s*top=(\d+),\s*bottom=(\d+),\s*left=(\d+),\s*right=(\d+)", out)
     if m:
         d["l5"] = {"top": int(m.group(1)), "bottom": int(m.group(2)), "left": int(m.group(3)), "right": int(m.group(4))}
+    elif re.search(r"L5 offsets:.*\d\.\.\d", out):      # top=0..276: another picture height in some scenes
+        d["l5_varies"] = True
     m = re.search(r"Frames:\s*(\d+)", out)
     if m:
         d["frames"] = int(m.group(1))

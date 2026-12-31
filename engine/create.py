@@ -20,12 +20,12 @@ from .config import (
     save_film, tune_str, update_film,
 )
 from .probe import (
-    dv_info, extract_chapters_xml, join_release_name, probe_source, release_parts, write_qpfile,
+    dv_info, extract_chapters_xml, join_release_name, odd_pixels, picture_class, probe_source, release_parts, write_qpfile,
 )
 from .audio import build_audio_entries, fill_delays, load_audio_defaults
 from .subs import cmd_subs_source
-from .vpy import resize_report, target_size, write_vpy
-from .edges import autocrop_probe
+from .vpy import is_uhd, resize_report, target_size, write_vpy
+from .edges import autocrop_probe, crop_scan
 from .interlace import can_be_interlaced, detect_and_print, scan_record
 from .hdr import has_hdr10plus, static_hdr
 from .mux import _norm_imdb, _norm_tmdb, _norm_tvdb
@@ -45,13 +45,14 @@ def _check_source(inf):
 
 
 def default_codec(inf):
-    return "x265" if inf["height"] >= 2000 else "x264"
+    """x264 cannot carry HDR; for SDR film, also from a UHD disc, the trackers ask for x264."""
+    return "x265" if inf.get("hdr10") or inf.get("dv_profile") else "x264"
 
 
 def release_name_parts(src, inf, codec, group, audio="", dv=False, series=False):
     """All parts of the proposed release name; join_release_name(parts) is the name."""
     parts = release_parts(src.name, src.parent, series)
-    source = "UHD.BluRay" if inf["height"] >= 2000 else "BluRay"
+    source = "UHD.BluRay" if is_uhd(inf) else "BluRay"
     # an episode may be called just "ep1.mkv" while its folder says WEB-DL
     said = "." + src.name + "." + (src.parent.name + "." if parts["episode"] else "")
     if re.search(r"(?i)[.\- ](WEB-?DL|WEBRip|WEB)[.\- ]", said):
@@ -61,7 +62,7 @@ def release_name_parts(src, inf, codec, group, audio="", dv=False, series=False)
     if inf["hdr10"] and inf.get("hdr10plus") and codec == "x265":
         hdr += "+"   # HDR10+ is kept in the encode (hdr10plus_tool injects it at mux)
     return {"title": parts["title"], "year": parts["year"], "season": parts["season"], "episode": parts["number"],
-            "edition": parts["edition"], "resolution": "1080p" if inf["height"] >= 2000 else "%dp" % inf["height"],
+            "edition": parts["edition"], "resolution": "%dp" % min(1080, picture_class(inf["width"], inf["height"])),
             "source": source, "hdr": hdr, "audio": audio, "codec": codec, "group": group}
 
 
@@ -93,6 +94,8 @@ def cmd_new(a):
         die("can't find source: %s" % src)
     inf = probe_source(src)
     _check_source(inf)
+    if odd_pixels(inf.get("sar")):
+        print("WARNING: the pixels of this source are not square (%s): film check refuses the encode, it would look squeezed" % inf["sar"])
     codec = a.codec or default_codec(inf)
 
     dv = None
@@ -104,34 +107,39 @@ def cmd_new(a):
             inf["frames"] = int(dv["frames"])
 
     deint = detect_and_print(src, inf) if can_be_interlaced(inf) else None
-    # crop: --crop "left,right,top,bottom", else from L5 (DV), else measured automatically on bright frames
-    crop, crop_from = [0, 0, 0, 0], "manual"
+    # crop: --crop "left,right,top,bottom", else measured on bright frames, else (no measurement) from L5 of the DV metadata.
+    # L5 comes from ten seconds of film here: alone it would cut the IMAX scenes, or leave bars it does not mention.
+    crop, crop_from, scan = [0, 0, 0, 0], "manual", None
     indexer = "ffms2" if indexing.suits(inf) else None
     if a.crop:
         p = [int(x) for x in a.crop.split(",")]
         if len(p) != 4:
             die('--crop wants 4 numbers: left,right,top,bottom')
         crop = p
-    elif dv and dv.get("l5"):
-        l = dv["l5"]
-        crop = [l["left"], l["right"], l["top"], l["bottom"]]
-        crop_from = "L5"
-    elif not getattr(a, "no_autocrop", False):
-        if indexer:
-            t0 = time.time()
-            if not indexing.prepare(src, lambda p: print(progress_line("Crop: indexing source", p, 100, t0=t0), flush=True)):
-                indexer = None
-        ac = autocrop_probe(src, ffms2=True) if indexer else autocrop_probe(src)
-        if indexer and (not ac.get("ok") or not indexing.sees_whole_film(
-                ac.get("total", 0), inf["frames"], inf.get("frames_counted"))):
-            print("FFMS2 does not see the whole film (%s of %s frames): using BestSource" % (ac.get("total", 0), inf["frames"]))
-            indexer, ac = None, autocrop_probe(src)
+    else:
+        l5 = (dv or {}).get("l5")
+        ac = {"ok": False, "msg": "not measured (--no-autocrop)"}
+        if not getattr(a, "no_autocrop", False):
+            if indexer:
+                t0 = time.time()
+                if not indexing.prepare(src, lambda p: print(progress_line("Crop: indexing source", p, 100, t0=t0), flush=True)):
+                    indexer = None
+            ac = autocrop_probe(src, ffms2=True) if indexer else autocrop_probe(src)
+            if indexer and (not ac.get("ok") or not indexing.sees_whole_film(
+                    ac.get("total", 0), inf["frames"], inf.get("frames_counted"))):
+                print("FFMS2 does not see the whole film (%s of %s frames): using BestSource" % (ac.get("total", 0), inf["frames"]))
+                indexer, ac = None, autocrop_probe(src)
         if ac.get("ok"):
-            crop, crop_from = ac["crop"], "auto"
+            crop, crop_from, scan = ac["crop"], "auto", crop_scan(ac, l5)
             print('auto crop: %s (left,right,top,bottom) from %d bright frames -> %dx%d' % (
                 crop, ac["frames"], ac["active"][0], ac["active"][1]))
-            for nt in ac["notes"]:
+            for nt in scan["notes"]:
                 print('  WARNING ' + nt)
+        elif l5:
+            crop, crop_from = [l5["left"], l5["right"], l5["top"], l5["bottom"]], "L5"
+            scan = {"crop": crop, "frames": 0, "varies": False, "notes": [
+                "the crop comes from ten seconds of the Dolby Vision metadata, not from the picture: look at Before/after crop"]}
+            print("crop from the Dolby Vision metadata: %s (%s)" % (crop, ac.get("msg", "?")))
         else:
             print('auto crop: ' + ac.get("msg", "?") + ' -> 0,0,0,0 (check in film view)')
 
@@ -291,8 +299,11 @@ def cmd_new(a):
             "l1_cll": dv.get("l1_cll") if dv else None,
             "l1_fall": dv.get("l1_fall") if dv else None,
             "l5": dv.get("l5") if dv else None,
+            "video_seconds": inf.get("video_seconds"),
+            "sar": inf.get("sar") or None,
         },
         "interlace_scan": scan_record(deint) if deint else None,
+        "crop_scan": scan,
         "audio": audio,
         "subs": [],
     }

@@ -301,7 +301,8 @@ def build_film_state(cfg, d):
         if _lg.is_file() and time.time() - _lg.stat().st_mtime < 600 and not x265_stats(_lg):
             running = True
             st.setdefault("started", '? (log updated at %s)' % datetime.fromtimestamp(_lg.stat().st_mtime).strftime("%H:%M"))
-    video_ready = bool(vids) or bool(held)
+    # the stream of an encode that runs, was interrupted, or was refused for its frame count is there but not usable
+    video_ready = (bool(vids) and not running and not st.get("error")) or bool(held)
     later = bool(logs) or video_ready or final.is_file() or running
     edges_done = ((d / "edges.txt").is_file() or (d / "margini.txt").is_file()
                   or bool((v.get("filters") or {}).get("edges")) or later)
@@ -377,7 +378,7 @@ def build_film_state(cfg, d):
         "source_kbps": track_kbps(cfg),
         "encode": {"running": running, "started": st.get("started"), "finished": st.get("finished"),
                    "stats": st.get("stats"), "video_ready": video_ready, "video_in_final": bool(held),
-                   "final": final.is_file()},
+                   "error": st.get("error"), "final": final.is_file()},
         "checklist": {r["key"]: r["done"] for r in rows},
         "rows": rows, "next": nxt, "next_key": nkey, "warnings": warnings,
         "final_freshness": final_freshness(cfg, d),

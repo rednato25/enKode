@@ -241,9 +241,20 @@ def pipe_encode(encoder, vpy, xargs, out_path, log_path, limit=None, total=None,
         else:
             vsp = subprocess.Popen(vsp_cmd, stdout=subprocess.PIPE, stderr=vplog,
                                    env=dict(os.environ, PYTHONUNBUFFERED="1"), **_spawn_kwargs(low))
-            enc = subprocess.Popen(enc_cmd, stdin=vsp.stdout, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                   **_spawn_kwargs(low))
+            try:
+                enc = subprocess.Popen(enc_cmd, stdin=vsp.stdout, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                       **_spawn_kwargs(low))
+            except BaseException:
+                vsp.kill()
+                vsp.wait()
+                raise
             vsp.stdout.close()
+
+        def stop_encoder():
+            for p in (enc, vsp):
+                if p is not None and p.poll() is None:
+                    p.kill()
+                    p.wait()
         try:
             if not prog_on:
                 while True:
@@ -294,15 +305,14 @@ def pipe_encode(encoder, vpy, xargs, out_path, log_path, limit=None, total=None,
                 close_bar()
         except KeyboardInterrupt:
             close_bar()
-            enc.kill()
-            if vsp is not None:
-                vsp.kill()
+            stop_encoder()
             die('interrupted from keyboard')
+        except BaseException:       # a full disk, a closed console: an encoder nobody reads from must not go on for hours
+            stop_encoder()
+            raise
         if failed:
             close_bar()
-            enc.kill()
-            if vsp is not None:
-                vsp.kill()
+            stop_encoder()
         rc = enc.wait()
         rcv = vsp.wait() if vsp is not None else 0
     if rc != 0 or rcv != 0:
