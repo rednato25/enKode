@@ -3,8 +3,8 @@
 Run by compare_tool.py --align with the Python that has VapourSynth:
     python align_find.py SCRIPT JOBS
 SCRIPT is a comparison without names and offsets; JOBS is a JSON list of {"index", "offset", "time"}. For every job one
-line `FOUND {json}`: offset, points [[frame, seen]], move [dx, dy, wider, higher] in pixels of the comparison, how
-sure it is, and what went wrong.
+line `FOUND {json}`: offset, points [[frame, seen]], move [dx, dy, wider, higher] in pixels of the comparison, a remark,
+and what went wrong.
 """
 import json
 import runpy
@@ -14,9 +14,10 @@ import numpy as np
 import vapoursynth as vs
 
 core = vs.core
-PLACES = (0.08, 0.25, 0.42, 0.58, 0.75, 0.92)
+PLACES = [0.05 + 0.08 * i for i in range(12)]
 RUN = 72            # frames compared at once: long enough to have a cut or some motion in it
 SURE = 0.90
+FAR = 20            # px: beyond this one position for the whole film helps nobody
 CLEARLY = 0.004     # one frame off in a stretch with a cut costs about twice this; in a slow shot next to nothing
 
 
@@ -75,14 +76,46 @@ def find_lag(ref, other, at, guess, widths):
         lags = range(guess - width, guess + width + 1)
         got = scores(ref, other, at, lags)
         i = int(np.argmax(got))
-        if got[i] <= best[1] and best[0] is not None:
+        if best[0] is not None and got[i] < best[1]:
             continue
         best = (lags[i], float(got[i]))
         away = np.r_[got[:max(0, i - 24)], got[i + 25:]]
-        alone = not len(away) or got[i] - away.max() > 0.03
-        if got[i] > SURE and alone and 0 < i < len(got) - 1:
+        ahead = got[i] - away.max() if len(away) else 1
+        # another scan of the film has other colours and another framing, so it never fits as well
+        if (got[i] > SURE and ahead > 0.03 or got[i] > 0.65 and ahead > 0.15) and 0 < i < len(got) - 1:
             return best[0], best[1], True
     return best[0], best[1], False
+
+
+def changes(ref, other, low, one, high, two):
+    """[(frame, lag)] where the lag goes from `one` at `low` to `two` at `high`, in more than one step if need be."""
+    first, last = min(one, two), max(one, two)
+
+    def best(at):
+        got = scores(ref, other, at, range(first, last + 1))
+        i = int(np.argmax(got))
+        return got, i, got[i] > max(got[one - first], got[two - first]) + CLEARLY
+
+    while high - low > 12:
+        mid = (low + high) // 2
+        got, i, between = best(mid)
+        # Frames on both sides of a cut fit something in between too; a real step is still there a second away.
+        if between and any(best(at)[1:] == (i, True) for at in (mid - RUN // 2, mid + RUN // 2) if low < at < high):
+            return changes(ref, other, low, one, mid, first + i) + changes(ref, other, mid, first + i, high, two)
+        if got[two - first] >= got[one - first]:
+            high = mid
+        else:
+            low = mid
+    # Now frame by frame: the old lag fits better before the cut and the new one behind it.
+    start, a = ref.get(high - 2 * RUN, high + 2 * RUN)
+    better = np.zeros(len(a))
+    for lag, sign in ((two, 1), (one, -1)):
+        first_b, b = other.get(start + lag, start + lag + len(a))
+        shift = first_b - (start + lag)
+        better[shift:shift + len(b)] += sign * np.sum(a[shift:shift + len(b)] * b, axis=1)
+    behind = np.r_[np.cumsum(better[::-1])[::-1], 0] - np.r_[0, np.cumsum(better)]
+    # where nothing moves every frame is as good; the last one is surely behind the cut
+    return [(start + int(np.flatnonzero(behind >= behind.max() - 0.01)[-1]), two)]
 
 
 def find_time(ref, other, guess):
@@ -100,30 +133,25 @@ def find_time(ref, other, guess):
             last = lag
     if len(found) < 2:
         return guess, [], 0.0, "no matching pictures found; set the frames by hand"
-    # A slow shot fits a few frames earlier or later as well: there the lag of the rest of the film counts, and so it
-    # does near the end, where that lag cannot be looked at any more.
+    # A slow shot fits a few frames earlier or later as well: there the lag of the rest of the film counts. Near the end
+    # that lag may be beyond the file, and what fits instead says nothing.
     lags = [lag for _at, lag, _score in found]
     for i, (at, lag, score) in enumerate(found):
         for usual in sorted(set(lags), key=lags.count, reverse=True):
             if lags.count(usual) <= lags.count(lag):
                 break
-            if score - scores(ref, other, at, range(usual, usual + 1))[0] < CLEARLY or not 0 <= at + usual <= other.clip.num_frames - RUN:
+            if at + usual + RUN > other.clip.num_frames:
+                found[i] = None
+                break
+            if at + usual >= 0 and score - scores(ref, other, at, range(usual, usual + 1))[0] < CLEARLY:
                 found[i] = (at, usual, score)
                 break
+    found = [item for item in found if item]
     points = []
     for (a, one, _s), (b, two, _t) in zip(found, found[1:]):
         if one == two:
             continue
-        low, high = a, b            # the lag changes somewhere between them
-        while high - low > 12:
-            mid = (low + high) // 2
-            pair = scores(ref, other, mid, range(min(one, two), max(one, two) + 1))
-            old, new = pair[0 if one < two else -1], pair[-1 if one < two else 0]
-            if new >= old:
-                high = mid
-            else:
-                low = mid
-        points.append((high, two))
+        points += changes(ref, other, a, one, b, two)
     offset = found[0][1]
     return offset, [[frame, frame + lag - offset] for frame, lag in points], min(s for _a, _l, s in found), ""
 
@@ -170,7 +198,7 @@ def fit(where, moved):
     return float(a), float(b), float(np.sqrt(np.mean(off[keep] ** 2))), int(keep.sum())
 
 
-def find_place(ref, other, frames):
+def find_place(ref, other, frames, again):
     """[dx, dy, wider, higher], what is left over, or None."""
     full = [core.resize.Bilinear(c, format=vs.GRAYS) for c in (ref, other)]
     w, h = ref.width, ref.height
@@ -193,7 +221,17 @@ def find_place(ref, other, frames):
     across, down = fit(px, dx), fit(py, dy)
     if not across or not down:
         return None, "the position differs from place to place"
-    return {"move": [across[0], down[0], across[1] * w, down[1] * h], "error": max(across[2], down[2]), "spots": min(across[3], down[3])}, ""
+    move = [across[0], down[0], across[1] * w, down[1] * h]
+    if again:
+        return {"move": move}, ""
+    # Another scan is framed shot by shot: how far are the single frames from what they have in common?
+    alone = [correlate([(grey(quarter[0], n), grey(quarter[1], n))]) for n in frames]
+    off = [max(abs(x * 4 - move[0]), abs(y * 4 - move[1])) for x, y, clear in alone if clear > 9]
+    apart = float(np.percentile(off, 80)) if len(off) > 3 else 0.0
+    if apart > FAR:
+        return {"move": None, "remark": "another scan, framed differently from shot to shot (by about %d px): only the frames are aligned" % round(apart)}, ""
+    remark = "another scan, about %d px off in some shots" % round(apart) if apart > 2.5 else ""
+    return {"move": move, "remark": remark}, ""
 
 
 def main():
@@ -210,7 +248,7 @@ def main():
             parts = [(0, offset)] + [(frame, seen - frame + offset) for frame, seen in points]
         if not out["problem"]:
             total, frames, moved = clips[0].num_frames, [], []
-            for place in (0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9):
+            for place in (0.06, 0.14, 0.22, 0.3, 0.38, 0.46, 0.54, 0.62, 0.7, 0.78, 0.86, 0.94):
                 first, a = ref.get(int(total * place), int(total * place) + 1)
                 lag = [lag for start, lag in parts if start <= first][-1]
                 if len(a) and a.any() and 0 <= first + lag < clip.num_frames:
@@ -218,7 +256,7 @@ def main():
                     moved.append(first + lag)
             if frames:
                 pair = [core.std.Splice([clips[0][n] for n in frames]), core.std.Splice([clip[n] for n in moved])]
-                place, out["problem"] = find_place(*pair, range(len(frames)))
+                place, out["problem"] = find_place(*pair, range(len(frames)), job.get("again"))
                 if place:
                     out.update(place)
         print("FOUND " + json.dumps(out), flush=True)

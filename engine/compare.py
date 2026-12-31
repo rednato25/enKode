@@ -385,7 +385,7 @@ def _aligned(a, cfg, d, final, crop, extra):
     for raw in extra:
         item = found.get(os.path.normcase(raw.split("|")[0]))
         out.append(item["line"] if item else raw)
-        said.append({"line": out[-1], "problem": item["problem"] if item else "the file is not there"})
+        said.append({"line": out[-1], "problem": item["problem"] if item else "the file is not there", "remark": item["remark"] if item else ""})
     print("ALIGNED " + json.dumps(said), flush=True)
     return out
 

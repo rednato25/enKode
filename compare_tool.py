@@ -1513,7 +1513,7 @@ _FOLLOW_HELPER = '''def _closest(c, ref, frame, guesses):
 
         reach = int(os.environ.get("ENKODE_SYNC_SEARCH") or 0)
         kept, store = {}, os.path.join(os.path.dirname(os.path.abspath(__file__)), "compare_sync.json")
-        key = "2: %s %s %s %s %s" % (c.num_frames, ref.num_frames, c.height, frame, guesses)
+        key = "3: %s %s %s %s %s" % (c.num_frames, ref.num_frames, c.height, frame, guesses)
         try:
             with open(store, encoding="utf-8") as f:
                 kept = json.load(f)
@@ -1529,26 +1529,38 @@ _FOLLOW_HELPER = '''def _closest(c, ref, frame, guesses):
                 a -= a.mean()
                 yield n, a / (np.linalg.norm(a) + 1e-9)
 
-        want = next(pictures(ref, frame, frame))[1]
-        score, best, good = {}, guesses[0], False
+        # Two seconds of film: in a slow shot a single frame looks like its neighbours too.
+        steps = [n for n in range(0, 48, 6) if frame + n < ref.num_frames]
+        want = [next(pictures(ref, frame + n, frame + n))[1] for n in steps]
+        kept_pictures, score, best, good = {}, {}, guesses[0], False
         for width in (6, 30, 120, 500, 1500):
             if width > 6 and width > reach:
                 break
-            todo = sorted({w for g in guesses for w in range(g - width, g + width + 1)
-                           if 0 <= w < c.num_frames and w not in score})
+            starts = {w for g in guesses for w in range(g - width, g + width + 1) if 0 <= w < c.num_frames}
+            todo = sorted({w + n for w in starts for n in steps if w + n < c.num_frames and w + n not in kept_pictures})
             i = 0
             while i < len(todo):
                 j = i
                 while j + 1 < len(todo) and todo[j + 1] == todo[j] + 1:
                     j += 1
-                for w, a in pictures(c, todo[i], todo[j]):
-                    score[w] = float(want @ a)
+                kept_pictures.update(pictures(c, todo[i], todo[j]))
                 i = j + 1
+            for w in starts:
+                seen = [float(a @ kept_pictures[w + n]) for n, a in zip(steps, want) if w + n in kept_pictures]
+                score[w] = sum(seen) / len(seen)
             if not score:
                 continue
             best = max(score, key=score.get)
             # a match at the edge of what was read may go on outside it
-            good = score[best] > 0.97 and all(w in score for w in (best - 1, best + 1) if 0 <= w < c.num_frames)
+            inside = all(w in score for w in (best - 1, best + 1) if 0 <= w < c.num_frames)
+            # another scan never fits as well as another encode: there it is enough that nothing else comes near
+            others = [s for w, s in score.items() if abs(w - best) > 20]
+            # in a shot where nothing moves the frame that was named is as good as any other
+            named = score.get(guesses[0], -1)
+            if width >= 30 and named > 0.65 and named > score[best] - 0.004:
+                best, good = guesses[0], True
+                break
+            good = inside and (score[best] > 0.97 or bool(others) and score[best] > max(0.65, max(others) + 0.03))
             if good:
                 break
         if reach and not good:
@@ -1883,6 +1895,7 @@ def align(infos: list[MediaInfo], specs: list[InputSpec], crop: Crop, args: argp
     jobs = [{"index": i, "offset": infos[i].offset, "time": not infos[i].moves and frame_speed(infos[i], infos[0]) == 1}
             for i in range(first, len(infos))]
     notes = {job["index"]: "" for job in jobs}
+    remarks = dict(notes)
     helper = Path(__file__).resolve().parent / "vs" / "align_find.py"
 
     def measure(todo: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], GeometryPlan]:
@@ -1918,6 +1931,7 @@ def align(infos: list[MediaInfo], specs: list[InputSpec], crop: Crop, args: argp
                 if step == 0 and item["offset"] != infos[i].offset or item["points"]:
                     points = tuple((int(a), int(b)) for a, b in item["points"])
                     infos[i] = replace(infos[i], offset=int(item["offset"]), moves=points)
+                remarks[i] = item.get("remark") or remarks[i]
                 move = _tidy(infos[i], geometry.files[i], item["move"]) if item["move"] else None
                 if problem or move is None:
                     notes[i] = problem or notes[i]
@@ -1926,7 +1940,7 @@ def align(infos: list[MediaInfo], specs: list[InputSpec], crop: Crop, args: argp
                     was = infos[i].place
                     infos[i] = replace(infos[i], place=(was[0] + move[0], was[1] + move[1], was[2] + move[2], was[3] + move[3]))
                     if step == 0:       # look once more at what it is now
-                        again.append({"index": i, "offset": infos[i].offset, "time": False})
+                        again.append({"index": i, "offset": infos[i].offset, "time": False, "again": True})
             jobs = again
             if not jobs:
                 break
@@ -1934,7 +1948,7 @@ def align(infos: list[MediaInfo], specs: list[InputSpec], crop: Crop, args: argp
         script_path.unlink(missing_ok=True)
     for i in notes:
         specs[i] = replace(specs[i], offset=infos[i].offset, moves=infos[i].moves, place=infos[i].place)
-        print("ALIGNED " + json.dumps({"path": specs[i].path_text, "line": input_line(specs[i]), "problem": notes[i]}), flush=True)
+        print("ALIGNED " + json.dumps({"path": specs[i].path_text, "line": input_line(specs[i]), "problem": notes[i], "remark": remarks[i]}), flush=True)
     return infos, specs
 
 

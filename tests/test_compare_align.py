@@ -83,7 +83,7 @@ class Measured(unittest.TestCase):
             self.assertFalse((folder / ".compare_align.vpy").exists())
             item = next(json.loads(x[8:]) for x in said.getvalue().splitlines() if x.startswith("ALIGNED "))
             self.assertEqual(item["problem"], "", said.getvalue())
-            return vars(ct.parse_input_arg(item["line"]))
+            return {**vars(ct.parse_input_arg(item["line"])), "remark": item["remark"]}
 
     def test_the_same_film_needs_nothing(self) -> None:
         got = self.align("film()")
@@ -107,7 +107,19 @@ class Measured(unittest.TestCase):
         self.assertEqual((got["offset"], len(got["moves"])), (0, 1))
         frame, seen = got["moves"][0]
         self.assertEqual(seen - frame, -24)
-        self.assertLessEqual(abs(frame - 1024), 40)
+        self.assertAlmostEqual(frame, 1024, delta=2)       # the 24 frames before it are not in the other file
+
+    def test_two_cuts_between_two_places_are_two_sync_points(self) -> None:
+        got = self.align("film()[:1000] + film()[1010:1300] + film()[1330:]")
+        self.assertEqual([seen - frame for frame, seen in got["moves"]], [-10, -40])
+        for (frame, _seen), cut in zip(got["moves"], (1000, 1300)):
+            self.assertTrue(cut - 2 <= frame <= cut + 34, frame)
+
+    def test_another_scan_is_said_and_not_moved(self) -> None:
+        # every scene lies somewhere else
+        got = self.align("core.std.Splice([core.resize.Point(film()[i * 90:(i + 1) * 90], src_left=(i * 37) % 44 - 22, src_top=22 - (i * 37) % 44) for i in range(26)])")
+        self.assertEqual((got["offset"], got["place"]), (0, (0, 0, 0, 0)))
+        self.assertIn("another scan", got["remark"])
 
     def test_slow_shots_and_the_end_make_no_false_sync_points(self) -> None:
         # one picture in 4 frames, and the other file ends early

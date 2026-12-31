@@ -21,7 +21,7 @@ interface CompareFilesProps {
   onChange: (text: string) => void;
   /** The button that aligns all of them. */
   align?: ReactNode;
-  /** By path: why a file could not be aligned. */
+  /** By path: why a file could not be aligned, or what to know about it. */
   problems?: Readonly<Record<string, string>>;
   disabled?: boolean;
 }
@@ -170,11 +170,10 @@ function CompareRow({ file, problem, onChange, onRemove }: CompareRowProps) {
       </div>
       {problem ? (
         <p className="cmpproblem" role="status">
-          Not aligned: {problem}.
+          {problem}.
         </p>
-      ) : moved && !open ? (
-        <p className="cmpmoved">{moved}</p>
       ) : null}
+      {moved && !open ? <p className="cmpmoved">{moved}</p> : null}
       {open ? (
         <div id={panel}>
           <PlaceControls name={name} place={file.place} onChange={(place) => onChange({ place })} />

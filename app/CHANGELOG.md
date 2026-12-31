@@ -26,7 +26,8 @@
 
 **Compare**
 - Changes on the Final page reach the open VSView again: the script went stale once another tab was open, the app was restarted, or one of the files was deleted. A deleted file is now left out and named.
-- **Align automatically** finds the frame offset and the position of other releases from their pictures, cuts later in the film included. Every file can also be moved or stretched by pixels under **Adjust**.
+- **Align automatically** finds the frame offset and the position of other releases from their pictures, cuts later in the film included. It says when a release is another scan, whose framing no single position can match. Every file can also be moved or stretched by pixels under **Adjust**.
+- A sync point is judged by two seconds of film instead of one frame, so it no longer lands a frame or two off in slow shots.
 - The comparison of the tests always runs the current script; until now older films kept the copy they were made with.
 - The log no longer covers the page when VSView opens.
 

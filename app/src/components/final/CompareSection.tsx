@@ -66,7 +66,7 @@ export function CompareSection({
     message: string;
   } | null>(null);
   const [aligning, setAligning] = useState(false);
-  /** By line of the list: why a file could not be aligned. */
+  /** By path: why a file could not be aligned, or what to know about it. */
   const [problems, setProblems] = useState<Record<string, string>>({});
   const [retryTick, setRetryTick] = useState(0);
   const updateInFlight = useRef(false);
@@ -143,7 +143,11 @@ export function CompareSection({
       change({ extrasText: lines.join("\n") });
       setLiveCompare(true);
       setGeneratedScriptKey(compareScriptKey(lines, baked));
-      setProblems(Object.fromEntries(result.aligned.filter((file) => file.problem).map((file) => [file.line.split("|")[0], file.problem])));
+      setProblems(Object.fromEntries(
+          result.aligned
+            .filter((file) => file.problem || file.remark)
+            .map((file) => [file.line.split("|")[0], file.problem ? `Not aligned: ${file.problem}` : `${file.remark![0].toUpperCase()}${file.remark!.slice(1)}`]),
+        ));
       const failed = result.aligned.filter((file) => file.problem).length;
       setScriptState({
         status: "updated",

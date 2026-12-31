@@ -44,6 +44,8 @@ export interface AlignedFile {
   line: string;
   /** Why it could not be aligned; empty when it was. */
   problem: string;
+  /** What to know about a file that was aligned. */
+  remark?: string;
 }
 
 /** Reads the result out of the log of `film compare --align`. */

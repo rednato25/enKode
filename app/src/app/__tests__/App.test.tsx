@@ -712,7 +712,7 @@ describe("comparisons", () => {
     fake.films[0].state.compare = { baked: false, extra: ["F:\\a.mkv|A", "F:\\b.mkv|B"], labels: true };
     fake.exitFor = (args) => (args[0] === "compare" ? "0" : null);
     const log = `ALIGNED ${JSON.stringify([
-      { line: "F:\\a.mkv|A ^2,0|+5", problem: "" },
+      { line: "F:\\a.mkv|A ^2,0|+5", problem: "", remark: "another scan, about 8 px off in some shots" },
       { line: "F:\\b.mkv|B", problem: "no matching pictures found; set the frames by hand" },
     ])}`;
     const user = await renderApp();
@@ -726,6 +726,7 @@ describe("comparisons", () => {
     await waitFor(() => expect(screen.getByText(/^1 of 2 files are aligned/)).toBeTruthy());
     expect(screen.getByLabelText<HTMLInputElement>("Offset of A").value).toBe("+5");
     expect(screen.getByText("2 px right")).toBeTruthy();
+    expect(screen.getByText("Another scan, about 8 px off in some shots.")).toBeTruthy();
     expect(screen.getByText(/^Not aligned: no matching pictures/)).toBeTruthy();
     await advance(900);
     expect(fake.actions.filter((action) => action.args[0] === "compare")).toHaveLength(1);      // written already
