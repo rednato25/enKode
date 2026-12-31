@@ -1351,6 +1351,7 @@ def prepare_sources(
                 continue
             path = info.path
             index_path = indexing.index_path(path)
+            indexing.adopt(path)
             try:
                 if index_path.exists() and index_path.stat().st_mtime < path.stat().st_mtime:
                     index_path.unlink()

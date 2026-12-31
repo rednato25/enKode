@@ -10,9 +10,10 @@
 
 .relstatus {
   display: flex;
-  flex-wrap: wrap;
+  flex: 0 0 auto;
   align-items: center;
   gap: 4px 16px;
+  white-space: nowrap;
   min-height: 26px;
   color: var(--muted);
   font-size: 12.5px;

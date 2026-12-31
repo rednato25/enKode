@@ -2,10 +2,13 @@
 BestSource decodes the whole film. The index is a file of ours, so it is made once and found again."""
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import os
 import re
+import shutil
 import subprocess
+import threading
 import time
 from pathlib import Path
 
@@ -38,14 +41,44 @@ def sees_whole_film(seen, frames, counted):
     return abs(seen - frames) <= (2 if counted else max(2, frames // 1000))
 
 
+def adopt(source):
+    """True when the source has its index. One that an older enKode or another program left next to the file is taken over:
+    making it again reads the whole file, 12 minutes for a UHD disc."""
+    source, index = Path(source), index_path(source)
+    for found in (index, source.with_name(source.name + ".ffindex")):
+        part = index.with_suffix(".%d.part" % os.getpid())
+        try:
+            if not found.stat().st_size or found.stat().st_mtime < source.stat().st_mtime:
+                continue
+            if found != index:
+                index.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(found, part)
+                os.replace(part, index)
+            return True
+        except OSError:
+            part.unlink(missing_ok=True)
+    return False
+
+
+@contextlib.contextmanager
+def meanwhile(source):
+    """Make the index while something else reads the same file: the disk then gives both the same pieces once."""
+    ready = not paths.FFMS2.is_file() or not paths.FFMSINDEX.is_file() or adopt(source)
+    work = None if ready else threading.Thread(target=prepare, args=(source,), daemon=True)
+    if work:
+        work.start()
+    try:
+        yield
+    finally:
+        if work:
+            work.join()
+
+
 def prepare(source, report=None):
     """Make the index unless there is one newer than the source; False when that fails. report(percent)."""
     source, index = Path(source), index_path(source)
-    try:
-        if index.stat().st_size and index.stat().st_mtime >= source.stat().st_mtime:
-            return True
-    except OSError:
-        pass
+    if adopt(source):
+        return True
     index.parent.mkdir(parents=True, exist_ok=True)
     part = index.with_suffix(".%d.part" % os.getpid())
     try:

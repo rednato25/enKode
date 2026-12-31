@@ -13,7 +13,7 @@ import time
 from fractions import Fraction
 from pathlib import Path
 
-from . import paths
+from . import indexing, paths
 from .core import (
     LockTimeout, PrepareStep, _file_sig, _fmt_eta, _fmt_size, _py_str, _read_json, _run_wait, atomic_write_text,
     die, file_lock, progress_line, run,
@@ -266,7 +266,8 @@ def _extract_layers(cfg, d, frames, need_rpu):
             ["demux", "-", "-b", parts[0], "-e", parts[1]])
     size = Path(cfg["source"]).stat().st_size
     try:
-        with PrepareStep(d, "layers", "Splitting the Dolby Vision layers") as step:
+        # the comparison opens the source with an index, and both read the whole file
+        with PrepareStep(d, "layers", "Splitting the Dolby Vision layers") as step, indexing.meanwhile(cfg["source"]):
             pipe_source(cfg["source"], args, parts, "extracting %s from the source" % ("the EL" if len(parts) == 1 else "BL and EL"),
                         0 if len(parts) == 1 else size, on_frames=lambda n: step.update(n, frames), frames=frames)
         have = layer_frames(parts[-1], rpu)

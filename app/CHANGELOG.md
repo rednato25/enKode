@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.1 (2026-12-31)
+
+- Comparisons use the frame indexes that older versions left next to the files. 0.13.0 made them again, which reads every file whole.
+- The frame index of a FEL source is made while its enhancement layer is read, so the disc is read once and not twice.
+- The state of the release stays on one line on **Final**, also when something is missing.
+
 ## 0.13.0 (2026-12-31)
 
 **Picture**

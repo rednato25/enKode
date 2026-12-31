@@ -8,6 +8,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -115,6 +116,31 @@ class Ffms2(unittest.TestCase):
         self.assertIn("bs.VideoSource(p)", vpy.build_vpy(film, src=["a.mkv", "b.mkv"], scene_frames=250))
         v["filters"] = {"deinterlace": "bwdif"}
         self.assertFalse(indexing.uses_ffms2(film))
+
+    def test_an_index_next_to_the_file_is_taken_over(self) -> None:
+        """Until 0.12 comparisons left it there; making it again would read the whole disc."""
+        src, old = self.d / "src.mkv", self.d / "src.mkv.ffindex"
+        src.write_bytes(b"film")
+        old.write_bytes(b"index")
+        now = src.stat().st_mtime
+        os.utime(old, (now + 5, now + 5))
+        with mock.patch.dict(os.environ, {"LOCALAPPDATA": str(self.d / "appdata")}), \
+                mock.patch.object(indexing.subprocess, "Popen", side_effect=AssertionError("read the film again")):
+            self.assertTrue(indexing.prepare(src))
+            self.assertEqual(indexing.index_path(src).read_bytes(), b"index")
+            indexing.index_path(src).unlink()
+            os.utime(old, (now - 5, now - 5))       # of an earlier version of the file
+            self.assertFalse(indexing.adopt(src))
+
+    def test_the_index_is_made_while_the_layer_is_read(self) -> None:
+        src, order = self.d / "src.mkv", []
+        src.write_bytes(b"film")
+        with mock.patch.dict(os.environ, {"LOCALAPPDATA": str(self.d / "appdata")}), mock.patch.object(indexing.paths, "FFMS2", src), \
+                mock.patch.object(indexing.paths, "FFMSINDEX", src), \
+                mock.patch.object(indexing, "prepare", side_effect=lambda s: (time.sleep(0.2), order.append("index"))):
+            with indexing.meanwhile(src):
+                order.append("layer")
+        self.assertEqual(order, ["layer", "index"])
 
     def test_an_index_is_made_once(self) -> None:
         child = self.d / "child.py"
