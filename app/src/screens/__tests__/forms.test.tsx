@@ -421,6 +421,26 @@ describe("Final comparisons", () => {
     await userEvent.setup().click(button(name));
     expect(onPreview).toHaveBeenCalledTimes(1);
   });
+
+  it("never reads the enhancement layer because of a tick, and writes the script at once when it is there", async () => {
+    const user = userEvent.setup();
+    const onUpdate = vi.fn(async () => ({ ok: true }));
+    const onRun = vi.fn();
+    const film = { ...testFilm(), hasFinal: true, isP7Fel: true, compare: { baked: false, extra: [], labels: true } };
+    const section = (layerReady: boolean) => (
+      <CompareSection film={{ ...film, layerReady }} busy={false} compareRunning={false} onRun={onRun} onUpdateCompare={onUpdate} />
+    );
+    const view = render(section(false));
+    await user.click(screen.getByRole("checkbox", { name: /enhancement layer/ }));
+    expect(await screen.findByText(/reads it from the source once/)).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    expect(onUpdate).not.toHaveBeenCalled();
+    await user.click(button("Compare in VSView"));
+    expect(onRun).toHaveBeenCalledWith("compare", { extras: [], baked: true });
+    view.rerender(section(true));
+    await user.click(screen.getByRole("checkbox", { name: /enhancement layer/ }));
+    await waitFor(() => expect(onUpdate).toHaveBeenCalledWith([], false));
+  });
 });
 
 describe("DependenciesPanel", () => {

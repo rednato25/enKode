@@ -965,7 +965,7 @@ class Verifier:
                 "-v",
                 "error",
                 "-show_entries",
-                "stream=index,codec_type,codec_name:stream_tags=DURATION,language",
+                "stream=index,codec_type,codec_name:stream_disposition=forced:stream_tags=DURATION,language,title",
                 "-of",
                 "json",
                 str(self.file),
@@ -1019,6 +1019,10 @@ class Verifier:
                                 print(f"  ok    {what}: {shown} ({-diff:.1f}s under the film of {film_shown}{note})")
                         else:
                             self.reporter.ok(f"{what}: {shown}, same as the film")
+                    elif _ci_get(_ci_get(stream, "disposition") or {}, "forced") or "forced" in _display(
+                        _ci_get(_ci_get(stream, "tags") or {}, "title", "")
+                    ).lower():
+                        print(f"  ok    {what}: forced lines only, the last one at {shown}")
                     elif duration < 0.8 * self.vdur:
                         self.reporter.warn(
                             f"{what} ends at {shown}, the film at {film_shown}: "

@@ -218,12 +218,14 @@ class DolbyVision(Flow):
 
     def test_bake(self):
         self.film(dv=True, bake=True, info={"dv_profile": 7, "dv_el": "FEL"})
-        self.assertEqual(self.encode(), 0)
+        with mock.patch.object(workflow, "bake_method", return_value="map"):
+            self.assertEqual(self.encode(), 0)
         self.assertEqual(self.encodes[0].out, "out.hevc")
         self.assertIsNone(self.encodes[0].kw["dv_rpu"])
         self.assertEqual(self.state()["output"], "video_dv.hevc")
         self.assertTrue((self.d / "video_dv.hevc").is_file())
-        self.assertFalse([q.name for q in self.d.glob("*.hevc") if q.name != "video_dv.hevc"])
+        # the layer stays: the comparison with the baked source would read the whole source for it again
+        self.assertEqual(sorted(q.name for q in self.d.glob("*.hevc")), ["el.hevc", "video_dv.hevc"])
         self.assertTrue((self.d / "rpu_source.bin").is_file())
 
     def test_a_bake_with_a_frame_mismatch_is_kept(self):

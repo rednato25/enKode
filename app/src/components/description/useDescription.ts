@@ -3,6 +3,7 @@ import type { Film } from "../../data/types";
 import { formWarnings, missingParts, type FormWarnings } from "../../lib/descriptionHints";
 import {
   descriptionSession,
+  plotsToUpload,
   type DescriptionSession,
   type DescriptionState,
   type DescriptionTools,
@@ -81,9 +82,16 @@ export function useDescription(film: Film, tools: DescriptionTools): Description
   useEffect(() => () => window.clearTimeout(timer.current), []);
   const copy = useCallback(async () => {
     window.clearTimeout(timer.current);
+    let written = text;
+    // Without their links the charts would be missing from the text on the tracker. A text edited by hand stays as it is.
+    if (session.getState().mode === "form" && plotsToUpload(session.getState().result).length) {
+      await session.uploadPlots();
+      const { result: linked, draft: rows } = session.getState();
+      if (linked && rows) written = composeText(linked, rows);
+    }
     try {
-      // Straight from the click: after a wait the browser may refuse the clipboard.
-      await navigator.clipboard.writeText(text);
+      // Without plots this is straight from the click; after a wait the browser may refuse, and a second click does it.
+      await navigator.clipboard.writeText(written);
       setCopied("yes");
     } catch {
       setCopied("failed");
@@ -91,7 +99,7 @@ export function useDescription(film: Film, tools: DescriptionTools): Description
     timer.current = window.setTimeout(() => setCopied("no"), 4000);
     const now = session.getState();
     // The file must hold what was copied, also when nobody edited a row.
-    if (now.mode === "form" && now.result) void session.flush(normalText(now.result.current) !== text);
+    if (now.mode === "form" && now.result) void session.flush(normalText(now.result.current) !== written);
     else if (session.dirty()) void session.flush();
   }, [session, text]);
 

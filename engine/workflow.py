@@ -128,7 +128,9 @@ def space_plan(cfg, d, resume=None, rcs=None, bake=None):
     else:
         encode = video - size(d / ("video.264" if cfg.get("codec") == "x264" else "video.hevc"))
     after = video + audio_new + max(final, video if inf.get("hdr10plus") else 0)
-    return int(max(encode, after)), int(video + audio_new + final)
+    # el.hevc stays for the comparisons
+    layer = max(0, 0.12 * src_size - size(d / "el.hevc")) if bake and bake_method(cfg) == "map" else 0
+    return int(max(encode, after + layer)), int(video + audio_new + final + layer)
 
 
 TESTS_BYTES = 2 ** 30       # a sample and its encodes
@@ -536,7 +538,10 @@ def _measure_metadata(cfg, d, a, rpu, script, var):
 
 
 def _finish_bake(cfg, d, keep=False):
-    """out.hevc + p81.rpu -> video_dv.hevc, then drop the intermediates. Safe to repeat after a failure."""
+    """out.hevc + p81.rpu -> video_dv.hevc, then drop the intermediates. Safe to repeat after a failure.
+
+    The enhancement layer stays, about a tenth of the source: the comparison with the baked source, the VMAF of the final
+    and its weakest places need it, and reading it again takes as long as reading the whole source. Storage deletes it."""
     out, done = d / "out.hevc", d / "video_dv.hevc"
     apply_level6(cfg["video"], ensure_rpu_p81(cfg, d))
     inject_rpu(cfg, d, out, done)
@@ -545,7 +550,8 @@ def _finish_bake(cfg, d, keep=False):
     if keep:
         return
     freed = 0
-    for q in (d / "full.hevc", d / "bl.hevc", d / "el.hevc", d / "layers.json", out):
+    alone = bake_method(cfg) == "map"       # felbaker needs the base layer too, which is as big as the source
+    for q in (d / "full.hevc", d / "bl.hevc", *(() if alone else (d / "el.hevc", d / "layers.json")), out):
         if q.is_file():
             freed += q.stat().st_size
             q.unlink(missing_ok=True)

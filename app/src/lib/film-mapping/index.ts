@@ -243,6 +243,7 @@ export function mapLiveFilm(
       : undefined,
     compareHistory: parseCompareHistory(filmState.compare_history),
     slowPicsLinks: slowPicsLinksFromConfig(config.links),
+    layerReady: bundle.rootFiles.includes("el.hevc"),
     plotFiles: bundle.rootFiles.filter((file) => /^plot.*\.png$/i.test(file)),
     title,
     year,

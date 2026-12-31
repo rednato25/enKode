@@ -479,6 +479,16 @@ class FakeFlowTests(unittest.TestCase):
             self.assertNotIn("ERROR", text)
             self.assertTrue(text.rstrip().endswith("OK: nothing to fix."))
 
+    def test_forced_lines_may_end_early(self) -> None:
+        for title, forced, wanted in (("French (France) Forced", 0, False), ("French", 1, False), ("French", 0, True)):
+            with self.subTest(title=title, forced=forced), tempfile.TemporaryDirectory() as tmp:
+                final, fake, _source = make_fixture(Path(tmp))
+                fake.video["tags"] = {"DURATION": "02:23:46.000"}
+                fake.track_streams = [{"index": 7, "codec_type": "subtitle", "codec_name": "subrip", "disposition": {"forced": forced},
+                                       "tags": {"DURATION": "00:29:57.000", "language": "fre", "title": title}}]
+                _code, text = self.run_cli(final, fake, "--no-prompt", stdin=io.StringIO(""))
+                self.assertEqual("check whether it is complete" in text, wanted, text)
+
     def test_audio_more_than_30_s_off_is_a_warning_with_what_the_source_says(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             final, fake, source = make_fixture(Path(tmp))

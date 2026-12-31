@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.13.0 (2026-12-31)
 
 **Picture**
 - The crop of a Dolby Vision film is measured on the picture, like every other film. It came from ten seconds of its metadata, which could cut the taller scenes of an IMAX film. Bars that only some scenes have stay in, and **Video** says so.
@@ -25,6 +25,9 @@
 - A tracker file that cannot be read is never replaced by an empty one.
 
 **Compare**
+- The baked source works again when the comparison was changed at the same time: two readers wrote the enhancement layer into one file for ten minutes and lost it ("0 frames"). Now one reads and the other waits, a tick alone starts nothing, and the line shows how much is left.
+- The enhancement layer stays after a FEL encode, about a tenth of the source, so the comparison with the baked source opens at once. **Storage** deletes it.
+- Trying out frame offsets is one entry in the list of earlier comparisons.
 - Changes on the Final page reach the open VSView again: the script went stale once another tab was open, the app was restarted, or one of the files was deleted. A deleted file is now left out and named.
 - **Align automatically** finds the frame offset and the position of other releases from their pictures, cuts later in the film included. It says when a release is another scan, whose framing no single position can match. Every file can also be moved or stretched by pixels under **Adjust**.
 - A sync point is judged by two seconds of film instead of one frame, so it no longer lands a frame or two off in slow shots.
@@ -90,6 +93,8 @@
 - A forced track that was left out is named. **Check sync** with the disc also finds forced lines inside a full PGS track.
 
 **Releases**
+- **Copy BBCode** uploads the plots first, so the links to the bitrate and Dolby Vision plots are in the text.
+- A forced track that ends early is no warning.
 - The recipe of every verified release is kept in `_work/_history`: settings, scripts, CRF tests, tool versions, tracks and description. It stays when you delete the film folder, and **Copy settings from** offers those films too.
 
 **Tools**

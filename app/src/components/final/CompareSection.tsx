@@ -26,6 +26,9 @@ interface CompareSectionProps {
   onPreviewDeinterlace?: () => void;
 }
 
+const LAYER_TEXT =
+  "The baked source needs the enhancement layer. Compare in VSView reads it from the source once, which takes about 10 minutes for a UHD disc; it is kept for later.";
+
 const updatedText = (missing: string[] = []) =>
   `The script is updated. Press Ctrl+R in VSView.${missing.length ? ` Not there any more: ${missing.map((path) => path.split(/[\\/]/).pop()).join(", ")}.` : ""}`;
 
@@ -70,6 +73,7 @@ export function CompareSection({
   const [problems, setProblems] = useState<Record<string, string>>({});
   const [retryTick, setRetryTick] = useState(0);
   const updateInFlight = useRef(false);
+  const needsLayer = baked && !film.layerReady;
   const extras = parseExtraLines(extrasText);
   const history = film.compareHistory ?? [];
   const links = film.slowPicsLinks ?? [];
@@ -79,6 +83,8 @@ export function CompareSection({
   const testsOnly = !film.hasFinal && (film.testFiles ?? []).some((file) => file.toLowerCase() === "compare_files.vpy");
   const reason = compareRunning
     ? "A comparison is already opening."
+    : scriptState?.status === "updating"
+      ? "The script is being written. Wait a moment."
     : busy
       ? "Wait for this film's running job to finish."
       : !film.hasFinal && !testsOnly
@@ -100,6 +106,11 @@ export function CompareSection({
     if (!liveCompare || !film.hasFinal || !onUpdateCompare) return;
     if (generatedScriptKey === scriptKey) return;
     if (aligning) return;
+    if (needsLayer) {
+      // Minutes of reading are never started by a tick; the button does it, once.
+      setScriptState({ status: "armed", message: LAYER_TEXT });
+      return;
+    }
     if (compareRunning || busy) {
       setScriptState({
         status: "waiting",
@@ -125,7 +136,7 @@ export function CompareSection({
       });
     }, 650);
     return () => window.clearTimeout(timer);
-  }, [liveCompare, film.hasFinal, onUpdateCompare, generatedScriptKey, scriptKey, compareRunning, busy, retryTick, aligning]);
+  }, [liveCompare, film.hasFinal, onUpdateCompare, generatedScriptKey, scriptKey, compareRunning, busy, retryTick, aligning, needsLayer]);
 
   const align = () => {
     if (!onUpdateCompare || updateInFlight.current) return;
@@ -160,7 +171,7 @@ export function CompareSection({
     if (film.hasFinal) {
       setLiveCompare(true);
       setGeneratedScriptKey(scriptKey);
-      setScriptState({ status: "armed", message: "What you change here is in VSView after Ctrl+R there." });
+      setScriptState({ status: "armed", message: needsLayer ? LAYER_TEXT : "What you change here is in VSView after Ctrl+R there." });
     }
     onRun("compare", { extras, baked });
   };

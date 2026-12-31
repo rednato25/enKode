@@ -1,7 +1,7 @@
 import { plotsToUpload, type DescriptionSession, type DescriptionState } from "../../lib/descriptionSession";
 import { Button } from "../Button";
 
-/** The charts that are not on slow.pics yet. Nothing uploads them but this button. */
+/** The charts that are not on slow.pics yet. This button uploads them, and so does Copy BBCode. */
 export function PlotUpload({ session, state }: { session: DescriptionSession; state: DescriptionState }) {
   const waiting = plotsToUpload(state.result);
   const missing = state.linksToAdd.filter((line) => !state.text.includes(line));
@@ -27,7 +27,7 @@ export function PlotUpload({ session, state }: { session: DescriptionSession; st
         {state.uploadError ? "Plots not uploaded" : "Plots of this encode are not on slow.pics"}
         <small>
           {state.uploadError ??
-            (waiting.some((item) => item.started) ? `${names}. An upload was stopped; it goes on from there.` : names)}
+            `${names}. ${waiting.some((item) => item.started) ? "An upload was stopped; it goes on from there. " : ""}${state.mode === "form" ? "Copy BBCode uploads them and adds their links." : ""}`}
         </small>
       </span>
       <Button size="sm" disabled={state.uploading || state.save === "saving"} onClick={() => void session.uploadPlots()}>

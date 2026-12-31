@@ -177,6 +177,38 @@ class EnhancementLayer(TempFilm):
         self.assertEqual(len(calls), 1)
         self.assertIn("61", out)
 
+    def test_two_jobs_never_write_the_same_layer(self):
+        """A live update of the comparison and Compare in VSView read ten minutes each into one file, and lost both."""
+        import threading
+        import time
+        inside, most, calls = [], [], []
+
+        def slow(src, args, outs, *a, **k):
+            inside.append(1)
+            most.append(len(inside))
+            calls.append(1)
+            time.sleep(1.2)
+            for q in outs:
+                q.write_bytes(b"e" * 5000)
+            inside.pop()
+        problems = []
+
+        def work():
+            try:
+                hdr.extract_layers(self.cfg, self.d, 100, need_rpu=False)
+            except BaseException as exc:
+                problems.append(exc)
+        with mock.patch.object(hdr, "bake_method", return_value="map"), mock.patch.object(hdr, "pipe_source", side_effect=slow), \
+                mock.patch.object(hdr, "layer_frames", return_value=100), contextlib.redirect_stdout(io.StringIO()) as said:
+            both = [threading.Thread(target=work) for _ in range(2)]
+            for t in both:
+                t.start()
+            for t in both:
+                t.join(30)
+        self.assertEqual((problems, len(calls), max(most)), ([], 1, 1))
+        self.assertIn("waiting for it", said.getvalue())
+        self.assertIn("already extracted", said.getvalue())
+
     def test_a_short_extraction_is_an_error_and_leaves_no_layer(self):
         with self.assertRaises(SystemExit):
             self.extract(frames=[61])

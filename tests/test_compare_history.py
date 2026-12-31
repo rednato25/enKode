@@ -100,6 +100,13 @@ class CompareHistory(unittest.TestCase):
             ],
         )
 
+    def test_trying_frames_out_is_one_entry(self) -> None:
+        cfg = copy.deepcopy(self.cfg)
+        self.run_compare(cfg, self.args([f"{self.alternate}|AltGroup"]))
+        for offset in (-277, 277, 155):
+            self.run_compare(cfg, self.args([f"{self.alternate}|AltGroup|{offset:+d}"], update=True))
+        self.assertEqual([entry["extra"] for entry in cfg["compare_history"]], [[f"{self.alternate.resolve()}|AltGroup|+155"]])
+
     def test_plain_compare_keeps_the_history_and_empty_inputs_add_nothing(self) -> None:
         cfg = copy.deepcopy(self.cfg)
         self.run_compare(cfg, self.args([f"{self.alternate}|AltGroup|+12"]))

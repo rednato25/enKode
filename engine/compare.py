@@ -330,7 +330,11 @@ def _compare_history_key(entry):
                       ensure_ascii=False, separators=(",", ":"))
 
 
-def _compare_history_record(cfg, compare_cfg):
+def _compared_files(entry):
+    return [x.split("|")[0] for x in entry.get("extra") or []]
+
+
+def _compare_history_record(cfg, compare_cfg, trying=False):
     """Keep each distinct applied comparison for this film, newest first."""
     if not compare_cfg.get("extra") and not compare_cfg.get("baked"):
         return False
@@ -338,6 +342,9 @@ def _compare_history_record(cfg, compare_cfg):
     key = _compare_history_key(compare_cfg)
     kept = [entry for entry in compare_history_clean(cfg.get("compare_history"))
             if _compare_history_key(entry) != key]
+    # While frames are being tried out, the last try replaces the one before it: only another choice of files is new.
+    if kept and trying and _compared_files(kept[0]) == _compared_files(compare_cfg):
+        kept.pop(0)
     kept.insert(0, {"baked": bool(compare_cfg["baked"]), "extra": list(compare_cfg["extra"]),
                     "labels": compare_cfg.get("labels") is not False, "at": now})
     kept = kept[:COMPARE_HISTORY_LIMIT]
@@ -476,7 +483,7 @@ def cmd_compare(a):
     # list, which clears old extras). Previously only the interactive branch
     # wrote cfg["compare"], so the UI reopened with an empty editor.
     compare_cfg = {"baked": want_baked, "extra": extra, "labels": not a.no_labels}
-    history_changed = _compare_history_record(cfg, compare_cfg)
+    history_changed = _compare_history_record(cfg, compare_cfg, trying=update_only)
     if cfg.get("compare") != compare_cfg or history_changed:
         cfg["compare"] = compare_cfg
         save_film(cfg, d)

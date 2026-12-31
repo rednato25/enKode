@@ -271,6 +271,27 @@ describe("Upload plots", () => {
     expect(screen.getByRole("complementary", { name: "Description preview" }).textContent).toContain("Bitrate comparison");
   });
 
+  it("Copy BBCode uploads them first, so that their links are in what is copied", async () => {
+    const user = await openFinal();
+    await settle();
+    const write = vi.spyOn(navigator.clipboard, "writeText");
+    await user.click(screen.getByRole("button", { name: "Copy BBCode" }));
+    await waitFor(() => expect(write).toHaveBeenCalled());
+    expect(uploads()).toHaveLength(1);
+    expect(write.mock.calls[0][0]).toContain(link);
+  });
+
+  it("Copy BBCode copies the rest when slow.pics does not answer", async () => {
+    failure = ["Film Bitrate: slow.pics HTTP 503"];
+    const user = await openFinal();
+    await settle();
+    const write = vi.spyOn(navigator.clipboard, "writeText");
+    await user.click(screen.getByRole("button", { name: "Copy BBCode" }));
+    await waitFor(() => expect(write).toHaveBeenCalled());
+    expect(write.mock.calls[0][0]).toContain("Source vs Encode");
+    expect(screen.getAllByRole("alert").some((node) => node.textContent?.includes("slow.pics HTTP 503"))).toBe(true);
+  });
+
   it("is not there when every plot has a link or the engine cannot upload", async () => {
     engine = { ...engine, plots_to_upload: undefined } as DescribeResult;
     await openFinal();

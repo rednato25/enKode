@@ -15,7 +15,8 @@ from pathlib import Path
 
 from . import paths
 from .core import (
-    PrepareStep, _file_sig, _fmt_eta, _fmt_size, _py_str, _read_json, _run_wait, atomic_write_text, die, run,
+    LockTimeout, PrepareStep, _file_sig, _fmt_eta, _fmt_size, _py_str, _read_json, _run_wait, atomic_write_text,
+    die, file_lock, progress_line, run,
 )
 from .config import MASTER_DISPLAY, load_film, update_film
 from .probe import parse_dv_info
@@ -95,10 +96,10 @@ def _frames_read(path):
         return 0
 
 
-def pipe_source(src, tool_args, outs, label, total=0, on_frames=None):
+def pipe_source(src, tool_args, outs, label, total=0, on_frames=None, frames=0):
     """ffmpeg (HEVC of the source) | dovi_tool: writes `outs` with progress. RuntimeError if either one fails.
 
-    on_frames gets the number of frames that were read."""
+    on_frames gets the number of frames that were read; with `frames`, how many there are, the line has a percentage."""
     t0 = time.time()
     with tempfile.TemporaryDirectory(prefix="enkode-pipe-") as tmp, tempfile.TemporaryFile() as errf:
         read = os.path.join(tmp, "progress.txt")
@@ -115,11 +116,13 @@ def pipe_source(src, tool_args, outs, label, total=0, on_frames=None):
         try:
             while dv.poll() is None:
                 time.sleep(0.5)
+                seen = _frames_read(read) if on_frames or frames else 0
                 if on_frames:
-                    on_frames(_frames_read(read))
-                done = sum(q.stat().st_size for q in outs if q.is_file())
-                sys.stdout.write("\r   %s: %s%s, elapsed %s   " % (
-                    label, _fmt_size(done), (" of ~" + _fmt_size(total)) if total else "", _fmt_eta(time.time() - t0)))
+                    on_frames(seen)
+                done = _fmt_size(sum(q.stat().st_size for q in outs if q.is_file()))
+                line = progress_line(label, seen, frames, t0=t0, size_txt=done) if frames and seen else "   %s: %s%s, elapsed %s" % (
+                    label, done, (" of ~" + _fmt_size(total)) if total else "", _fmt_eta(time.time() - t0))
+                sys.stdout.write("\r%s   " % line)
                 sys.stdout.flush()
         except BaseException:
             ff.kill()
@@ -229,6 +232,18 @@ def layer_files(d):
 
 
 def extract_layers(cfg, d, frames, need_rpu=True):
+    """One extraction of a film at a time: two of them would write the same files. The second one waits, and finds them."""
+    lock = Path(d) / ".layers.lock"
+    try:
+        with file_lock(lock, timeout=0.5):
+            return _extract_layers(cfg, d, frames, need_rpu)
+    except LockTimeout:
+        print("another job reads the enhancement layer of this film already; waiting for it", flush=True)
+    with file_lock(lock, timeout=3 * 3600):
+        return _extract_layers(cfg, d, frames, need_rpu)
+
+
+def _extract_layers(cfg, d, frames, need_rpu):
     """el.hevc (and bl.hevc for felbaker) from the source, in one read and without a full copy of the video.
 
     `frames` is the measured length of the source; a layer with another count is a truncated leftover.
@@ -253,7 +268,7 @@ def extract_layers(cfg, d, frames, need_rpu=True):
     try:
         with PrepareStep(d, "layers", "Splitting the Dolby Vision layers") as step:
             pipe_source(cfg["source"], args, parts, "extracting %s from the source" % ("the EL" if len(parts) == 1 else "BL and EL"),
-                        0 if len(parts) == 1 else size, on_frames=lambda n: step.update(n, frames))
+                        0 if len(parts) == 1 else size, on_frames=lambda n: step.update(n, frames), frames=frames)
         have = layer_frames(parts[-1], rpu)
         if have != frames:
             raise RuntimeError("the enhancement layer has %d frames, the source %d" % (have, frames))

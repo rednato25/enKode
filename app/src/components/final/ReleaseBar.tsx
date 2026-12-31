@@ -31,12 +31,12 @@ function CopyDescription({ description }: { description: DescriptionController }
         variant="primary"
         size="sm"
         className={cx("relcopy", copied === "yes" && "is-done")}
-        disabled={!text.trim() || (state.loading && !state.draft)}
+        disabled={!text.trim() || state.uploading || (state.loading && !state.draft)}
         title="Copy the description as BBCode"
         icon={<Icon name={copied === "yes" ? "check" : "copy"} size={13} />}
         onClick={() => void copy()}
       >
-        {copied === "yes" ? "Copied" : copied === "failed" ? "Copy failed" : "Copy BBCode"}
+        {state.uploading ? "Uploading plots…" : copied === "yes" ? "Copied" : copied === "failed" ? "Copy failed" : "Copy BBCode"}
       </Button>
       <span className="sr-only" role="status">
         {copied === "yes"

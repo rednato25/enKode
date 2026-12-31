@@ -397,7 +397,7 @@ export class DescriptionSession {
 
   /* ------------------------------------------------------------ plots */
 
-  /** Upload the charts to slow.pics. The only thing here that uploads, and only from its button. */
+  /** Upload the charts to slow.pics. The only thing here that uploads: from its button and from Copy BBCode. */
   async uploadPlots(): Promise<void> {
     if (this.state.uploading) return;
     this.set({ uploading: true, uploadError: null, linksToAdd: [] });

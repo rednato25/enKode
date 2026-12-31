@@ -290,6 +290,8 @@ export interface Film {
   descriptionPrevTxt?: string;
   slowPicsLinks?: string[];
   plotFiles?: string[];
+  /** el.hevc is there, so the baked source can be compared at once. */
+  layerReady?: boolean;
   title: string;
   year: string;
   codec: "x264" | "x265";
