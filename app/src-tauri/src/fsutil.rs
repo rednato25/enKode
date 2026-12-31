@@ -162,6 +162,16 @@ pub fn read_optional(path: &Path) -> Option<String> {
     fs::read_to_string(path).ok()
 }
 
+/// A file that will be written back: missing is `None`, but one that is there and
+/// cannot be read is an error. Taken for missing, it would be replaced by an empty one.
+pub fn read_existing(path: &Path) -> Result<Option<String>, String> {
+    match fs::read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("Could not read {}: {error}", path.display())),
+    }
+}
+
 pub fn read_tail(path: &Path, lines: usize) -> Option<String> {
     if !path.is_file() {
         return None;
@@ -405,6 +415,18 @@ mod tests {
         fs::create_dir_all(path.join("inside")).unwrap();
         assert!(write_atomic(&path, b"new").is_err());
         assert_eq!(names(&dir), ["target"]);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_is_not_a_missing_one() {
+        let dir = test_dir("read-existing");
+        let path = dir.join("_tracker.json");
+        assert_eq!(read_existing(&path), Ok(None));
+        fs::write(&path, b"{}").unwrap();
+        assert_eq!(read_existing(&path), Ok(Some("{}".to_string())));
+        fs::write(&path, b"\xff\xfe broken").unwrap();
+        assert!(read_existing(&path).unwrap_err().contains("_tracker.json"));
         let _ = fs::remove_dir_all(dir);
     }
 

@@ -410,6 +410,15 @@ describe("mapLiveFilm", () => {
     expect(tests?.bitrate).toEqual({ sourceKbps: 22461, targetKbps: 16794, capKbps: 16845.75 });
   });
 
+  it("does not call a stream encoded that mux refuses for its frame count", () => {
+    const encode = { running: false, started: "a", finished: "b", stats: null, video_ready: false, final: false };
+    const step = (error: string | null) =>
+      mapLiveFilm(folder, bundle({ encodeJson: JSON.stringify({ rc: "crf", crf: 20, started: "a", finished: "b" }) }),
+        state({ encode: { ...encode, error } }), []).encode?.progress.percent;
+    expect(step("wrote 90 of 100 frames")).toBe(0);
+    expect(step(null)).toBe(100);
+  });
+
   it("shows live 2-pass progress from the newest log and the encoder job", () => {
     const x265Tail = [
       "x265 [info]: HEVC encoder version 4.3",

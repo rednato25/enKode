@@ -22,7 +22,7 @@ from .config import (
 from .probe import (
     dv_info, extract_chapters_xml, join_release_name, odd_pixels, picture_class, probe_source, release_parts, write_qpfile,
 )
-from .audio import build_audio_entries, fill_delays, load_audio_defaults
+from .audio import build_audio_entries, fill_delays, load_audio_defaults, name_tags_by_language
 from .subs import cmd_subs_source
 from .vpy import is_uhd, resize_report, target_size, write_vpy
 from .edges import autocrop_probe, crop_scan
@@ -168,7 +168,8 @@ def cmd_new(a):
     aud = inf["audio"]
     adef = load_audio_defaults()
     audio_tier = tier if tier in ("compact", "transparent") else "transparent"
-    audio, pi = build_audio_entries(aud, audio_tier, adef)
+    original = getattr(a, "language", None) or ""
+    audio, pi = build_audio_entries(aud, audio_tier, adef, original)
 
     inf["hdr10plus"] = bool(inf.get("hdr10")) and has_hdr10plus(src)
     if inf["hdr10plus"]:
@@ -248,7 +249,7 @@ def cmd_new(a):
 
     tier = tier or group_tier(name_group(name)[0]) or "transparent"
     if tier != audio_tier:
-        audio, pi = build_audio_entries(aud, tier, adef)
+        audio, pi = build_audio_entries(aud, tier, adef, original)
     _check_name(name)
     d = Path(a.dir).resolve() if a.dir else (paths.WORKROOT / name)
     if d in getattr(a, "_batch_dirs", ()):
@@ -422,7 +423,8 @@ def _queue_created_film(d, tests=None):
 
 
 def _read_plan(text):
-    """[(source path, name or None, {imdb, tmdb, tvdb})] from --plan: a JSON list of {src, name?, imdb?, tmdb?, tvdb?},
+    """[(source path, name or None, {imdb, tmdb, tvdb, language})] from --plan: a JSON list of {src, name?, imdb?, tmdb?, tvdb?,
+    language? (the original one of the film, as TMDb writes it)},
     or @file with one. Other keys are ignored, so rows from suggest-names can be passed back as they are."""
     try:
         if text.startswith("@"):
@@ -437,9 +439,11 @@ def _read_plan(text):
             name = row.get("name")
             if name is not None and not isinstance(name, str):
                 raise ValueError("name must be text")
-            tags = {key: row[key] for key in ("imdb", "tmdb", "tvdb") if row.get(key)}
+            tags = {key: row[key] for key in ("imdb", "tmdb", "tvdb", "language") if row.get(key)}
             if not all(isinstance(value, str) for value in tags.values()):
-                raise ValueError("imdb, tmdb and tvdb must be text")
+                raise ValueError("imdb, tmdb, tvdb and language must be text")
+            if tags.get("language") == "cn":        # TMDb: Cantonese
+                tags["language"] = "chi"
             plan.append((row["src"], (name or "").strip() or None, tags))
         return plan
     except (OSError, ValueError) as exc:
@@ -528,7 +532,7 @@ def suggest_name_row(raw, codec=None, tier=None, group=None, series=False):
     row = {"src": str(src), "title": known["title"], "year": known["year"], "season": known["season"],
            "episode": known["number"], "edition": known["edition"], "resolution": "", "source": "", "hdr": "",
            "audio": "", "codec": codec or "", "group": group, "name": None, "dir": None, "exists": False, "error": None,
-           "duration": 0}
+           "duration": 0, "audio_tags": {}}
     said = io.StringIO()
     try:
         if not src.is_file():
@@ -537,7 +541,9 @@ def suggest_name_row(raw, codec=None, tier=None, group=None, series=False):
             inf = probe_source(src)
             _check_source(inf)
             inf["hdr10plus"] = bool(inf.get("hdr10")) and has_hdr10plus(src)
-            audio, pi = build_audio_entries(inf["audio"], tier, load_audio_defaults())
+            defaults = load_audio_defaults()
+            audio, pi = build_audio_entries(inf["audio"], tier, defaults)
+            row["audio_tags"] = name_tags_by_language(inf["audio"], tier, defaults)
         row["duration"] = inf.get("duration") or 0
         row.update(release_name_parts(src, inf, codec or default_codec(inf), group,
                                       audio[pi]["suffix"] if pi < len(audio) else "", bool(inf["dv_profile"]), series))

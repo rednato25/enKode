@@ -107,7 +107,8 @@ export function AudioDefaultsTab({
         {rate("commentaryAac", "Stereo commentary AAC", 512)}
       </Field>
       <div className="note">
-        Lossy main audio is always copied. Other commentary has fixed rates: mono DD+ 128, 3.0 and 4.0 DD 224, 5.1 DD+ 1024.
+        Fixed by the rules of PTP, BLU and LST: lossy audio and lossy commentary are copied, DD+ 3.0 has 320 kb/s and 4.0 has 448,
+        6.1 becomes 5.1, a lossless mono commentary DD+ 192 and an isolated score DD+ 256.
       </div>
       {path ? (
         <div className="note">

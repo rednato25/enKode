@@ -1,5 +1,35 @@
 # Changelog
 
+## Unreleased
+
+**Picture**
+- The crop of a Dolby Vision film is measured on the picture, like every other film. It came from ten seconds of its metadata, which could cut the taller scenes of an IMAX film. Bars that only some scenes have stay in, and **Video** says so.
+- The active area in the Dolby Vision metadata follows the encode scene by scene, so bars that stay are described as bars.
+- Sources with a varying frame rate or pixels that are not square are refused before the encode.
+
+**Tests**
+- Tests at another size, crop, filter or frame rate no longer count for the recommended CRF, and a changed setting takes the old recommendation away at once.
+
+**Audio and subtitles, by the rules of PTP, BLU and LST**
+- Lossy commentaries stay as they are. A lossless one becomes AAC 160 or, in mono, DD+ 192; an isolated score DD+ 256. DD+ 3.0 has 320 kb/s, 4.0 has 448, and 6.1 becomes 5.1. Audio description is left out.
+- The main track is the one in the original language, as TMDb says, not a dub that the disc has as default.
+- Atmos that is already DD+ is recognised, and 7.1 Atmos stays 7.1 when you choose it by hand.
+- Only the real core of a TrueHD track is left out, not every AC-3 in its language.
+- A hole in the sound of a source is filled with silence; what follows no longer plays early.
+- Exactly one audio track and at most one subtitle is Default. A film without English sound gets its English subtitles as Default.
+- A subtitle file that is missing stops the mux, and old code pages are read by the language of the file.
+
+**Checks**
+- The final is compared with the plan: every track and its flags, the frames, the length, the HDR values and the Dolby Vision metadata.
+- An encoder no longer goes on alone after an error of the engine, and an interrupted encode is not shown as done.
+- A tracker file that cannot be read is never replaced by an empty one.
+
+**Create film**
+- The codec follows the source until you choose one: x265 for HDR, x264 for SDR. HDR with x264 is refused.
+
+**Removed**
+- The scripts `audio-tools`, `dvcheck` and `tags`.
+
 ## 0.12.1 (2026-12-31)
 
 **Encode**

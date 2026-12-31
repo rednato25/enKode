@@ -121,7 +121,6 @@ The form on the left builds the description on the right.
 | Change a setting, a default, a color or a page | [Guide: how to change anything](docs/GUIDE.md) |
 | See what is new | [Changelog](app/CHANGELOG.md) |
 | Use the command line, or know exactly how the engine behaves | [Engine notes](docs/ENGINE.md) |
-| Use the drag-and-drop scripts | [Scripts](scripts/README.md) |
 | Build or develop the app | [App README](app/README.md) |
 | Run it on Linux | [Install on Linux](linux/README.md), [how the port works](docs/linux.md) |
 
@@ -131,10 +130,10 @@ The form on the left builds the description on the right.
 app/         the desktop app: React in app/src, Rust in app/src-tauri
 engine/      the engine: tests, encode, audio, subtitles, mux, description
 film.py      starts the engine; also the command line (film.cmd)
-_engines/    final check and audio helpers
+_engines/    final check
 linux/       installer and package for Linux
 windows/     setup of the tools on Windows, part of the installer
-scripts/     drag-and-drop scripts and the release script
+scripts/     the release script
 docs/        guide, engine notes and pictures
 tests/       engine tests
 ```

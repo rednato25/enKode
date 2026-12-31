@@ -105,6 +105,9 @@ export function mapLiveFilm(
     x265_extra: rawVideo.x265_extra ?? "",
     deinterlace: parseDeinterlace(rawVideo.filters?.deinterlace),
     interlaceScan: parseInterlaceScan(config.interlace_scan),
+    cropScan: Array.isArray(config.crop_scan?.crop)
+      ? { crop: config.crop_scan.crop, notes: (config.crop_scan.notes ?? []).map(String) }
+      : null,
     edges: Array.isArray(rawVideo.filters?.edges)
       ? rawVideo.filters.edges.filter((line): line is string => typeof line === "string")
       : [],

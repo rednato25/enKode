@@ -8,7 +8,7 @@ if (Test-Path $Out) { Remove-Item -LiteralPath $Out -Recurse -Force }
 $tools = Join-Path $Out 'tools'
 New-Item -ItemType Directory -Force $tools | Out-Null
 Copy-Item (Join-Path $PSScriptRoot 'setup.ps1'), (Join-Path $root 'downloads.sha256') $Out
-foreach ($name in 'film.py', 'film.cmd', 'find-python.cmd', 'film_notify.py', 'compare_tool.py', 'tags-film.xml', 'tags-series.xml',
+foreach ($name in 'film.py', 'film.cmd', 'find-python.cmd', 'film_notify.py', 'compare_tool.py',
     'description_template.txt', 'engine', 'vs', '_engines', 'LICENSE') { Copy-Item (Join-Path $root $name) $tools -Recurse }
 Get-ChildItem $tools -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
 $version = (Get-Content (Join-Path $root 'app\package.json') -Raw | ConvertFrom-Json).version

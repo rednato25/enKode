@@ -33,6 +33,22 @@ const REPORT = ["edges: 1920x1080", "", "whole film:", `  ${FOUND}`, "", "frames
 const part = (auto: boolean) => ({ from: 5, to: 9, lines: [MINE], ...(auto ? { auto: true } : {}) });
 const edgesFilm = (edges: string[], edge_ranges: object[] = []) => testFilm({ video: { filters: { edges, edge_ranges } } });
 
+describe("what the crop measurement found", () => {
+  // the crop of the test film is 0, 0, 20, 20
+  const scan = (top: number) => ({ crop: [0, 0, top, top], varies: true, notes: ["top varies: 140 px on 80% of frames (IMAX)"] });
+
+  it("says why bars are left in", () => {
+    render(video(testFilm({ crop_scan: scan(20) })));
+    expect(screen.getByText(/^Top varies: 140 px/)).toBeTruthy();
+  });
+
+  it("warns when the crop cuts a taller scene", () => {
+    render(video(testFilm({ crop_scan: scan(0) })));
+    expect(screen.getByText(/This crop cuts picture that some scenes have/)).toBeTruthy();
+    expect(screen.queryByText(/^Top varies/)).toBeNull();
+  });
+});
+
 describe("hand-written dirty lines", () => {
   const config = (edges: string[], ranges: object[] = []) => edgesFilm(edges, ranges).videoConfig!;
 

@@ -23,6 +23,8 @@ export function GeometryCard({
 }: GeometryCardProps) {
   const source = film.sourceInfo;
   const { crop, active, target, automatic } = check;
+  const scan = film.videoConfig?.cropScan;
+  const cuts = scan && crop ? crop.some((side, index) => side > scan.crop[index] + 1) : false;
   /** The crop the size belongs to, also while a side is being retyped and is empty for a moment. */
   const sizedCrop = useRef(crop);
   if (crop) sizedCrop.current = crop;
@@ -125,6 +127,17 @@ export function GeometryCard({
           </>
         ) : null}
       </div>
+      {scan && cuts ? (
+        <p className="cropnote is-warn">
+          This crop cuts picture that some scenes have. Measured: {scan.crop.join(", ")} (left, right, top, bottom).
+        </p>
+      ) : (
+        scan?.notes.map((note) => (
+          <p key={note} className="cropnote">
+            {note[0].toUpperCase() + note.slice(1)}.
+          </p>
+        ))
+      )}
       <div className="cropactions">
         <Button
           size="sm"

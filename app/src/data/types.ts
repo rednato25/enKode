@@ -118,6 +118,8 @@ export interface VideoConfig {
   deinterlace: import("../lib/deinterlace").DeinterlaceSetting | null;
   /** Last field analysis saved by `film deinterlace --scan` or `film new`. */
   interlaceScan: import("../lib/deinterlace").InterlaceScan | null;
+  /** The crop measured on the picture, and what it found odd (IMAX scenes, a logo, other Dolby Vision metadata). */
+  cropScan: { crop: number[]; notes: string[] } | null;
   edges: string[];
   /** Repairs that replace `edges` on some frames, both ends included. */
   edgeRanges: EdgeRange[];

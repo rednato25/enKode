@@ -99,6 +99,39 @@ describe("one film", () => {
   });
 });
 
+describe("the codec", () => {
+  const hdrFiles = (matching: RegExp) => {
+    fake.answer = (args) =>
+      args[0] === "suggest-names" ? suggest(args).map((row) => ({ ...row, hdr: matching.test(row.src) ? "HDR10" : "" })) : undefined;
+  };
+  const codec = () => {
+    const { args } = actionFor("newbatch")!;
+    return args[args.indexOf("--codec") + 1];
+  };
+
+  it("follows the source until the user picks one", async () => {
+    hdrFiles(/./);
+    const user = await renderApp();
+    const create = await openWith(user, [FILES[0]]);
+    await waitFor(() => expect(value(create, "Release name")).toContain("x265"));
+    await user.click(button(create, /^x264/));
+    await waitFor(() => expect(create.textContent).toContain("x264 loses the HDR"));
+    expect(button(create, /^Create film/).disabled).toBe(true);
+    await user.click(button(create, /^x265/));
+    await waitFor(() => expect(button(create, /^Create film/).disabled).toBe(false));
+    await user.click(button(create, /^Create film/));
+    expect(codec()).toBe("x265");
+  });
+
+  it("does not take HDR and SDR films together", async () => {
+    hdrFiles(/ep2/);
+    const user = await renderApp();
+    const create = await openWith(user, FILES);
+    await waitFor(() => expect(create.textContent).toContain("create the HDR films on their own"));
+    expect(button(create, /^Create 2 films/).disabled).toBe(true);
+  });
+});
+
 describe("a series", () => {
   it("applies the series fields to every film and keeps single edits", async () => {
     const user = await renderApp();
@@ -233,6 +266,18 @@ describe("titles from TMDb", () => {
     expect(JSON.parse(actionFor("newbatch")!.args[2])).toEqual([
       { src: FILM, name: "Suspiria.di.Luca.2018.1080p.BluRay.x264-Clear", imdb: "tt1034415", tmdb: "movie/12", tvdb: "movies/77" },
     ]);
+  });
+
+  it("takes the audio of the original language into the name and sends the language", async () => {
+    fake.engineFeatures = [...fake.engineFeatures!, "newbatch_language"];
+    fake.http = (url) => tmdb(url).replace('"id":12,', '"id":12,"original_language":"it",');
+    fake.answer = (args) =>
+      suspiria(152 * 60)(args)?.map((row) => ({ ...row, audio: "DDP5.1", audio_tags: { en: "DDP5.1", it: "FLAC1.0" } }));
+    const user = await renderApp();
+    const create = await openWith(user, [FILM]);
+    await waitFor(() => expect(value(create, "Release name")).toBe("Suspiria.2018.1080p.BluRay.FLAC1.0.x264-Clear"));
+    await user.click(button(create, /^Create film/));
+    expect(JSON.parse(actionFor("newbatch")!.args[2])[0]).toMatchObject({ language: "it", imdb: "tt1034415" });
   });
 
   it("asks when it is not certain, and a new tier keeps the choice", async () => {

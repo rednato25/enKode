@@ -158,7 +158,12 @@ export function useStartCreation({
         rows.map(({ src, match }, index) => {
           const tags = match?.pick && features.has("newbatch_tags") ? resultTags(match.pick.result) : null;
           // The engine keeps the IDs only as a pair.
-          return { src, name: names[index] ?? null, tags: tags?.imdb ? tags : null };
+          return {
+            src,
+            name: names[index] ?? null,
+            tags: tags?.imdb ? tags : null,
+            language: features.has("newbatch_language") ? match?.pick?.result.originalLanguage : undefined,
+          };
         }),
         settings,
         plan,

@@ -12,6 +12,7 @@ from . import paths
 from .core import ask, atomic_write_text, die, run, run_prog
 from .config import _set_bool, edits_film, load_film, save_film, update_film
 from .langs import language_base_code, language_name
+from .langs_data import SUB_LANG_ALIASES
 from .probe import ffprobe_json
 
 # ---------------------------------------------------------------- audio rules (ported from rules.ps1)
@@ -279,8 +280,15 @@ def mux_sync_ms(e, path):
     return added_delay_ms(e) - file_start_ms(e, path)
 
 
-def primary_index(aud):
+def stream_language(a):
+    return language_base_code(a_tags(a).get("language") or "")
+
+
+def primary_index(aud, original=""):
+    """The main track: in the original language of the film when it is known and there, else the default of the source."""
     spoken = [i for i, a in enumerate(aud) if not is_commentary(a)]
+    if original:
+        spoken = [i for i in spoken if stream_language(aud[i]) == original] or spoken
     return next((i for i in spoken if int((aud[i].get("disposition") or {}).get("default") or 0) == 1), (spoken or [0])[0])
 
 
@@ -346,12 +354,19 @@ def _source_tags(src, label):
     return [tag + label for tag in tags]
 
 
+def planned_downmix(e):
+    """The channels a track is mixed down to, or 0. deew has no 6.1, so such a track becomes 5.1 also when nobody asked."""
+    given = int(float(e.get("downmix") or 0))
+    six_one = e.get("engine") == "deew" and int(e.get("channels") or 0) == 7 and e.get("label") != "7.0"
+    return given or (6 if six_one else 0)
+
+
 def made_label(e):
     """The channels of a planned track after its conversion: "5.1" for a 7.1 with downmix 6."""
     label, channels = str(e.get("label") or ""), int(e.get("channels") or 0)
     if e.get("layout"):
         label = str(e["layout"]).split("-")[0]
-    limit = min(int(float(e.get("downmix") or 99)), 6 if e.get("fmt") == "dd" else 99)
+    limit = min(planned_downmix(e) or 99, 6 if e.get("fmt") == "dd" else 99)
     return ch_label({"channels": min(channels, limit)}) if channels > limit or channels == 6 else label
 
 
@@ -659,10 +674,13 @@ def audio_plan(a, all_aud, tier="transparent", defaults=None):
     return plan('Unknown codec (%s), check manually' % codec, "manual")
 
 
-def build_audio_entries(aud, tier="transparent", defaults=None):
+def build_audio_entries(aud, tier="transparent", defaults=None, original=""):
+    """(entries, index of the main one), which is always the first. original: the language of the film, any code."""
     if defaults is None:
         defaults = load_audio_defaults()
-    pi = primary_index(aud)
+    pi = primary_index(aud, language_base_code(original))
+    if original:        # a dub that the source has as default is not the main track
+        aud = [dict(a, disposition=dict(a.get("disposition") or {}, default=int(i == pi))) for i, a in enumerate(aud)]
     entries = []
     for i, s in enumerate(aud):
         pl = audio_plan(s, aud, tier, defaults)
@@ -680,7 +698,21 @@ def build_audio_entries(aud, tier="transparent", defaults=None):
         }
         e.update(pl)
         entries.append(e)
-    return entries, pi
+    if entries:
+        entries.insert(0, entries.pop(pi))
+    return entries, 0
+
+
+def name_tags_by_language(aud, tier, defaults):
+    """{"fr": "FLAC1.0", "en": "DDP5.1"}: the audio tag of the release name for each language that can be the original.
+    The codes are the two-letter ones TMDb uses."""
+    out = {}
+    for code, lang in list(SUB_LANG_ALIASES.items()) + [("cn", "chi")]:
+        base = language_base_code(lang)
+        if len(code) == 2 and any(stream_language(a) == base for a in aud if not is_commentary(a)):
+            entries, _ = build_audio_entries(aud, tier, defaults, base)
+            out[code] = entries[0]["suffix"]
+    return out
 
 
 TRUEHDD_NEEDED = (0, 8, 0)      # deew 5.9 and later stop with an older truehdd
@@ -734,7 +766,7 @@ def tracker_problems(cfg):
         if e.get("engine") in ("skip", "manual"):
             continue
         who, src, fmt = "audio track %d" % (int(e.get("track") or 0) + 1), str(e.get("src") or ""), e.get("fmt") or ""
-        channels = min(int(e.get("channels") or 0), int(float(e.get("downmix") or 0)) or 99)
+        channels = min(int(e.get("channels") or 0), planned_downmix(e) or 99)
         copied, flac = e.get("engine") == "copy", e.get("engine") == "flac"
         lossless = flac or copied and src in ("DTS-HD MA", "DTS:X", "TrueHD", "TrueHD Atmos", "FLAC", "LPCM")
         if e.get("engine") == "deew" and fmt == "aac" and int(e.get("channels") or 0) == 1 and not e.get("done"):
@@ -974,7 +1006,7 @@ def _track_commands(e, src, tmp):
         return "FLAC 16 " + out.name, [("ffmpeg -> wav 16", cmd),
                                        ("flac -8", [paths.FLAC, "-8", "-V", "-f", "-o", out, wav])], out
     if eng == "deew":
-        channels, downmix = int(e.get("channels") or 0), int(float(e.get("downmix") or 0))
+        channels, downmix = int(e.get("channels") or 0), planned_downmix(e)
         steps, read, stream, before = [], src, ti, _surround_ex(src, ti) if channels == 7 and downmix == 6 else ""
         if (before or holes(src, ti)) and e.get("fmt") != "ddp-atmos":
             # deew decodes without looking at the timestamps, and has no 6.1: it gets a WAV that is right already
@@ -1032,8 +1064,8 @@ def _check_track(e, src, out):
     if e.get("fmt") == "ddp-atmos" and "Atmos" not in str(st.get("profile") or ""):
         raise TrackError("the result has no Atmos")
     channels = int(source.get("channels") or e.get("channels") or 0)
-    if e.get("downmix"):
-        channels = min(channels or 99, int(e["downmix"]))
+    if planned_downmix(e):
+        channels = min(channels or 99, planned_downmix(e))
     got = int(st.get("channels") or 0)
     # a 5.0 source may come back as 5.1; a 7.1 E-AC-3 may be reported by its 5.1 core
     if channels and got and (channels, got) in ((5, 6), (8, 6)):
@@ -1205,6 +1237,7 @@ def cmd_audio_add(a):
             die("no audio tracks in %s" % path)
         delays = file_audio_delays(path, len(streams))
         entries, _primary = build_audio_entries(streams, tier, defaults)
+        entries.sort(key=lambda e: e["track"])
         for i, e in enumerate(entries):
             if e.get("mkv_name") == "Original Mix":
                 # This is another version's main mix, not the film source's original mix.

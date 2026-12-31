@@ -1534,7 +1534,7 @@ class Verifier:
         found = parse_tags_text(result.stdout)
         if not found:
             self.reporter.warn(
-                "no IMDB/TMDB in the container (add them with tags.bat)"
+                "no IMDB/TMDB in the container (add the IDs on the Mux page)"
             )
             return
         if "IMDB" in found:

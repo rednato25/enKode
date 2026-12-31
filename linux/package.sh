@@ -16,7 +16,7 @@ mkdir -p "$top/app" "$top/bin" "$top/tools/_engines"
 install -m 755 "$app" "$top/app/enkode"
 cp app/src-tauri/icons/128x128@2x.png "$top/app/enkode.png"
 install -m 755 "$encoders/x264" "$encoders/x265" "$top/bin/"
-cp -r film.py film_notify.py compare_tool.py tags-film.xml tags-series.xml engine vs "$top/tools/"
+cp -r film.py film_notify.py compare_tool.py engine vs "$top/tools/"
 cp _engines/verify_final.py "$top/tools/_engines/"
 find "$top/tools" -name __pycache__ -type d -prune -exec rm -rf {} +
 { git rev-parse HEAD 2>/dev/null || echo "${GITHUB_SHA:-unknown}"; } >"$top/tools/commit.txt"

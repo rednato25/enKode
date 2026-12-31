@@ -66,14 +66,15 @@ export function usualOutputs(
   draft: Pick<AudioDraft, "engine" | "fmt" | "commentary">,
 ): AudioOutput[] {
   const channels = track.channels ?? 2;
-  // deew makes 1.0, 2.0, 5.1 and 7.1; dee_shim the layouts between them.
-  const ddp = SHIM_LAYOUTS[channels] ? "shim:ddp" : "deew:ddp";
+  // deew makes 1.0, 2.0, 5.1 and 7.1; dee_shim the layouts between them. 6.1 becomes 5.1, which the trackers know.
+  const ddp = SHIM_LAYOUTS[channels] && channels !== 7 ? "shim:ddp" : "deew:ddp";
   const objects = /atmos|dts:x/i.test(track.src);
   const values = [
     "copy:",
-    ...(draft.commentary ? ["deew:aac", ddp] : []),
+    // AAC from DEE is always stereo
+    ...(draft.commentary ? [...(channels === 1 ? [] : ["deew:aac"]), ddp] : []),
     ...(!draft.commentary && !LOSSY.test(track.src.trim())
-      ? [...(channels <= 2 ? ["flac:flac"] : []), ...(objects ? ["deew:ddp-atmos"] : []), ddp]
+      ? [...(channels <= 2 && track.src !== "DTS-HD HR" ? ["flac:flac"] : []), ...(objects ? ["deew:ddp-atmos"] : []), ddp]
       : []),
     "skip:",
   ];
@@ -209,11 +210,20 @@ export function suggestedName(track: AudioTrackData): string {
   return label ? `${label} Mix` : "Alternate Mix";
 }
 
-/** The engine's built-in defaults (engine/audio.py AUDIO_DEFAULTS_BUILTIN), as a starting point. */
-export function suggestedBitrate(track: AudioTrackData, fmt: string, tier: Film["tier"]): number {
+/** The engine's built-in rates (engine/audio.py: AUDIO_DEFAULTS_BUILTIN, NARROW_RATES, SECONDARY_RATES, HR_RATES). */
+export function suggestedBitrate(
+  track: Pick<AudioTrackData, "src" | "channels" | "commentary">,
+  fmt: string,
+  tier: Film["tier"],
+): number {
   const channels = track.channels ?? 2;
-  if (track.commentary) return channels > 4 ? 1024 : channels > 2 ? 224 : 128;
-  if (fmt === "aac") return channels > 2 ? 384 : 256;
+  if (fmt === "aac") return track.commentary ? 160 : channels > 2 ? 384 : 256;
+  if (fmt.startsWith("ddp")) {
+    if (channels === 3) return 320;
+    if (channels === 4) return 448;
+    if (channels <= 2 && track.commentary) return channels === 1 ? 192 : 256;
+    if (channels <= 2 && track.src === "DTS-HD HR") return channels === 1 ? 224 : 256;
+  }
   const rate = tier === "compact" ? [256, 768, 1280] : [384, 1024, 1536];
   const wanted = rate[channels <= 2 ? 0 : channels <= 7 ? 1 : 2];
   return fmt === "dd" ? Math.min(640, wanted) : wanted;
@@ -264,6 +274,9 @@ export function checkAudioDraft(track: AudioTrackData, draft: AudioDraft): Audio
   const rated = Boolean(chosen?.rated);
   if (rated && !(/^\d+$/.test(bitrate) && Number(bitrate) > 0)) {
     errors.push("Enter the bitrate in kb/s, for example 1024.");
+  }
+  if (draft.engine === "deew" && draft.fmt === "aac" && track.channels === 1) {
+    errors.push("AAC from DEE is always stereo. Choose DD+ or Copy source for this mono track.");
   }
   if (!draft.lang.trim()) errors.push("Enter a language under Details, for example eng.");
 

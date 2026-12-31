@@ -24,6 +24,8 @@ export interface NameSuggestion extends NameParts {
   error: string | null;
   /** Seconds; missing from older engines. */
   duration?: number;
+  /** The audio part when the film is in this language (two letters); missing from older engines. */
+  audio_tags?: Record<string, string>;
 }
 
 export const EMPTY_PARTS: NameParts = {
@@ -149,7 +151,7 @@ export function nameProblems(rows: readonly NameRow[], existing: ReadonlySet<str
     const same = rows.findIndex((other, at) => at !== index && settled(other) && names[at] === names[index]);
     if (same >= 0) add(`Same name as film ${same + 1}.`, true);
     if (existing.has(names[index])) add("A film with this name already exists.", true);
-    if (row.hdr && row.codec === "x264") add("HDR source: x264 loses the HDR. Use x265.", false);
+    if (row.hdr && row.codec === "x264") add("HDR source: x264 loses the HDR. Use x265, or create the HDR films on their own.", true);
     return problems;
   });
 }

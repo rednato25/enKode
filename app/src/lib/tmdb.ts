@@ -15,6 +15,8 @@ export interface TmdbSearchResult {
   tvdbId: number | string | null;
   /** Minutes; null when TMDb does not know. */
   runtime?: number | null;
+  /** Two letters, "cn" for Cantonese; "" when TMDb does not know. */
+  originalLanguage?: string;
 }
 
 export interface TmdbSearchOptions {
@@ -30,6 +32,7 @@ interface TmdbSearchItem {
   name?: string;
   original_title?: string;
   original_name?: string;
+  original_language?: string;
   release_date?: string;
   first_air_date?: string;
   poster_path?: string | null;
@@ -164,6 +167,7 @@ export async function searchTmdb(
         popularity: item.popularity ?? 0,
         imdbId: external?.imdb_id ?? null,
         tvdbId: external?.tvdb_id ?? null,
+        originalLanguage: item.original_language ?? extra?.original_language ?? "",
         runtime: extra?.runtime || extra?.episode_run_time?.[0] || null,
       };
     }),

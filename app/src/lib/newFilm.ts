@@ -80,6 +80,15 @@ export interface NewFilmSource {
   name: string | null;
   /** Saved in film.json. */
   tags?: { imdb: string; tmdb: string; tvdb: string } | null;
+  /** The original language, so a dub that the source has as default does not become the main track. */
+  language?: string;
+}
+
+/** x264 cannot carry HDR, and the trackers want it for SDR film. null while nothing is known. */
+export function codecForSources(rows: readonly { hdr: string; reading: boolean; error: string | null }[]): Codec | null {
+  const known = rows.filter((row) => row.error === null);
+  if (!known.length || known.some((row) => row.reading)) return null;
+  return known.every((row) => row.hdr) ? "x265" : "x264";
 }
 
 /**
@@ -95,7 +104,7 @@ export function buildNewFilmArgs(
   const { codec, tier, preset, after } = settings;
   const [first] = sources;
   const args = planSupported
-    ? ["newbatch", "--plan", JSON.stringify(sources.map(({ src, name, tags }) => ({ src, ...(name ? { name } : {}), ...(tags ?? {}) })))]
+    ? ["newbatch", "--plan", JSON.stringify(sources.map(({ src, name, tags, language }) => ({ src, ...(name ? { name } : {}), ...(tags ?? {}), ...(language ? { language } : {}) })))]
     : sources.length > 1
       ? ["newbatch", ...sources.map((source) => source.src)]
       : ["new", first.src, ...(first.name ? ["--name", first.name] : [])];

@@ -92,6 +92,7 @@ class SuggestNames(CreateCase):
         rows = json.loads(self.film_cli("suggest-names", "--json", *self.sources, str(self.show / "gone.mkv")))
         first = rows[0]
         self.assertEqual(first.pop("duration"), 100.0)
+        self.assertEqual(first.pop("audio_tags"), {"ru": "FLAC2.0"})
         self.assertEqual(first, {
             "src": self.sources[0], "title": "Road.to.Harbin", "year": "", "season": "S01", "episode": "E01",
             "edition": "", "resolution": "1080p", "source": "BluRay", "hdr": "", "audio": "FLAC2.0", "codec": "x264",
@@ -115,6 +116,19 @@ class SuggestNames(CreateCase):
         saved = [json.loads(config.strip_jsonc((self.work / name / "film.json").read_text(encoding="utf-8"))).get("tags")
                  for name in ("A.2001-Clear", "B.2001-Clear")]
         self.assertEqual(saved, [{"imdb": "tt1234567", "tmdb": "movie/42", "tvdb": "movies/7"}, None])
+
+    def test_the_original_language_is_the_main_track_not_the_default_dub(self) -> None:
+        def sound(lang, codec, channels, default):
+            return {"index": 1, "codec_name": codec, "channels": channels, "bits_per_raw_sample": "16", "tags": {"language": lang},
+                    "disposition": {"default": default}}
+        self.info["ep1.mkv"] = source_info(audio=[sound("eng", "truehd", 6, 1), sound("fre", "flac", 1, 0)])
+        row = json.loads(self.film_cli("suggest-names", "--json", self.sources[0]))[0]
+        self.assertEqual((row["audio"], row["audio_tags"]), ("DDP5.1", {"en": "DDP5.1", "fr": "FLAC1.0"}))
+        plan = [{"src": self.sources[0], "name": "A.2001.1080p.BluRay.FLAC1.0.x264-Clear", "language": "fr"}]
+        self.film_cli("newbatch", "--plan", json.dumps(plan), *self.NEW)
+        audio = config.read_film(self.work / plan[0]["name"])["audio"]
+        self.assertEqual([(e["lang"], e["default"], e["track"], e["mkv_name"]) for e in audio],
+                         [("fre", True, 1, "Original Mix"), ("eng", False, 0, "5.1 Mix")])
 
     def test_codec_and_tier_change_the_name(self) -> None:
         self.info["ep1.mkv"] = source_info(width=3840, height=2160, hdr10=True, dv_profile=8)

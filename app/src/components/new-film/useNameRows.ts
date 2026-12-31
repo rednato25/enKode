@@ -28,6 +28,8 @@ export interface FormRow extends NameRow {
   matchKey?: string;
   /** Length of the file. */
   minutes?: number | null;
+  /** The audio part of the source as it is, and per original language. */
+  audioTags?: { source: string; byLanguage: Record<string, string> };
 }
 
 /** Runs `film suggest-names` for one file. */
@@ -57,6 +59,7 @@ function applySuggestion(row: FormRow, found: NameSuggestion): FormRow {
     error: found.error,
     fromFile: { title: found.title, year: found.year },
     minutes: found.duration ? Math.round(found.duration / 60) : null,
+    audioTags: { source: found.audio, byLanguage: found.audio_tags ?? {} },
   };
   for (const key of PART_KEYS) if (!row.edited[key]) next[key] = found[key] ?? "";
   return withMatch(next, row.match);
@@ -65,6 +68,9 @@ function applySuggestion(row: FormRow, found: NameSuggestion): FormRow {
 /** Title and year follow the match, except where the user typed. */
 function withMatch(row: FormRow, match: TitleMatch | undefined): FormRow {
   const next: FormRow = { ...row, match };
+  if (row.audioTags && !row.edited.audio) {
+    next.audio = row.audioTags.byLanguage[match?.pick?.result.originalLanguage ?? ""] ?? row.audioTags.source;
+  }
   const parts = match?.pick ? pickedParts(match.pick) : row.fromFile;
   if (!parts) return next;
   if (!row.edited.title) next.title = parts.title || row.title;

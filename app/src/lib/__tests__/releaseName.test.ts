@@ -109,7 +109,10 @@ describe("nameProblems", () => {
     expect(texts([{ ...EP1, typedName: "a:b" }])[0]).toHaveLength(1);
   });
 
-  it("warns about HDR with x264", () => {
-    expect(texts([{ ...good, hdr: "HDR10" }])).toEqual([["HDR source: x264 loses the HDR. Use x265."]]);
+  it("refuses HDR with x264", () => {
+    const [problems] = nameProblems([{ ...good, hdr: "HDR10" }], new Set());
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatchObject({ blocking: true, text: expect.stringContaining("x264 loses the HDR") });
+    expect(nameProblems([{ ...good, hdr: "HDR10", codec: "x265" }], new Set())).toEqual([[]]);
   });
 });

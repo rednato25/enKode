@@ -105,6 +105,17 @@
   outline-offset: 1px;
 }
 
+.cropnote {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.cropnote.is-warn {
+  color: var(--amber);
+}
+
 .cropactions {
   display: flex;
   flex-wrap: wrap;

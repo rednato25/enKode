@@ -154,6 +154,8 @@ export interface EngineFilmState {
     finished: string | null;
     stats: EngineStats | null;
     video_ready: boolean;
+    /** Why a finished stream cannot be used; missing from older engines. */
+    error?: string | null;
     final: boolean;
   };
   checklist: Record<string, boolean>;

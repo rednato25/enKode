@@ -92,6 +92,7 @@ export interface RawFilmJson {
     l5?: Record<string, number>;
   };
   interlace_scan?: unknown;
+  crop_scan?: { crop?: number[]; varies?: boolean; notes?: string[] } | null;
   audio?: RawAudio[];
   subs?: RawSubtitle[];
   tags?: Record<string, unknown>;

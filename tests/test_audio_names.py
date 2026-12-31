@@ -42,7 +42,7 @@ class AudioNames(unittest.TestCase):
                     seen.add(e["suffix"])
                     if e["engine"] == "copy":      # the finished file has the format of the source
                         self.assertIsNone(problem(NAME % e["suffix"], s))
-        for tag in ("DTSHDMA5.1", "DTSX7.1", "DDP2.1", "DDP3.1", "DDP7.0", "DDP7.1.Atmos", "TrueHD7.1.Atmos", "LPCM2.0", "OPUS5.1"):
+        for tag in ("DTSHDMA5.1", "DTSX7.1", "DDP2.1", "DDP3.1", "DDP5.1", "DDP7.0", "DDP7.1.Atmos", "TrueHD7.1.Atmos", "LPCM2.0", "OPUS5.1"):
             self.assertIn(tag, seen)
 
     def test_the_finished_file_of_each_layout(self):

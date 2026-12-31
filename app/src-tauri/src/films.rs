@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use crate::fsutil::{
-    list_files, list_files_recursive, modified_ms, modified_ns, read_optional, read_tail,
+    list_files, list_files_recursive, modified_ms, modified_ns, read_existing, read_optional, read_tail,
     write_atomic, write_atomic_with_backup,
 };
 use crate::process::blocking;
@@ -352,8 +352,8 @@ pub async fn read_tracker_files(work_dir: String) -> Result<TrackerFiles, String
             return Err(format!("The work folder does not exist: {work_dir}"));
         }
         Ok(TrackerFiles {
-            tracker: read_optional(&work.join("_tracker.json")),
-            releases: read_optional(&work.join("_releases.csv")),
+            tracker: read_existing(&work.join("_tracker.json"))?,
+            releases: read_existing(&work.join("_releases.csv"))?,
         })
     })
     .await

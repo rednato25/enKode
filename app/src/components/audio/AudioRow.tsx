@@ -91,7 +91,8 @@ export const AudioRow = memo(function AudioRow({
     change({
       engine: next.engine,
       fmt: next.fmt,
-      bitrate: next.rated && !(rate > 0) ? String(suggestedBitrate(track, next.fmt, tier)) : draft.bitrate,
+      // a rate belongs to its format: 1024 is right for DD+ 5.1 and wrong for AAC
+      bitrate: next.rated && (!(rate > 0) || next.fmt !== draft.fmt) ? String(suggestedBitrate(track, next.fmt, tier)) : draft.bitrate,
     });
   };
 

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Button } from "../components/Button";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -16,6 +16,7 @@ import { normalizeCrfList } from "../lib/batch";
 import { cx } from "../lib/cx";
 import { errorText } from "../lib/errors";
 import {
+  codecForSources,
   DEFAULT_NEW_FILM_BITRATE,
   defaultAfterCreate,
   isValidNewFilmBitrate,
@@ -94,6 +95,8 @@ export function NewFilmDialog({
   );
   const [touched, setTouched] = useState(initialForm !== null);
   const [afterChosen, setAfterChosen] = useState(initialForm !== null);
+  /** Until the user picks one, the codec follows the files. */
+  const [codecChosen, setCodecChosen] = useState(initialForm !== null);
   const [pickError, setPickError] = useState<string | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -114,6 +117,10 @@ export function NewFilmDialog({
     groups,
   });
   const { rows, addFiles } = names;
+  const fitting = namesSupported && !codecChosen ? codecForSources(rows) : null;
+  useEffect(() => {
+    if (fitting) setSettings((current) => (current.codec === fitting ? current : { ...current, codec: fitting }));
+  }, [fitting]);
   const choosingRow = rows.find((row) => row.src === choosing);
   const single = rows.length === 1;
   const several = rows.length > 1;
@@ -137,6 +144,7 @@ export function NewFilmDialog({
   const change = (patch: Partial<NewFilmSettings>) => {
     setTouched(true);
     if (patch.after) setAfterChosen(true);
+    if (patch.codec) setCodecChosen(true);
     setSettings((current) => {
       const next = { ...current, ...patch };
       if (patch.tier && (!afterChosen || (patch.tier === "compact" && next.after === "tests"))) {

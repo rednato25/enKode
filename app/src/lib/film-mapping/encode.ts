@@ -64,7 +64,8 @@ export function encodeDataFromLive(
   // process was killed, `finished` stays empty: only a live encoder job counts as running.
   const unfinished = state.encode.running;
   const running = unfinished && activePhase === "encode";
-  const encoded = !unfinished && (Boolean(state.encode.finished) || state.encode.final || state.encode.video_ready);
+  // `error`: the encoder ran to its end, but the frames do not add up and mux refuses the stream.
+  const encoded = !unfinished && !state.encode.error && (Boolean(state.encode.finished) || state.encode.final || state.encode.video_ready);
   const codecLog = state.codec === "x264" ? bundle.x264LogTail : bundle.x265LogTail;
   const log = unfinished ? (bundle.progressLogTail ?? codecLog) : codecLog;
   const finalStats = parseFinalStats(codecLog);
