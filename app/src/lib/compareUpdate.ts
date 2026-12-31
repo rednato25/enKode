@@ -11,6 +11,8 @@ export function parseExtraLines(text: string): string[] {
 export interface SyncPoint {
   frame: number;
   seen: number;
+  /** Measured by the engine (`@frame==seen`): the frame itself, not one to look near. */
+  exact?: true;
 }
 
 export interface CompareFile {
@@ -82,14 +84,15 @@ export function parseExtraLine(line: string): CompareFile {
 }
 
 const NUMBER = String.raw`[-+]?\d+(?:\.\d+)?`;
-const MOVES = new RegExp(String.raw`^(.*?)((?:\s*(?:@\d+=\d+|\^${NUMBER}(?:,${NUMBER}){1,3}))+)$`);
+const MOVES = new RegExp(String.raw`^(.*?)((?:\s*(?:@\d+==?\d+|\^${NUMBER}(?:,${NUMBER}){1,3}))+)$`);
 
 function splitMoves(text: string): { label: string; points: SyncPoint[]; place: Place } {
   const match = text.match(MOVES);
   if (!match) return { label: text, points: [], place: NO_PLACE };
-  const points = [...match[2].matchAll(/@(\d+)=(\d+)/g)].map((point) => ({
+  const points = [...match[2].matchAll(/@(\d+)=(=?)(\d+)/g)].map((point): SyncPoint => ({
     frame: Number(point[1]),
-    seen: Number(point[2]),
+    seen: Number(point[3]),
+    ...(point[2] ? { exact: true } : {}),
   }));
   const [x = 0, y = 0, wider = 0, higher = 0] = (/\^([-+\d.,]+)/.exec(match[2])?.[1] ?? "").split(",").map((part) => Number(part) || 0);
   return { label: match[1].trim(), points, place: [x, y, wider, higher] };
@@ -97,7 +100,7 @@ function splitMoves(text: string): { label: string; points: SyncPoint[]; place: 
 
 export function formatExtraLine({ path, label, offset, points, place }: CompareFile): string {
   const moved = place.some(Boolean) ? `^${(place[2] || place[3] ? place : place.slice(0, 2)).join(",")}` : "";
-  const name = [label.trim(), ...points.map(({ frame, seen }) => `@${frame}=${seen}`), moved].filter(Boolean).join(" ");
+  const name = [label.trim(), ...points.map(({ frame, seen, exact }) => `@${frame}${exact ? "==" : "="}${seen}`), moved].filter(Boolean).join(" ");
   // A name that is a number needs its offset written, or it would be read as one.
   const written = offset || /^[+-]?\d+$/.test(name) ? `${offset >= 0 ? "+" : ""}${offset}` : "";
   return [path, name, written].filter(Boolean).join("|");

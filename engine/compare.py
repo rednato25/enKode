@@ -245,7 +245,7 @@ def compare_items(config):
             rest.pop()
         name = release_name(path)
         label = " ".join("|".join(rest).strip(" |").split())
-        label = re.sub(r"(?:\s*(?:@\d+=\d+|\^[-+\d.,]+))+$", "", label)      # frame and picture moves of compare_tool.py
+        label = re.sub(r"(?:\s*(?:@\d+==?\d+|\^[-+\d.,]+))+$", "", label)      # frame and picture moves of compare_tool.py
         items.append({"name": name, "label": label or release_group(name) or name,
                       "own": is_own_release(name) or _in_work_folder(path)})
     return items

@@ -222,14 +222,15 @@ function PlaceControls({ name, place, onChange }: { name: string; place: Place; 
 interface PointDraft {
   frame: string;
   seen: string;
+  exact?: true;
 }
 
 const EMPTY_POINT: PointDraft = { frame: "", seen: "" };
 const pointDrafts = (points: SyncPoint[]): PointDraft[] =>
-  points.length ? points.map(({ frame, seen }) => ({ frame: String(frame), seen: String(seen) })) : [EMPTY_POINT];
+  points.length ? points.map(({ frame, seen, exact }) => ({ frame: String(frame), seen: String(seen), ...(exact ? { exact } : {}) })) : [EMPTY_POINT];
 /** The rows with both frames filled in; a half typed one is not used yet. */
 const finishedPoints = (drafts: PointDraft[]): SyncPoint[] =>
-  drafts.filter(({ frame, seen }) => frame && seen).map(({ frame, seen }) => ({ frame: Number(frame), seen: Number(seen) }));
+  drafts.filter(({ frame, seen }) => frame && seen).map(({ frame, seen, exact }) => ({ frame: Number(frame), seen: Number(seen), ...(exact ? { exact } : {}) }));
 
 function SyncPoints({ name, points, onChange }: { name: string; points: SyncPoint[]; onChange: (points: SyncPoint[]) => void }) {
   const [drafts, setDrafts] = useState(() => pointDrafts(points));
@@ -240,7 +241,7 @@ function SyncPoints({ name, points, onChange }: { name: string; points: SyncPoin
     onChange(finishedPoints(next));
   };
   const type = (index: number, patch: Partial<PointDraft>) =>
-    update(drafts.map((draft, at) => (at === index ? { ...draft, ...patch } : draft)));
+    update(drafts.map((draft, at) => (at === index ? { frame: draft.frame, seen: draft.seen, ...patch } : draft)));
   const digits = (text: string) => text.replace(/\D/g, "").slice(0, 7);
   const last = drafts[drafts.length - 1];
   return (

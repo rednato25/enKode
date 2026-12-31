@@ -89,6 +89,8 @@ class Crop:
 
 # Right, down, wider, higher: what a file is moved and stretched by, in pixels of the comparison.
 Place = tuple[float, float, float, float]
+# (frame, seen), or (frame, seen, True) when it was measured and must not be looked for again.
+Move = tuple[int, int] | tuple[int, int, bool]
 
 
 @dataclass(frozen=True)
@@ -96,7 +98,7 @@ class InputSpec:
     path_text: str
     label: str = ""
     offset: int = 0
-    moves: tuple[tuple[int, int], ...] = ()
+    moves: tuple[Move, ...] = ()
     place: Place = (0.0, 0.0, 0.0, 0.0)
 
 
@@ -110,7 +112,7 @@ class MediaInfo:
     fps_text: str
     duration: float
     is_vpy: bool
-    moves: tuple[tuple[int, int], ...] = ()
+    moves: tuple[Move, ...] = ()
     place: Place = (0.0, 0.0, 0.0, 0.0)
 
 
@@ -179,6 +181,7 @@ def parse_input_arg(value: str) -> InputSpec:
     A number without a sign right after the path is a label (``path|1080``); after a label it is the offset.
 
     ``Label @46000=46120``: from frame 46000 on, show the picture seen at 46120 in this file's tab.
+    ``@46000==46120`` is the exact frame, as --align writes it; with one ``=`` the best frame near it is looked for.
     ``Label ^2,-1``: move the picture 2 pixels right and 1 up; ``^2,-1,4,0`` also makes it 4 pixels wider.
     """
 
@@ -193,12 +196,13 @@ def parse_input_arg(value: str) -> InputSpec:
     if rest and re.fullmatch(r"[+-]?\d+" if len(rest) > 1 else r"[+-]\d+", rest[-1].strip()):
         offset = int(rest.pop().strip())
     label = "|".join(rest).strip()
-    moves: tuple[tuple[int, int], ...] = ()
+    moves: tuple[Move, ...] = ()
     place: Place = (0.0, 0.0, 0.0, 0.0)
-    match = re.fullmatch(r"(.*?)((?:\s*(?:@\d+=\d+|\^%s(?:,%s){1,3}))+)" % (_NUMBER, _NUMBER), label)
+    match = re.fullmatch(r"(.*?)((?:\s*(?:@\d+==?\d+|\^%s(?:,%s){1,3}))+)" % (_NUMBER, _NUMBER), label)
     if match:
         label = match.group(1).strip()
-        moves = tuple((int(a), int(b)) for a, b in re.findall(r"@(\d+)=(\d+)", match.group(2)))
+        moves = tuple((int(a), int(b), True) if exact else (int(a), int(b))
+                      for a, exact, b in re.findall(r"@(\d+)=(=?)(\d+)", match.group(2)))
         for found in re.findall(r"\^([-+\d.,]+)", match.group(2)):
             values = [float(x) for x in found.split(",")] + [0.0, 0.0]
             place = (values[0], values[1], values[2], values[3])
@@ -216,7 +220,7 @@ def input_line(spec: InputSpec) -> str:
         place = place[:2]
     name = " ".join([
         *([spec.label] if spec.label else []),
-        *("@%d=%d" % move for move in spec.moves),
+        *("@%d%s%d" % (move[0], "==" if len(move) > 2 else "=", move[1]) for move in spec.moves),
         *(["^" + ",".join(place)] if any(spec.place) else []),
     ])
     offset = "%+d" % spec.offset if spec.offset or re.fullmatch(r"[+-]?\d+", name) else ""
@@ -1584,8 +1588,8 @@ def _follow(c, ref, offset, moves, speed):
         start, first = max((p for p in among if p[0] <= n), default=among[0])
         return first + int((n - start) * speed + 1e-6)
 
-    for frame, seen in moves:
-        first = _closest(c, ref, frame, [at(seen, parts[:1]), at(seen, parts), at(frame, parts)])
+    for frame, seen, *exact in moves:
+        first = at(seen, parts[:1]) if exact else _closest(c, ref, frame, [at(seen, parts[:1]), at(seen, parts), at(frame, parts)])
         parts[1:] = [p for p in parts[1:] if p[0] != frame] + [(frame, first)]
     black = core.std.BlankClip(c, length=1)
 
@@ -1929,7 +1933,7 @@ def align(infos: list[MediaInfo], specs: list[InputSpec], crop: Crop, args: argp
             for item in found:
                 i, problem = item["index"], item["problem"]
                 if step == 0 and item["offset"] != infos[i].offset or item["points"]:
-                    points = tuple((int(a), int(b)) for a, b in item["points"])
+                    points = tuple((int(a), int(b), True) for a, b in item["points"])
                     infos[i] = replace(infos[i], offset=int(item["offset"]), moves=points)
                 remarks[i] = item.get("remark") or remarks[i]
                 move = _tidy(infos[i], geometry.files[i], item["move"]) if item["move"] else None
@@ -2024,7 +2028,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         except SyntaxError as exc:
             raise CompareError(f"Internal error: generated compare script is invalid: {exc}") from exc
         _write_script(vpy, script)
-        if any(info.moves for info in infos):
+        if any(len(move) == 2 for info in infos for move in info.moves):
             print("Looking for the sync points in the pictures (new ones can take a while)...", flush=True)
             subprocess.run(
                 [str(tools.vspy), "-c", "import runpy, sys; runpy.run_path(sys.argv[1])", str(vpy)],

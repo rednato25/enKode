@@ -50,12 +50,12 @@ def film(frames=2400, width=960, height=540):
 class Lines(unittest.TestCase):
     def test_a_place_is_read_and_written(self) -> None:
         for text, place, label in (("a.mkv|GRP ^2,-1", (2, -1, 0, 0), "GRP"), ("a.mkv|GRP @100=120 ^0.5,0,4,-2|+3", (0.5, 0, 4, -2), "GRP"),
-                                   ("a.mkv|^3,0", (3, 0, 0, 0), ""), ("a.mkv|C^2", (0, 0, 0, 0), "C^2"), ("a.mkv|1080|+0", (0, 0, 0, 0), "1080")):
+                                   ("a.mkv|^3,0", (3, 0, 0, 0), ""), ("a.mkv|GRP @100==120|+3", (0, 0, 0, 0), "GRP"), ("a.mkv|C^2", (0, 0, 0, 0), "C^2"), ("a.mkv|1080|+0", (0, 0, 0, 0), "1080")):
             with self.subTest(text):
                 spec = ct.parse_input_arg(text)
                 self.assertEqual((spec.place, spec.label), (place, label))
                 self.assertEqual(ct.input_line(spec), text)
-        self.assertEqual(compare.compare_items({"extra": [r"F:\\a.mkv|GRP @1=2 ^2,-1|+3"]})[0]["label"], "GRP")
+        self.assertEqual(compare.compare_items({"extra": [r"F:\\a.mkv|GRP @1=2 @3==4 ^2,-1|+3"]})[0]["label"], "GRP")
 
     def test_a_moved_file_is_cut_and_the_others_with_it(self) -> None:
         def info(size, **more):
@@ -105,14 +105,15 @@ class Measured(unittest.TestCase):
     def test_a_cut_later_in_the_film_becomes_a_sync_point(self) -> None:
         got = self.align("film()[:1000] + film()[1024:]")
         self.assertEqual((got["offset"], len(got["moves"])), (0, 1))
-        frame, seen = got["moves"][0]
+        frame, seen, exact = got["moves"][0]
+        self.assertTrue(exact)
         self.assertEqual(seen - frame, -24)
         self.assertAlmostEqual(frame, 1024, delta=2)       # the 24 frames before it are not in the other file
 
     def test_two_cuts_between_two_places_are_two_sync_points(self) -> None:
         got = self.align("film()[:1000] + film()[1010:1300] + film()[1330:]")
-        self.assertEqual([seen - frame for frame, seen in got["moves"]], [-10, -40])
-        for (frame, _seen), cut in zip(got["moves"], (1000, 1300)):
+        self.assertEqual([seen - frame for frame, seen, _exact in got["moves"]], [-10, -40])
+        for (frame, _seen, _exact), cut in zip(got["moves"], (1000, 1300)):
             self.assertTrue(cut - 2 <= frame <= cut + 34, frame)
 
     def test_another_scan_is_said_and_not_moved(self) -> None:

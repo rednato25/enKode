@@ -122,6 +122,11 @@ describe("compare rows", () => {
       { path: "F:\\a.mkv", label: "KG", offset: 0, points: [{ frame: 9, seen: 12 }], place: [0.5, 0, 4, -2] },
       "F:\\a.mkv|KG @9=12 ^0.5,0,4,-2",
     ],
+    [
+      "F:\\a.mkv|KG @9==12|+1",
+      { path: "F:\\a.mkv", label: "KG", offset: 1, points: [{ frame: 9, seen: 12, exact: true }], place: NO_PLACE },
+      "F:\\a.mkv|KG @9==12|+1",
+    ],
     ["F:\\a.mkv|LK@GRPB", { path: "F:\\a.mkv", label: "LK@GRPB", offset: 0, points: [], place: NO_PLACE }, "F:\\a.mkv|LK@GRPB"],
   ])("%s", (line, row, text) => {
     expect(parseExtraLine(line)).toEqual(row);
