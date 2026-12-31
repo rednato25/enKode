@@ -24,6 +24,7 @@ import {
   loadNewFilmPrefs,
   NEW_FILM_VIDEO_EXTENSIONS,
   type NewFilmSettings,
+  type Recipe,
   type ReleaseGroups,
 } from "../lib/newFilm";
 import { nameProblems, rowName } from "../lib/releaseName";
@@ -44,6 +45,8 @@ interface NewFilmDialogProps {
   films: Film[];
   features: ReadonlySet<string>;
   suggestNames: SuggestNames;
+  /** Releases kept after their folder was deleted. */
+  readRecipes?: () => Promise<Recipe[]>;
   /** Empty: titles are not searched. */
   tmdbApiKey: string;
   /** The user's release groups. */
@@ -81,6 +84,7 @@ export function NewFilmDialog({
   films,
   features,
   suggestNames,
+  readRecipes,
   tmdbApiKey,
   groups,
   running,
@@ -117,6 +121,17 @@ export function NewFilmDialog({
     groups,
   });
   const { rows, addFiles } = names;
+  const [recipes, setRecipes] = useState<Recipe[]>([]);
+  const historySupported = features.has("history");
+  useEffect(() => {
+    if (!historySupported || !readRecipes) return;
+    let current = true;
+    // Without the list the form still works: it only offers the films that are there.
+    readRecipes().then((all) => current && setRecipes(all.filter((recipe) => !recipe.folder)), () => undefined);
+    return () => {
+      current = false;
+    };
+  }, [historySupported, readRecipes]);
   const fitting = namesSupported && !codecChosen ? codecForSources(rows) : null;
   useEffect(() => {
     if (fitting) setSettings((current) => (current.codec === fitting ? current : { ...current, codec: fitting }));
@@ -313,6 +328,7 @@ export function NewFilmDialog({
             films={films}
             testsSupported={testsSupported}
             copySupported={features.has("copy_settings")}
+            recipes={recipes}
           />
 
           <div className="mfoot">

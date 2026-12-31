@@ -1215,7 +1215,7 @@ def _run_tests(a, cfg, d, tdir, codec, runs, asked, chunks, length, skip_start, 
                     " of the same series" if cal.scope == "series" else "", cal.kcorr, cal.low, cal.high, cal.qoff))
             else:
                 print('   no correction yet: learned from finished %s movies (CRF test + full CRF encode with the same settings)' % codec)
-            print('(the kb/s / B QP ratio is a floor, not a target: pick the final CRF via %s)' % (
+            print('(the CRF is a starting point: compare via %s)' % (
                 "tests\\compare.bat" if paths.IS_WINDOWS else "film view tests/compare_files.vpy"))
     if ssim_res:
         print('\nVMAF (on the whole sample; 0-100, higher = closer to source; libvmaf):')

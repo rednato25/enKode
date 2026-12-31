@@ -33,6 +33,7 @@ from .encoder import encoded_stream, is_hdr, x265_stats
 from .hdr import has_hdr10plus, hdr10plus_inject, hdr_plots
 from .charts import bitrate_plots
 from .describe import refresh_description
+from .history import save_recipe
 from .audio import CONVERSION_KEYS, added_delay_ms, fill_delays, mux_sync_ms, track_origin
 
 
@@ -775,6 +776,8 @@ def cmd_mux(a):
         refresh_description(d)   # after the plots, which it links; a description edited by hand stays as it is
     except Exception as e:
         print("warning: the description wasn't generated: %s" % e)
+    if verified:
+        keep_recipe(cfg, d)
     if a.clean and verified:
         _clean_intermediates(cfg, d, ([] if from_final else [vf]) + [d / e["file"] for e in ready])
     elif a.clean:
@@ -783,6 +786,17 @@ def cmd_mux(a):
     if verified is False:
         die("the final was written, but the verification found errors (see above; film verify checks it again): %s" % out.name,
             MUX_VERIFY_FAILED)
+
+
+def keep_recipe(cfg, d):
+    """The release is good: its recipe goes to _work/_history. A problem there never fails the mux."""
+    try:
+        path = save_recipe(cfg, d)
+    except Exception as exc:
+        print("warning: the recipe of the release was not saved: %s" % exc)
+        return
+    if path:
+        print("recipe: %s (stays when the film folder is deleted)" % path)
 
 
 def cmd_verify(a):
@@ -794,6 +808,7 @@ def cmd_verify(a):
     rc, _text, data = run_final_verify(cfg, d, out)
     if rc != 0:
         die("the verification found %s errors in %s" % (data.get("errors", "some"), out.name), MUX_VERIFY_FAILED)
+    keep_recipe(cfg, d)
     print('verify done: %s (%d errors, %d warnings)' % (out.name, data.get("errors", 0), data.get("warnings", 0)))
 
 

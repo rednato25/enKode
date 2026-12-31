@@ -58,3 +58,9 @@ Linux: path resolution, process discovery, final verification, VSView comparison
 Quick comparison: `film test --quick --variant "aq:aq-strength=0.7"` encodes each variant next to the film settings at the same bitrate, on six hard scenes of the sample. It writes only `tests/quick` and `tests/quick.json` (`engine/quick.py`). `film encoder-defaults --json [--set-json JSON]` reads and saves `encoder_defaults.json`, the settings new Transparent films start with.
 
 Crop and Dolby Vision: the crop is measured on the picture (240 bright frames and the opening), also for Dolby Vision; for each side the smallest bar decides, so scenes with a taller picture (IMAX) are never cut and the bars of the others stay. What was odd is in `film.json -> crop_scan`. Level 5 of `p81.rpu` (the active area) is worked out scene by scene from the crop and size of the encode; `p81.json` says which ones it was made for.
+
+Recipes: a verified film directly under the work root writes `_history/<name>.json` (`engine/history.py`): film.json, encode.json, the CRF points, the scripts, tool versions, the tracks of the final and the description. `film history` lists them, `film history NAME` prints one, and `film copy-settings --from NAME` and `film new --copy-from NAME` read them when the folder is gone.
+
+Build key: `encode.json -> build_key` is the hash of what changes the picture. Version 2 leaves out where a value came from, the rate that is not used and the folder of the source; keys of version 1 are still accepted (`config.same_build`).
+
+Tool updates: the app holds `.tool-update.lock` next to `film.py` while it replaces and tests tools; `encode`, `test`, `audio`, `mux` and `cll` wait for it, and the app does not start an update while a job runs. The versions whole films were made with are in `app/src/lib/testedTools.ts`; renew them with a release.

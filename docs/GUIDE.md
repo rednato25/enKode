@@ -128,6 +128,7 @@ Open **Settings** with the gear at the top right.
 | TMDb and TVDB keys, for the ID search | **Settings → API keys** |
 | Update enKode | **Settings → About** |
 | Free disk space | **Storage**, at the bottom left. Only verified films can be cleaned |
+| Use the settings of a film you deleted | **Create film → Copy settings from**. Every verified release is kept in `_work/_history` |
 | Order of the queue | **Queue**, then drag the rows |
 
 While this repository is private, updates need the GitHub CLI signed in (`gh auth login`) or a `GITHUB_TOKEN`.

@@ -99,6 +99,24 @@ describe("one film", () => {
   });
 });
 
+describe("copying settings", () => {
+  it("also offers released films whose folder is gone", async () => {
+    fake.engineFeatures = [...fake.engineFeatures!, "history"];
+    const recipe = (name: string, folder: boolean) => ({ name, file: `E:\\work\\_history\\${name}.json`, codec: "x264", tier: "transparent", folder });
+    fake.answer = (args) =>
+      args[0] === "suggest-names" ? suggest(args) : args[0] === "history" ? [recipe("Gone.2001-Clear", false), recipe("Here.2002-Clear", true)] : undefined;
+    const user = await renderApp();
+    const create = await openWith(user, [FILES[0]]);
+    const select = within(create).getByLabelText("Copy settings from");
+    await waitFor(() => expect(select.textContent).toContain("Gone.2001-Clear"));
+    expect(select.textContent).not.toContain("Here.2002-Clear");
+    await user.selectOptions(select, "Gone.2001-Clear");
+    await user.click(button(create, /^Create film/));
+    const { args } = actionFor("newbatch")!;
+    expect(args[args.indexOf("--copy-from") + 1]).toBe("E:\\work\\_history\\Gone.2001-Clear.json");
+  });
+});
+
 describe("the codec", () => {
   const hdrFiles = (matching: RegExp) => {
     fake.answer = (args) =>

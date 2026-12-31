@@ -40,6 +40,16 @@ export interface NewFilmSettings {
   copyFrom: string;
 }
 
+/** A release whose recipe is kept (`film history --json`). */
+export interface Recipe {
+  name: string;
+  file: string;
+  codec: string;
+  tier: string;
+  /** The film folder is still there, so the film is in the list anyway. */
+  folder: boolean;
+}
+
 export type ReleaseGroups = NonNullable<EngineInfo["groups"]>;
 
 /** Used until the engine has answered; the same as in engine/config.py. */

@@ -19,6 +19,7 @@ from .audio import _apply_audio_field, _validate_audio_entry, measure_before_nud
 from .subs import _apply_subs_field
 from .vpy import resize_report, target_size, write_vpy
 from .quality import picture_of, test_summary
+from .history import read_recipe, recipe_path
 
 
 def _test_settings(cfg):
@@ -570,6 +571,20 @@ def find_film(folder):
     raise ValueError("can't find film.json for %s" % folder)
 
 
+def find_settings(name):
+    """Where settings can be copied from: a film folder, or the recipe of a release whose folder is gone."""
+    try:
+        return find_film(name)
+    except ValueError:
+        return recipe_path(read_recipe(name)["name"])
+
+
+def read_settings(source):
+    """film.json of what find_settings gave."""
+    source = Path(source)
+    return read_recipe(source)["film"] if source.is_file() else read_film(source)
+
+
 def copy_settings_to(source, folder, fields=COPY_FIELDS):
     """copy_settings into one film folder: saves film.json and regenerates video.vpy.
     Returns {dir, applied, skipped, error}; never raises for a bad target."""
@@ -579,7 +594,7 @@ def copy_settings_to(source, folder, fields=COPY_FIELDS):
         row["dir"] = str(d)
         if d == source:
             raise ValueError("this is the film the settings come from")
-        theirs = read_film(source)
+        theirs = read_settings(source)
         with film_lock(d):
             cfg = read_film(d)
             applied, skipped = copy_settings(theirs, cfg, fields)
@@ -599,8 +614,8 @@ def cmd_copy_settings(a):
     if bad or not fields:
         die('unknown field in --fields: %s (have: %s)' % (", ".join(bad) or "none", ", ".join(COPY_FIELDS)))
     try:
-        source = find_film(a.source)
-        read_film(source)
+        source = find_settings(a.source)
+        read_settings(source)
     except ValueError as exc:
         die("copy-settings --from: %s" % exc)
     noise = io.StringIO()

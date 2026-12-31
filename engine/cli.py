@@ -24,6 +24,7 @@ from .proofs import cmd_proof_add, cmd_reupscaled
 from .quality import cmd_teste, cmd_vmaf, cmd_worst
 from .quick import cmd_test_or_quick
 from .describe import cmd_descriere, cmd_describe, cmd_plot
+from .history import cmd_history
 from .mux import cmd_mux, cmd_tags, cmd_verify
 from .state import JobScanError, cmd_jobs, cmd_next, cmd_state
 from .jobs_queue import cmd_queue
@@ -215,6 +216,11 @@ def main():
     au.add_argument("--dry", action="store_true")
     au.add_argument("--no-ask", action="store_true", help="don't ask for commentary track names (keep the title from source)")
     au.set_defaults(func=cmd_audio)
+
+    hi = sub.add_parser("history", help='the recipes of verified releases (_work/_history), also of films whose folder is gone')
+    hi.add_argument("name", nargs="?", help="print the whole recipe of this release")
+    hi.add_argument("--json", action="store_true")
+    hi.set_defaults(func=cmd_history)
 
     aus = sub.add_parser("audio-set", parents=[common],
                          help='edit an audio track in film.json (engine, bitrate, language, name, delay, done/file)')

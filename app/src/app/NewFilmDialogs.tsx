@@ -4,7 +4,7 @@ import { useFileDrop } from "../components/new-film/useFileDrop";
 import type { SuggestNames } from "../components/new-film/useNameRows";
 import type { Film } from "../data/types";
 import { runFilmJson } from "../lib/bridge";
-import type { ReleaseGroups } from "../lib/newFilm";
+import type { Recipe, ReleaseGroups } from "../lib/newFilm";
 import { isAnyModalOpen } from "../lib/modalStack";
 import type { NameSuggestion } from "../lib/releaseName";
 import type { BridgeSettings } from "../lib/settings";
@@ -63,6 +63,10 @@ export function NewFilmDialogs({
       onNewFilm();
     },
   );
+  const readRecipes = useCallback(
+    () => runFilmJson<Recipe[]>(paths.python, paths.filmPy, ["history", "--json"]),
+    [paths.python, paths.filmPy],
+  );
   const suggestNames = useCallback<SuggestNames>(
     (args) => runFilmJson<NameSuggestion[]>(paths.python, paths.filmPy, args),
     [paths.filmPy, paths.python],
@@ -94,6 +98,7 @@ export function NewFilmDialogs({
           films={films}
           features={features}
           suggestNames={suggestNames}
+        readRecipes={readRecipes}
           tmdbApiKey={paths.tmdbApiKey}
           groups={groups}
           running={creating !== null}

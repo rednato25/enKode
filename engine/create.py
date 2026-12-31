@@ -31,7 +31,7 @@ from .hdr import has_hdr10plus, static_hdr
 from .mux import _norm_imdb, _norm_tmdb, _norm_tvdb
 from .encoder_defaults import new_film_tune
 from .jobs_queue import queue_add, queue_test_line
-from .settings import COPY_FIELDS, copy_settings_to, find_film
+from .settings import COPY_FIELDS, copy_settings_to, find_settings, read_settings
 
 
 # The CRF is not copied to a new film: the user picks it, after the film's own tests.
@@ -87,8 +87,8 @@ def _check_create_options(a):
         queue_test_line("", "crf", tests)
     if getattr(a, "copy_from", None):
         try:
-            a.copy_from = str(find_film(a.copy_from))
-            read_film(a.copy_from)
+            a.copy_from = str(find_settings(a.copy_from))
+            read_settings(a.copy_from)
         except ValueError as exc:
             die("--copy-from: %s" % exc)
 

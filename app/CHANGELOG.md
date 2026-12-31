@@ -24,6 +24,30 @@
 - An encoder no longer goes on alone after an error of the engine, and an interrupted encode is not shown as done.
 - A tracker file that cannot be read is never replaced by an empty one.
 
+**Quality**
+- The ratio is a number to compare films by and no longer a verdict: no "too few bits", no "lower the CRF". The CRF of the tests is called a starting point, still under 75% of the source.
+- Tests leave out `--zones`, whose frame numbers are those of the film, and the last 7% with the credits. They say when `video.vpy` was changed by hand, because only the encode uses that.
+- When x264 or x265 was updated since the tests, the check before the encode says so.
+- A crop that was changed and put back, or a source that moved, no longer asks for a new encode. A CRF given on the command line is saved with the film.
+
+**Compare**
+- The source of a comparison is opened by the same rule as for the encode, so a file that FFMS2 reads with lost frames no longer shifts the screenshots. There is one index for both, and none next to your sources.
+- For deinterlaced films the source tab of the tests has the same frames as the tests.
+
+**Sources**
+- Stereo that is mono twice is found when a film is created, with a note before the encode. Downmix 1 makes FLAC 1.0 of it, with the same samples.
+- Subtitles and chapters of a source whose picture starts late move with it.
+- A forced track that was left out is named. **Check sync** with the disc also finds forced lines inside a full PGS track.
+
+**Releases**
+- The recipe of every verified release is kept in `_work/_history`: settings, scripts, CRF tests, tool versions, tracks and description. It stays when you delete the film folder, and **Copy settings from** offers those films too.
+
+**Tools**
+- A download without a checksum is not installed. VapourSynth and VSView update again on an enKode-made Python.
+- Tools are not replaced while a job runs, and a job waits while they are.
+- dovi_tool and hdr10plus_tool have a real test after an update. A tool without one no longer claims that it passed, and versions nobody made a film with yet are marked.
+- Films in folders with letters like ș and ț are seen by the check for running jobs.
+
 **Create film**
 - The codec follows the source until you choose one: x265 for HDR, x264 for SDR. HDR with x264 is refused.
 

@@ -6,6 +6,7 @@ import {
   type AfterCreate,
   type Codec,
   type NewFilmSettings,
+  type Recipe,
   type Tier,
 } from "../../lib/newFilm";
 import { filmLabel } from "../../lib/series";
@@ -20,6 +21,8 @@ interface NewFilmSettingsFormProps {
   films: Film[];
   testsSupported: boolean;
   copySupported: boolean;
+  /** Releases whose film folder is gone. */
+  recipes?: readonly Recipe[];
 }
 
 /** Settings shared by every film being created. */
@@ -30,6 +33,7 @@ export function NewFilmSettingsForm({
   films,
   testsSupported,
   copySupported,
+  recipes = [],
 }: NewFilmSettingsFormProps) {
   const compact = settings.tier === "compact";
   const after: { value: AfterCreate; label: string }[] = [
@@ -139,6 +143,15 @@ export function NewFilmSettingsForm({
                 </option>
               ) : null,
             )}
+            {recipes.length ? (
+              <optgroup label="Released, folder deleted">
+                {recipes.map((recipe) => (
+                  <option key={recipe.file} value={recipe.file}>
+                    {recipe.name}
+                  </option>
+                ))}
+              </optgroup>
+            ) : null}
           </select>
         </Field>
       ) : null}
