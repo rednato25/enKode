@@ -8,6 +8,7 @@ import { ProgressBar } from "../components/ProgressBar";
 import { Stepper } from "../components/Stepper";
 import { readActionLog } from "../lib/bridge";
 import { predictCrf, videoSizeMb } from "../lib/crfModel";
+import { formatEstimate } from "../lib/encodeEstimate";
 import { encodeRateLabel } from "../lib/film-mapping/encode";
 import { encodedRateText, rateText } from "../lib/filmSettings";
 import { cllWillBeMeasured } from "../lib/hdrInfo";
@@ -80,7 +81,21 @@ function expectedOf(film: Film): Expected | null {
     : null;
 }
 
+const PREPARING = {
+  index: "Indexing the source",
+  layers: "Splitting the Dolby Vision layers",
+  rpu: "Reading the Dolby Vision metadata",
+  cll: "Measuring the light levels of the whole film",
+} as const;
+
 function preparingText(film: Film): string {
+  const now = film.indexProgress;
+  if (now) {
+    const left = now.secondsLeft ? `, ${formatEstimate(now.secondsLeft)} left` : "";
+    const then =
+      now.kind === "cll" || !cllWillBeMeasured(film) ? "The encode starts after that." : "Then the light levels are measured, before the encode.";
+    return `${PREPARING[now.kind ?? "index"]}: ${now.percent}%${left}. ${then}`;
+  }
   const steps = [
     film.videoConfig?.bake ? "Splitting the Dolby Vision layers" : "Reading the source",
     cllWillBeMeasured(film) && "measuring the light levels of the whole film",
@@ -284,7 +299,7 @@ export function EncodeScreen({
             ) : null}
             {preparing ? (
               <div className="ratepanel-note">
-                {film.indexProgress ? `Indexing the source: ${film.indexProgress.percent}%. This is done once per source.` : preparingText(film)}
+                {preparingText(film)}
               </div>
             ) : (
               <RunningFacts film={film} expected={expected} paused={paused} />

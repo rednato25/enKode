@@ -457,6 +457,7 @@ def cmd_encode(a):
     if limit and bake:
         print("--limit + bake don't combine; using the simple path")
         bake = False
+    (d / "prepare.log").unlink(missing_ok=True)       # the steps of the encode before
     ensure_vpy(cfg, d)
     clip = _clip_or_die(cfg, d, "video.vpy")
     if not limit:

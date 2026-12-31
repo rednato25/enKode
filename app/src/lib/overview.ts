@@ -2,7 +2,8 @@ import type { Film, StepState, TabKey } from "../data/types";
 import { isBitrateFilm, predictRate, savedRate } from "./batch";
 import { audioOutput } from "./audioForm";
 import { rateText } from "./filmSettings";
-import { needsCrf } from "./filmStage";
+import { needsCrf, phaseText } from "./filmStage";
+import { wholePercent } from "./queueEstimate";
 import { formatClock, formatDuration, formatKbps, formatStamp } from "./units";
 
 export interface OverviewStep {
@@ -83,7 +84,10 @@ export function overviewSteps(film: Film): OverviewStep[] {
 export function nextSentence(film: Film, queuePosition: number | null, rateKnown: boolean, now = new Date()): string {
   if (film.jobPhase === "encode" && film.encode?.running) {
     const { percent, secondsLeft, pass, frames } = film.encode.progress;
-    if (!frames) return "Preparing the encode.";
+    if (!frames) {
+      const step = film.indexProgress;
+      return step ? `${phaseText(film)}, ${wholePercent(step.percent)}%. The encode starts after that.` : "Preparing the encode.";
+    }
     const done = secondsLeft !== null && pass !== 1 ? ` The video is done around ${formatClock(new Date(now.getTime() + secondsLeft * 1000), now)}.` : "";
     return `Encoding, ${percent.toFixed(0)}%.${done}`;
   }

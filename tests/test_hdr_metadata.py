@@ -127,7 +127,7 @@ class CllMeasurement(TempFilm):
         script.write_text("clip = x\nclip.set_output()\n", encoding="utf-8")
         log = "MaxCLL: 559.2 nits\nMaxFALL: 366.8 nits\n"
 
-        def measure(label, cmd, logpath):
+        def measure(label, cmd, logpath, **_):
             Path(logpath).write_text(log, encoding="utf-8")
             return 0
         with mock.patch.object(hdr, "_run_wait", side_effect=measure) as ran:

@@ -13,7 +13,7 @@ from fractions import Fraction
 from pathlib import Path
 
 from . import paths
-from .core import _py_str, atomic_write_text, die, progress_line
+from .core import note_prepare, _py_str, atomic_write_text, die, progress_line
 from .config import deinterlace, fps_ratio, load_film
 from .indexing import script_lines
 
@@ -496,9 +496,9 @@ class IndexProgress:
         self.last = percent
         spent = now - self.t0
         left = round(spent * (100 - percent) / percent) if percent and spent > 2 else None
-        print(progress_line("Indexing source", percent, 100, t0=self.t0), flush=True)
-        with contextlib.suppress(OSError):
-            atomic_write_text(self.path, json.dumps({"kind": "index", "percent": percent, "seconds_left": left}))
+        line = progress_line("Indexing source", percent, 100, t0=self.t0)
+        print(line, flush=True)
+        note_prepare(self.path.parent, "index", line, percent, left)
 
     def __exit__(self, *_exc):
         with contextlib.suppress(OSError):

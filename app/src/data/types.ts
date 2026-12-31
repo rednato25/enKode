@@ -3,6 +3,9 @@ import type { QuickCompare } from "../lib/quickCompare";
 import type { CrfModel } from "../lib/crfModel";
 import type { VariantGain } from "../lib/variantGain";
 
+/** The steps before the encoder starts, as prepare.json names them. */
+export type PrepareKind = "index" | "layers" | "rpu" | "cll";
+
 export type TabKey =
   | "overview"
   | "video"
@@ -238,7 +241,7 @@ export interface Film {
   /** Set while tests run. */
   testProgress?: TestProgress;
   /** Set while the source is indexed before an encode. */
-  indexProgress?: { percent: number; secondsLeft: number | null };
+  indexProgress?: { kind?: PrepareKind; percent: number; secondsLeft: number | null };
   testSample?: TestSample;
   /** Other encoder settings at the same bitrate. */
   quickCompare?: QuickCompare;

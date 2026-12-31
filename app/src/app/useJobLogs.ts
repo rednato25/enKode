@@ -72,13 +72,16 @@ export function useJobLogs({
   );
   const showActiveJobLog = useCallback(() => showActionLog(runningAction), [runningAction, showActionLog]);
 
+  /** Before the encoder starts there is no encoder log yet: prepare.log has the steps until then. */
+  const encoderLog = (film: Film) => (film.indexProgress ? "prepare.log" : film.progressLog || `${film.codec}.log`);
+
   /** The encoder log of a film whose encode this app did not start. */
   const showFilmEncodeLog = useCallback(
     (film: Film) => {
       if (!film.path) return;
       dialog.showJobLog({
         title: `Encode: ${film.title}`,
-        path: joinPath(film.path, film.progressLog || `${film.codec}.log`),
+        path: joinPath(film.path, encoderLog(film)),
         live: true,
       });
     },
@@ -112,7 +115,9 @@ export function useJobLogs({
     }
     const action = ownAction?.kind === "encode" ? ownAction : null;
     const progressLog =
-      !action && selectedFilm.jobPhase === "encode" ? selectedFilm.progressLog : null;
+      !action && selectedFilm.jobPhase === "encode" && (selectedFilm.progressLog || selectedFilm.indexProgress)
+        ? encoderLog(selectedFilm)
+        : null;
     dialog.closeForms();
     dialog.openLog({
       title: action

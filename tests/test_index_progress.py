@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from engine import indexing, paths, vpy  # noqa: E402
+from engine import core, hdr, indexing, paths, vpy  # noqa: E402
 
 
 class Index(unittest.TestCase):
@@ -34,6 +34,31 @@ class Index(unittest.TestCase):
         self.assertIn("Indexing source [", out.getvalue())
         self.assertIn("41.0%", out.getvalue())
         self.assertFalse((self.d / "prepare.json").exists())
+
+    def test_every_step_before_the_encoder_has_its_own_line(self) -> None:
+        now = [1000.0]
+        with mock.patch.object(core.time, "time", lambda: now[0]):
+            with core.PrepareStep(self.d, "layers", "Splitting the Dolby Vision layers") as step:
+                now[0] += 10
+                step.update(250, 1000)
+                self.assertEqual(json.loads((self.d / "prepare.json").read_text()), {"kind": "layers", "percent": 25.0, "seconds_left": 30})
+                step.update(900, 1000)          # within the same second: not written
+                self.assertEqual(json.loads((self.d / "prepare.json").read_text())["percent"], 25.0)
+            self.assertFalse((self.d / "prepare.json").exists())
+            with contextlib.suppress(SystemExit), core.PrepareStep(self.d, "cll", "Measuring the light levels") as step:
+                now[0] += 10
+                step.update(1, 2, 15.5)
+                raise SystemExit(1)
+        self.assertFalse((self.d / "prepare.json").exists())
+        layers, cll = (self.d / "prepare.log").read_text("utf-8").splitlines()
+        self.assertRegex(layers, r"^Splitting the Dolby Vision layers \[#+\] .*100")
+        self.assertRegex(cll, r"^Measuring the light levels \[#+-+\] .*50")
+
+    def test_the_frames_ffmpeg_has_read(self) -> None:
+        log = self.d / "p.txt"
+        self.assertEqual(hdr._frames_read(log), 0)
+        log.write_text("frame=12\nfps=1\nframe=  340\nprogress=continue\n")
+        self.assertEqual(hdr._frames_read(log), 340)
 
     def test_the_reason_for_a_new_index_is_said(self) -> None:
         old, new = (b"a" * 20, 5), (b"b" * 20, 5)

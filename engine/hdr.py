@@ -15,7 +15,7 @@ from pathlib import Path
 
 from . import paths
 from .core import (
-    _file_sig, _fmt_eta, _fmt_size, _py_str, _read_json, _run_wait, atomic_write_text, die, run,
+    PrepareStep, _file_sig, _fmt_eta, _fmt_size, _py_str, _read_json, _run_wait, atomic_write_text, die, run,
 )
 from .config import MASTER_DISPLAY, load_film, update_film
 from .probe import parse_dv_info
@@ -84,11 +84,25 @@ def refresh_static_hdr(cfg, d):
 
 
 # ---------------------------------------------------------------- reading the source once, through a pipe
-def pipe_source(src, tool_args, outs, label, total=0):
-    """ffmpeg (HEVC of the source) | dovi_tool: writes `outs` with progress. RuntimeError if either one fails."""
+def _frames_read(path):
+    """The last `frame=` of an ffmpeg -progress file."""
+    try:
+        with open(path, "rb") as fh:
+            fh.seek(max(0, os.path.getsize(path) - 2000))
+            found = re.findall(rb"^frame=\s*(\d+)", fh.read(), re.M)
+        return int(found[-1]) if found else 0
+    except OSError:
+        return 0
+
+
+def pipe_source(src, tool_args, outs, label, total=0, on_frames=None):
+    """ffmpeg (HEVC of the source) | dovi_tool: writes `outs` with progress. RuntimeError if either one fails.
+
+    on_frames gets the number of frames that were read."""
     t0 = time.time()
-    with tempfile.TemporaryFile() as errf:
-        ff = subprocess.Popen([str(paths.FFMPEG), "-v", "error", "-i", str(src), "-map", "0:v:0", "-c", "copy",
+    with tempfile.TemporaryDirectory(prefix="enkode-pipe-") as tmp, tempfile.TemporaryFile() as errf:
+        read = os.path.join(tmp, "progress.txt")
+        ff = subprocess.Popen([str(paths.FFMPEG), "-v", "error", "-progress", read, "-i", str(src), "-map", "0:v:0", "-c", "copy",
                                "-bsf:v", "hevc_mp4toannexb", "-f", "hevc", "-"], stdout=subprocess.PIPE, stderr=errf)
         try:
             dv = subprocess.Popen([str(paths.DOVI)] + [str(x) for x in tool_args], stdin=ff.stdout,
@@ -101,6 +115,8 @@ def pipe_source(src, tool_args, outs, label, total=0):
         try:
             while dv.poll() is None:
                 time.sleep(0.5)
+                if on_frames:
+                    on_frames(_frames_read(read))
                 done = sum(q.stat().st_size for q in outs if q.is_file())
                 sys.stdout.write("\r   %s: %s%s, elapsed %s   " % (
                     label, _fmt_size(done), (" of ~" + _fmt_size(total)) if total else "", _fmt_eta(time.time() - t0)))
@@ -235,8 +251,9 @@ def extract_layers(cfg, d, frames, need_rpu=True):
             ["demux", "-", "-b", parts[0], "-e", parts[1]])
     size = Path(cfg["source"]).stat().st_size
     try:
-        pipe_source(cfg["source"], args, parts, "extracting %s from the source" % ("the EL" if len(parts) == 1 else "BL and EL"),
-                    0 if len(parts) == 1 else size)
+        with PrepareStep(d, "layers", "Splitting the Dolby Vision layers") as step:
+            pipe_source(cfg["source"], args, parts, "extracting %s from the source" % ("the EL" if len(parts) == 1 else "BL and EL"),
+                        0 if len(parts) == 1 else size, on_frames=lambda n: step.update(n, frames))
         have = layer_frames(parts[-1], rpu)
         if have != frames:
             raise RuntimeError("the enhancement layer has %d frames, the source %d" % (have, frames))
@@ -263,7 +280,9 @@ def ensure_rpu_p81(cfg, d: Path):
     try:
         if (d / "el.hevc").is_file():       # a bake: the RPUs are in the EL
             return extract_rpu(d / "el.hevc", rpu, mode=("-m", "2", "-c"))
-        pipe_source(cfg["source"], ["-m", "2", "-c", "extract-rpu", "-", "-o", part], [part], "RPU")
+        with PrepareStep(d, "rpu", "Reading the Dolby Vision metadata") as step:
+            pipe_source(cfg["source"], ["-m", "2", "-c", "extract-rpu", "-", "-o", part], [part], "RPU",
+                        on_frames=lambda n: step.update(n, (cfg.get("info") or {}).get("frames")))
         if part.stat().st_size <= 100:
             raise RuntimeError("the source gave an empty RPU")
         os.replace(part, rpu)
@@ -364,7 +383,8 @@ def measure_cll(cfg, d, vpy, var="c", force=False):
         print('the image changed since the last measurement (crop/resize/filters/bake) -> measuring again')
     cll_vpy.write_text(body, encoding="utf-8")
     print('measuring MaxCLL/MaxFALL on the encode clip (%s; a full pass, takes time)...' % Path(vpy).name)
-    rc = _run_wait("cll", [paths.VSPY, cll_vpy], cll_log)
+    with PrepareStep(d, "cll", "Measuring the light levels") as step:
+        rc = _run_wait("cll", [paths.VSPY, cll_vpy], cll_log, on_progress=step.update)
     t = cll_log.read_text(encoding="utf-8", errors="replace")
     mc = re.search(r"MaxCLL:\s*([\d.]+)\s*nits", t)
     mf = re.search(r"MaxFALL:\s*([\d.]+)\s*nits", t)

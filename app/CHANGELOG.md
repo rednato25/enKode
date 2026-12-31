@@ -1,6 +1,9 @@
 # Changelog
 
-## 0.12.0 (2026-12-31)
+## 0.12.1 (2026-12-31)
+
+**Encode**
+- The steps before the encoder show how far they are: indexing, splitting the Dolby Vision layers, reading their metadata and measuring the light levels. Each has its percentage and the time left, in the film list, on Encode and in the log, which used to stay empty until x265 started.
 
 **Compare settings**
 - **Tests → Compare settings** shows what a setting does without finding a CRF: up to six variants next to the film settings on about a minute of the hardest scenes. **Add the usual three** picks lower AQ, more psy and better B-frames.

@@ -220,7 +220,7 @@ fn hash_directory_entries(
         }
         let name = name.to_lowercase();
         // Written all the time while tests run; the state needs only to know that they exist.
-        if skip_live_logs && name == "prepare.json" {
+        if skip_live_logs && (name == "prepare.json" || name == "prepare.log") {
             continue;
         }
         if skip_live_logs && label == "tests" && (name.ends_with(".log") || name == "progress.json")

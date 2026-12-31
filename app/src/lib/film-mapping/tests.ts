@@ -79,12 +79,13 @@ export function parseTestChecks(text: string | null | undefined): Record<string,
   return out;
 }
 
-/** prepare.json, there only while the source is indexed. */
+/** prepare.json, there only during a step before the encoder. */
 export function parseIndexProgress(text: string | null | undefined): Film["indexProgress"] {
   try {
-    const raw = JSON.parse(text ?? "null") as { percent?: unknown; seconds_left?: unknown } | null;
+    const raw = JSON.parse(text ?? "null") as { kind?: unknown; percent?: unknown; seconds_left?: unknown } | null;
     if (typeof raw?.percent !== "number") return undefined;
-    return { percent: raw.percent, secondsLeft: typeof raw.seconds_left === "number" ? raw.seconds_left : null };
+    const kind = raw.kind === "layers" || raw.kind === "rpu" || raw.kind === "cll" ? raw.kind : "index";
+    return { kind, percent: raw.percent, secondsLeft: typeof raw.seconds_left === "number" ? raw.seconds_left : null };
   } catch {
     return undefined;
   }

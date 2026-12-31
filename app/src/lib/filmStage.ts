@@ -1,4 +1,4 @@
-import type { Film } from "../data/types";
+import type { Film, PrepareKind } from "../data/types";
 import { encodeProgress, wholePercent } from "./queueEstimate";
 import { rateDoubt, type QueuePlace } from "./batch";
 import type { QueueFailure } from "./queueFailures";
@@ -34,8 +34,15 @@ const PHASE: Record<NonNullable<Film["jobPhase"]>, string> = {
   queue: "In the queue",
 };
 
+const PREPARE: Record<PrepareKind, string> = {
+  index: "Indexing source",
+  layers: "Splitting DV layers",
+  rpu: "Reading DV metadata",
+  cll: "Measuring light levels",
+};
+
 export function phaseText(film: Film): string {
-  if (film.jobPhase === "encode" && film.indexProgress) return "Indexing source";
+  if (film.jobPhase === "encode" && film.indexProgress) return PREPARE[film.indexProgress.kind ?? "index"];
   return film.jobPhase ? PHASE[film.jobPhase] : "";
 }
 

@@ -431,7 +431,43 @@ def ask(prompt, default):
     return r if r else str(default)
 
 
-def _run_wait(label, cmd, logpath):
+def note_prepare(d, kind, line, percent, seconds_left):
+    """Tell the app how far a step before the encoder is: prepare.json (now) and prepare.log (one line per step)."""
+    log = Path(d) / "prepare.log"
+    line = line.strip()
+    label = line.split(" [")[0]
+    with contextlib.suppress(OSError):
+        before = log.read_text(encoding="utf-8").splitlines() if log.is_file() else []
+        atomic_write_text(log, "\n".join([x for x in before if x.split(" [")[0] != label] + [line]) + "\n")
+        atomic_write_text(Path(d) / "prepare.json", json.dumps({"kind": kind, "percent": percent, "seconds_left": seconds_left}))
+
+
+class PrepareStep:
+    """One step before the encoder, for note_prepare. update(done, total) can be called as often as it likes."""
+
+    def __init__(self, d, kind, label):
+        self.d, self.kind, self.label, self.t0, self.last = Path(d), kind, label, time.time(), 0.0
+
+    def __enter__(self):
+        return self
+
+    def update(self, done, total, fps=None):
+        now = time.time()
+        if not total or now - self.last < 1:
+            return
+        self.last = now
+        percent, spent = min(99.9, round(100 * done / total, 1)), now - self.t0
+        left = round(spent * (100 - percent) / percent) if percent and spent > 5 else None
+        note_prepare(self.d, self.kind, progress_line(self.label, done, total, fps, self.t0), percent, left)
+
+    def __exit__(self, kind, *_exc):
+        if kind is None and self.last:
+            note_prepare(self.d, self.kind, progress_line(self.label, 1, 1, t0=self.t0), 100, 0)
+        with contextlib.suppress(OSError):
+            (self.d / "prepare.json").unlink(missing_ok=True)
+
+
+def _run_wait(label, cmd, logpath, on_progress=None):
     """Run a process with its output in a file, showing the elapsed time on one line."""
     logf = open(logpath, "w", encoding="utf-8", errors="replace")
     t0 = time.time()
@@ -451,6 +487,8 @@ def _run_wait(label, cmd, logpath):
                 pass
             if m:
                 g = m[-1]
+                if on_progress:
+                    on_progress(int(g.group(1)), int(g.group(2)), float(g.group(3)) if g.group(3) else None)
                 w = shutil.get_terminal_size((120, 20)).columns
                 line = progress_line(label, int(g.group(1)), int(g.group(2)), float(g.group(3)) if g.group(3) else None, t0, maxw=min(116, w - 1))
                 sys.stdout.write("\r" + line.ljust(min(116, w - 1)))
