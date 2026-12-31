@@ -1,13 +1,8 @@
 # Changelog
 
-## 0.13.1 (2026-12-31)
+## 0.13.2 (2027-01-01)
 
-- Comparisons use the frame indexes that older versions left next to the files. 0.13.0 made them again, which reads every file whole.
-- The frame index of a FEL source is made while its enhancement layer is read, so the disc is read once and not twice.
-- **Align automatically** no longer stretches another scan by a few pixels, which would soften it; it is moved by whole pixels.
-- The state of the release stays on one line on **Final**, also when something is missing.
-
-## 0.13.0 (2026-12-31)
+The first public version since 0.11.1. What came with 0.12.1, 0.12.0 and 0.11.2 is further down in [CHANGELOG.md](https://github.com/rednato25/enKode/blob/master/app/CHANGELOG.md).
 
 **Picture**
 - The crop of a Dolby Vision film is measured on the picture, like every other film. It came from ten seconds of its metadata, which could cut the taller scenes of an IMAX film. Bars that only some scenes have stay in, and **Video** says so.
@@ -33,10 +28,11 @@
 
 **Compare**
 - The baked source works again when the comparison was changed at the same time: two readers wrote the enhancement layer into one file for ten minutes and lost it ("0 frames"). Now one reads and the other waits, a tick alone starts nothing, and the line shows how much is left.
+- The frame index of a FEL source is made while its enhancement layer is read, so the disc is read once and not twice. Indexes that older versions left next to the files are used.
 - The enhancement layer stays after a FEL encode, about a tenth of the source, so the comparison with the baked source opens at once. **Storage** deletes it.
 - Trying out frame offsets is one entry in the list of earlier comparisons.
 - Changes on the Final page reach the open VSView again: the script went stale once another tab was open, the app was restarted, or one of the files was deleted. A deleted file is now left out and named.
-- **Align automatically** finds the frame offset and the position of other releases from their pictures, cuts later in the film included. It says when a release is another scan, whose framing no single position can match. Every file can also be moved or stretched by pixels under **Adjust**.
+- **Align automatically** finds the frame offset and the position of other releases from their pictures, cuts later in the film included. It says when a release is another scan, whose framing no single position can match. Such a release is moved by whole pixels and not stretched by a few, which would soften it. Every file can also be moved or stretched by pixels under **Adjust**.
 - A sync point is judged by two seconds of film instead of one frame, so it no longer lands a frame or two off in slow shots.
 - The comparison of the tests always runs the current script; until now older films kept the copy they were made with.
 - The log no longer covers the page when VSView opens.

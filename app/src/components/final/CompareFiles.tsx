@@ -114,7 +114,7 @@ export function CompareFiles({ text, onChange, align, problems = {}, disabled = 
           </div>
           {notAPath ? (
             <p className="form-error" role="alert">
-              This is not the path of a file. Paste the whole path, for example F:\\Torrents\\Film.mkv, or choose it.
+              This is not the path of a file. Paste the whole path, for example D:\\Films\\Film.mkv, or choose it.
             </p>
           ) : null}
         </>
