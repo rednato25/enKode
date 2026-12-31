@@ -47,6 +47,15 @@ class ExtraFlags(unittest.TestCase):
         self.assertEqual(encoder.without_zones("--zones=0,100,b=0.7"), "")
 
 
+class Version(unittest.TestCase):
+    def test_a_log_and_the_program_say_the_same(self):
+        for log, said, want in (
+                ("x264 [INFO]: AVC Encoder x264 core 165 r3223+44-518da5b [Mod by Patman]", "x264 0.165.3223+44-518da5b [Mod by Patman]", "3223+44"),
+                ("x265 [INFO]: HEVC encoder version 4.3+22+73-1e85ca6eb [Mod by Patman]", "x265 [info]: HEVC encoder version 4.3+22+73-1e85ca6eb", "4.3+22+73")):
+            self.assertEqual((encoder.encoder_version(log), encoder.encoder_version(said)), (want, want))
+        self.assertEqual(encoder.encoder_version("nothing"), "")
+
+
 class BuildKey(unittest.TestCase):
     def test_what_does_not_change_the_picture_does_not_ask_for_a_new_encode(self):
         cfg = film(bitrate=11950, crop_from="auto", indexer="ffms2", max_cll_from="source")

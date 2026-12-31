@@ -6,6 +6,7 @@ import { compareVersions, versionIsCurrent } from "../../lib/dependencies";
 import { resetReleaseCache } from "../../lib/dependencyUpdates";
 import { resetToolUpdates, storedToolUpdates } from "../../lib/useToolUpdates";
 import { fake } from "../../test/fakeBridge";
+import { engineJob } from "../../test/fixtures";
 
 const SETTINGS = {
   workDir: "E:\\work", toolsDir: "E:\\tools", filmPy: "E:\\tools\\film.py", python: "C:\\py\\python.exe",
@@ -86,6 +87,31 @@ describe("tool updates", () => {
     expect(await screen.findByText("0.8.0 failed its test (DD+ 5.1: exit code 1), so 0.6.3 was put back.")).toBeTruthy();
     expect(fake.restored).toEqual([[TRUEHDD]]);
     expect(storedToolUpdates().skipped).toEqual({ truehdd: "0.8.0" });
+  });
+
+  it("locks the tools for the whole update, and starts none while a job runs", async () => {
+    const user = userEvent.setup();
+    show();
+    await user.click(within(row(await list(), "truehdd")).getByRole("button", { name: "Update" }));
+    await screen.findByText("0.8.0 is installed and passed its test.");
+    await waitFor(() => expect(fake.toolLock).toEqual(["begin", "end"]));
+    fake.jobs = [engineJob({ dir: "E:\\work\\A", folder: "A" })];
+    await user.click(within(row(await list(), "deew")).getByRole("button", { name: "Update" }));
+    expect((await screen.findAllByText(/^Wait until encode is finished/)).length).toBeGreaterThan(0);
+    expect(fake.installs).toHaveLength(1);
+  });
+
+  it("does not claim a test that a tool does not have, and names versions nobody made a film with", async () => {
+    const user = userEvent.setup();
+    const http = fake.http;
+    fake.http = (url) => (url.includes("pcrlnd/deew") ? github("5.11.0", "deew.exe") : http(url));
+    fake.answer = (args) => (args[0] === "tool-check" ? [{ id: args[1], ok: true, tests: [] }] : undefined);
+    show();
+    const panel = await list();
+    expect(row(panel, "deew").textContent).toContain("not tried on a film yet");
+    expect(row(panel, "truehdd").textContent).not.toContain("not tried");
+    await user.click(within(row(panel, "truehdd")).getByRole("button", { name: "Update" }));
+    await screen.findByText("0.8.0 is installed and starts; it has no test of its own.");
   });
 
   it("goes back to the exact pip version", async () => {

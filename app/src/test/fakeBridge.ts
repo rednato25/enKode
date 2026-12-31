@@ -86,6 +86,8 @@ interface FakeWorkspace {
   installs: Bridge.ToolInstallRequest[];
   /** Called after an install, to change `tools`. */
   onInstall: (path: string) => void;
+  /** "begin" and "end" of every time the tools were locked. */
+  toolLock: string[];
   restored: string[][];
   onRestore: (paths: string[]) => void;
   /** [package, exact version] of every pip call. */
@@ -148,6 +150,7 @@ function freshWorkspace(): FakeWorkspace {
     },
     installs: [],
     onInstall: () => {},
+    toolLock: [],
     restored: [],
     onRestore: () => {},
     pip: [],
@@ -322,6 +325,13 @@ export const fakeBridgeModule: Partial<typeof Bridge> = {
     }));
   },
   httpGetJson: async (url) => fake.http(url),
+  beginToolUpdate: async () => {
+    if (fake.jobs.length) throw new Error("Wait until encode is finished: it uses these tools.");
+    fake.toolLock.push("begin");
+  },
+  endToolUpdate: async () => {
+    fake.toolLock.push("end");
+  },
   installToolAsset: async (request) => {
     fake.installs.push(request);
     fake.onInstall(request.destination);

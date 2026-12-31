@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 from . import paths
-from .core import _fmt_size, _read_json, _spawn_kwargs, die
+from .core import _fmt_size, _read_json, _read_log_window, _spawn_kwargs, die
 from .audio import dee_problems, extra_dubs, layout_problems, main_track, name_audio_problem, tool_problems, tracker_problems
 from .indexing import prepare, sees_whole_film, uses_ffms2
 from .probe import chapter_times, odd_pixels, refresh_qpfile
@@ -22,7 +22,7 @@ from .config import (
 )
 from .vpy import IndexProgress, bake_method, clip_info, ensure_vpy, is_uhd, script_hash, target_size, wants_bake
 from .encoder import (
-    encode_can_resume, encode_rc, extra_args, finish_encode, now_text, print_stats, write_encode_state, x265_stats,
+    encode_can_resume, encode_rc, encoder_version, extra_args, finish_encode, now_text, print_stats, write_encode_state, x265_stats,
 )
 from .hdr import (
     apply_level6, cll_from_label, ensure_rpu_p81, extract_layers, inject_rpu, layer_files, measure_cll, refresh_max_cll,
@@ -153,6 +153,23 @@ def length_problem(cfg, frames):
                 float(said), frames, fps_float(cfg), made))
 
 
+def encoder_changed(cfg, d):
+    """The tests were made with another build of the encoder than the encode will be: said, not refused."""
+    logs = sorted((d / "tests").glob("crf_*.log"), key=lambda p: p.stat().st_mtime)
+    if not logs:
+        return []
+    codec = cfg.get("codec", "x265")
+    try:
+        r = subprocess.run([str(paths.X264 if codec == "x264" else paths.X265), "--version"], capture_output=True, text=True,
+                           errors="replace", timeout=30)
+        was, now = encoder_version(_read_log_window(logs[-1])), encoder_version(r.stdout + r.stderr)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    if not was or not now or was == now:
+        return []
+    return ["%s was updated since the tests (%s, now %s): bitrate and size can differ from the prediction" % (codec, was, now)]
+
+
 def subtitle_notes(cfg):
     """Flags of the included subtitles that the trackers want otherwise."""
     used, out = [s for s in cfg.get("subs") or [] if s.get("enabled", True)], []
@@ -270,7 +287,7 @@ def film_check(cfg, d, resume=None):
     # FEL, HDR, levels
     refused = warns if resume else errs         # a finished video is not refused for what it already is
     _check_colours(cfg, refused, warns)
-    warns += crop_warnings(cfg)
+    warns += crop_warnings(cfg) + ([] if resume else encoder_changed(cfg, d))
     if odd_pixels(inf.get("sar")):
         refused.append("the pixels of the source are not square (%s); the encode would look squeezed. Such sources are not "
                        "supported" % inf["sar"])

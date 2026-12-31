@@ -15,6 +15,7 @@ import {
   probeDependencies,
   RolledBack,
   undoUpdate,
+  withToolsLocked,
 } from "../lib/toolUpdates";
 import { storedToolUpdates, storeToolUpdates, useStoredToolUpdates } from "../lib/useToolUpdates";
 import { Button } from "./Button";
@@ -126,7 +127,7 @@ export function DependenciesPanel({
       track(id, done.version);
       remember(id, done.previous);
       await reread(id);
-      report(id, "ok", `${done.version} is installed${canTest ? " and passed its test" : ""}.`);
+      report(id, "ok", `${done.version} is installed${done.tested ? " and passed its test" : " and starts; it has no test of its own"}.`);
     } catch (caught) {
       if (caught instanceof RolledBack) doNotOffer(id, caught.version);
       await reread(id).catch(() => undefined);
@@ -140,7 +141,11 @@ export function DependenciesPanel({
     const withTruehdd = ids.includes("deew") && pending.some((item) => item.id === "truehdd");
     const wanted = [...new Set(withTruehdd ? [...ids, "truehdd"] : ids)];
     try {
-      for (const { id } of inUpdateOrder(wanted.map((id) => ({ id })))) await updateOne(id);
+      await withToolsLocked(settings, async () => {
+        for (const { id } of inUpdateOrder(wanted.map((id) => ({ id })))) await updateOne(id);
+      });
+    } catch (caught) {
+      for (const id of ids) report(id, "error", errorText(caught));
     } finally {
       setUpdating(false);
     }
@@ -152,7 +157,7 @@ export function DependenciesPanel({
     setUpdating(true);
     report(id, "busy", "Putting the old version back…");
     try {
-      await undoUpdate(def, old, settings);
+      await withToolsLocked(settings, () => undoUpdate(def, old, settings));
       const state = states[id];
       if (state && "latest" in state) doNotOffer(id, state.latest);
       remember(id, null);
@@ -221,6 +226,11 @@ export function DependenciesPanel({
                 <span className="mono">
                   {item.current} → {item.latest}
                 </span>
+                {item.untested ? (
+                  <span className="note" title="No film was made with this version of the tool by the author of enKode. It is tested after the update, and Undo brings the old one back.">
+                    not tried on a film yet
+                  </span>
+                ) : null}
                 <span className="depupdatework" data-tone={work[item.id]?.tone} role="status">
                   {work[item.id]?.text}
                 </span>

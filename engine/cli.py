@@ -5,11 +5,12 @@ import argparse
 import contextlib
 import json
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
 from . import paths
-from .core import LAST_ERROR, LockTimeout, atomic_write_text, crash, die
+from .core import LAST_ERROR, LockTimeout, atomic_write_text, crash, die, lock_is_held
 from .config import film_dir
 from .audio import cmd_audio, cmd_audio_add, cmd_audio_defaults, cmd_audio_set
 from .encoder_defaults import cmd_encoder_defaults
@@ -45,6 +46,19 @@ def _creation_options(parser):
 
 
 JOBS = ("encode", "audio", "mux", "test")       # their failure is kept in last_error.json of the film
+UPDATE_LOCK = ".tool-update.lock"       # held by the app while it replaces tools (app/src-tauri/src/deps.rs)
+
+
+def wait_for_tool_update(timeout=1800, pause=2.0):
+    """A job does not start with tools that are being replaced; an update does not start while a job runs."""
+    lock, said, until = paths.ENGINE_DIR / UPDATE_LOCK, False, time.monotonic() + timeout
+    while lock_is_held(lock):
+        if not said:
+            print("the app is updating the tools; starting when it is done...", flush=True)
+            said = True
+        if time.monotonic() >= until:
+            die("the update of the tools does not end; close the app and start again")
+        time.sleep(pause)
 
 
 def _film_folder(a):
@@ -65,6 +79,8 @@ def run_command(a):
             kept.unlink(missing_ok=True)
     try:
         try:
+            if a.cmd in JOBS + ("cll",):        # the queue starts its jobs through here too
+                wait_for_tool_update()
             a.func(a)
         except (LockTimeout, JobScanError) as exc:
             die(str(exc))

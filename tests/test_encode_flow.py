@@ -334,6 +334,16 @@ class Check(Flow):
         self.assertIn("Forced and Default", text)
 
 
+    def test_an_encoder_updated_after_the_tests_is_said(self):
+        cfg = self.film()
+        (self.d / "tests").mkdir()
+        (self.d / "tests" / "crf_18.log").write_text("x265 [INFO]: HEVC encoder version 4.2+10-abc\n")
+        now = types.SimpleNamespace(stdout="", stderr="x265 [info]: HEVC encoder version 4.3+22+73-1e85ca6eb", returncode=0)
+        with mock.patch.object(workflow.subprocess, "run", return_value=now):
+            self.assertIn("4.2+10, now 4.3+22+73", workflow.encoder_changed(cfg, self.d)[0])
+            (self.d / "tests" / "crf_18.log").write_text("x265 [INFO]: HEVC encoder version 4.3+22+73-1e85ca6eb\n")
+            self.assertEqual(workflow.encoder_changed(cfg, self.d), [])
+
     def test_a_rate_from_the_command_line_is_kept_for_the_retry(self):
         self.film(crf=19.0)
         self.assertEqual(self.encode(crf="17.4"), 0)

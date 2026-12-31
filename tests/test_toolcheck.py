@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -11,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from engine import toolcheck  # noqa: E402
+from engine import cli, core, paths, toolcheck  # noqa: E402
 
 
 class Check(unittest.TestCase):
@@ -40,6 +43,22 @@ class Check(unittest.TestCase):
 
     def test_a_tool_without_a_check(self):
         self.assertEqual(toolcheck.check_tool("vs_nlq"), {"id": "vs_nlq", "ok": True, "tests": []})
+
+
+class DuringAnUpdate(unittest.TestCase):
+    def test_a_job_waits_until_the_tools_are_there_again(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(paths, "ENGINE_DIR", Path(tmp)):
+            cli.wait_for_tool_update()          # nothing is updated
+            out, checks = io.StringIO(), iter([True, True, False])
+            with mock.patch.object(cli, "lock_is_held", lambda p: next(checks)), contextlib.redirect_stdout(out):
+                cli.wait_for_tool_update(pause=0)
+            self.assertEqual(out.getvalue().count("updating the tools"), 1)
+            with core.file_lock(Path(tmp) / cli.UPDATE_LOCK), contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
+                cli.wait_for_tool_update(timeout=0, pause=0)
+
+    def test_the_file_is_the_one_the_app_locks(self):
+        rust = (ROOT / "app" / "src-tauri" / "src" / "deps.rs").read_text(encoding="utf-8")
+        self.assertIn('UPDATE_LOCK: &str = "%s"' % cli.UPDATE_LOCK, rust)
 
 
 if __name__ == "__main__":

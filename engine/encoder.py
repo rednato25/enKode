@@ -397,6 +397,12 @@ def now_text():
     return datetime.now().strftime("%Y-%m-%d %H:%M")
 
 
+def encoder_version(text):
+    """The build in an encoder log or in --version: "4.3+22+73" (x265), "3223+44" (x264); "" when it is not there."""
+    m = re.search(r"HEVC encoder version (\d[\d.+]*)|\bcore \d+ r(\d[\d+]*)|\bx264 0\.\d+\.(\d[\d+]*)", text or "")
+    return next((x.rstrip(".+") for x in m.groups() if x), "") if m else ""
+
+
 def finish_encode(cfg, d, out, log, expected=0, output=True):
     """Record a finished encoder run in encode.json; returns its statistics.
 
@@ -407,7 +413,7 @@ def finish_encode(cfg, d, out, log, expected=0, output=True):
     error = None
     if expected and got != expected:
         error = "the encoder wrote %s frames, the clip has %d" % (got or "an unknown number of", expected)
-    write_encode_state(d, finished=now_text(), stats=st, build_key=video_build_key(cfg), frames=got or None,
+    write_encode_state(d, finished=now_text(), stats=st, encoder=encoder_version(_read_log_window(log)), build_key=video_build_key(cfg), frames=got or None,
                        encoded=out.name, output=out.name if output and not error else None, error=error)
     if error:
         die("%s: not adding metadata and not muxing. %s was kept; see %s. film encode --force encodes again" % (

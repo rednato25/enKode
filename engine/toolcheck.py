@@ -18,6 +18,7 @@ from .core import run
 from .config import default_tune
 from .audio import TrackError, _convert_track, tool_problems
 from .encoder import encode_rc, x265_stats
+from .hdr import fit_active_area
 
 FRAMES = 48
 
@@ -136,7 +137,64 @@ def _truehdd(tmp):
         raise RuntimeError(problems[0])
 
 
+def _hevc(tmp):
+    """Two seconds of HDR10 to put metadata into."""
+    out = tmp / "clip.hevc"
+    r = run([paths.FFMPEG, "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=24", "-frames:v", str(FRAMES), "-pix_fmt", "yuv420p10le",
+             "-strict", "-1", tmp / "clip.y4m"])
+    if not r.returncode:
+        r = run([paths.X265, "--y4m", tmp / "clip.y4m", "--preset", "ultrafast", "--output-depth", "10", "--repeat-headers", "-o", out])
+    if r.returncode or not out.is_file():
+        raise RuntimeError(_said(r))
+    return out
+
+
+def _steps(*commands):
+    for command in commands:
+        r = run(command)
+        if r.returncode:
+            raise RuntimeError("%s: %s" % (command[1], _said(r)))
+
+
+def _dovi(tmp):
+    """The way of the metadata in an encode: active area, into the stream, out again, one for every frame."""
+    clip, rpu, made, back = _hevc(tmp), tmp / "a.rpu", tmp / "dv.hevc", tmp / "back.rpu"
+    (tmp / "generate.json").write_text(json.dumps({"cm_version": "V29", "length": FRAMES, "level6": {
+        "max_display_mastering_luminance": 1000, "min_display_mastering_luminance": 1, "max_content_light_level": 500,
+        "max_frame_average_light_level": 60}}))
+    (tmp / "bars.json").write_text(json.dumps({"active_area": {
+        "presets": [{"id": 0, "left": 0, "right": 0, "top": 40, "bottom": 40}], "edits": {"all": 0}}}))
+    _steps([paths.DOVI, "generate", "-j", tmp / "generate.json", "-o", tmp / "g.rpu"],
+           [paths.DOVI, "editor", "-i", tmp / "g.rpu", "-j", tmp / "bars.json", "-o", rpu])
+    fit_active_area({"video": {"crop": [0, 0, 0, 0], "width": 320, "height": 180}, "info": {"width": 640, "height": 360}}, rpu)
+    _steps([paths.DOVI, "inject-rpu", "-i", clip, "--rpu-in", rpu, "-o", made], [paths.DOVI, "extract-rpu", made, "-o", back])
+    said = run([paths.DOVI, "info", "-i", back, "-s"]).stdout or ""
+    for wanted in ("Frames: %d" % FRAMES, "Profile: 8", "top=20, bottom=20"):
+        if wanted not in said:
+            raise RuntimeError("the metadata came back without '%s'" % wanted)
+
+
+def _hdr10plus(tmp):
+    """HDR10+ into a stream and out again."""
+    clip, made, back = _hevc(tmp), tmp / "plus.hevc", tmp / "back.json"
+    frame = {"BezierCurveData": {"Anchors": [102, 205, 307, 410, 512, 614, 717, 819, 922], "KneePointX": 0, "KneePointY": 0},
+             "LuminanceParameters": {"AverageRGB": 100, "LuminanceDistributions": {
+                 "DistributionIndex": [1, 5, 10, 25, 50, 75, 90, 95, 99], "DistributionValues": [1, 2, 3, 4, 5, 6, 7, 8, 9]},
+                 "MaxScl": [1000, 1000, 1000]},
+             "NumberOfWindows": 1, "TargetedSystemDisplayMaximumLuminance": 400, "SceneId": 0}
+    (tmp / "plus.json").write_text(json.dumps({
+        "JSONInfo": {"HDR10plusProfile": "B", "Version": "1.0"},
+        "SceneInfo": [dict(frame, SceneFrameIndex=i, SequenceFrameIndex=i) for i in range(FRAMES)],
+        "SceneInfoSummary": {"SceneFirstFrameIndex": [0], "SceneFrameNumbers": [FRAMES]}, "ToolInfo": {"Tool": "enKode", "Version": "1"}}))
+    _steps([paths.HDR10P, "inject", "-i", clip, "-j", tmp / "plus.json", "-o", made], [paths.HDR10P, "extract", made, "-o", back])
+    frames = len(json.loads(back.read_text(encoding="utf-8")).get("SceneInfo") or [])
+    if frames != FRAMES:
+        raise RuntimeError("the metadata came back for %d of %d frames" % (frames, FRAMES))
+
+
 CHECKS = {
+    "dovi": (("Dolby Vision", _dovi),),
+    "hdr10plus": (("HDR10+", _hdr10plus),),
     "deew": (("DD+ 5.1", lambda t: _convert(t, "5.1(side)", 6, engine="deew", fmt="ddp", bitrate=1024)),
              ("AAC 2.0", lambda t: _convert(t, "stereo", 2, engine="deew", fmt="aac", bitrate=128)),
              ("truehdd fits", _truehdd)),

@@ -70,6 +70,7 @@ pub fn run() {
         })
         .manage(Mutex::new(vsview::VsviewCache::default()))
         .manage(tray::ExitRequests::default())
+        .manage(deps::ToolUpdateLock::default())
         .invoke_handler(tauri::generate_handler![
             tools::detect_environment,
             films::list_films,
@@ -121,6 +122,8 @@ pub fn run() {
             updater::check_app_update,
             updater::download_app_update,
             updater_install::install_app_update,
+            deps::begin_tool_update,
+            deps::end_tool_update,
             deps::install_tool_asset,
             deps::restore_tool_files,
             deps::write_tool_paths,

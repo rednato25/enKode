@@ -1,4 +1,4 @@
-import { installToolAsset, probeTools, restoreToolFiles, runFilmJson, updatePipTool, type ToolProbeResult } from "./bridge";
+import { beginToolUpdate, endToolUpdate, installToolAsset, probeTools, restoreToolFiles, runFilmJson, updatePipTool, type ToolProbeResult } from "./bridge";
 import { versionIsCurrent, type DependencyDefinition } from "./dependencies";
 import {
   currentLabel,
@@ -13,6 +13,7 @@ import {
   type UpdateState,
 } from "./dependencyUpdates";
 import { errorText } from "./errors";
+import { isUntested } from "./testedTools";
 import { joinPath } from "./platform";
 import type { BridgeSettings } from "./settings";
 import type { ToolVersionMap } from "./toolPaths";
@@ -25,6 +26,18 @@ export interface ToolUpdate {
   latest: string;
   /** Only the download page is known. */
   manual: boolean;
+  /** Newer than the version enKode was last tested with. */
+  untested?: boolean;
+}
+
+/** Replaces and tests tools while no job can start with them. */
+export async function withToolsLocked<T>(settings: BridgeSettings, run: () => Promise<T>): Promise<T> {
+  await beginToolUpdate(settings.filmPy, settings.workDir);
+  try {
+    return await run();
+  } finally {
+    await endToolUpdate();
+  }
 }
 
 /** What an update replaced, for Undo. */
@@ -105,7 +118,7 @@ export function pendingUpdates(
   const found = statuses.flatMap(({ def, ok }) => {
     const state = states[def.id];
     if (!ok || state?.status !== "available" || skipped[def.id] === state.latest) return [];
-    return [{ id: def.id, name: def.name, current: state.current, latest: latestLabel(def, state.latest), manual: state.manual }];
+    return [{ id: def.id, name: def.name, current: state.current, latest: latestLabel(def, state.latest), manual: state.manual, untested: isUntested(def.id, state.latest) }];
   });
   return inUpdateOrder(found);
 }
@@ -127,16 +140,19 @@ interface ToolCheck {
   tests: { name: string; ok: boolean; error: string }[];
 }
 
-/** Why the installed tool does not do its job, or null. */
-async function failedTest(def: DependencyDefinition, context: InstallContext): Promise<string | null> {
+/** Why the installed tool does not do its job, or null; `tested` is false when there is no test for it. */
+async function failedTest(
+  def: DependencyDefinition,
+  context: InstallContext,
+): Promise<{ problem: string | null; tested: boolean }> {
   const { settings, canTest, syncPaths, onStep } = context;
   await syncPaths?.();
-  if (!canTest) return null;
+  if (!canTest) return { problem: null, tested: false };
   onStep("Testing it…");
   const [result] = await runFilmJson<ToolCheck[]>(settings.python, settings.filmPy, ["tool-check", def.id, "--json"]);
-  if (!result || result.ok) return null;
+  if (!result || result.ok) return { problem: null, tested: Boolean(result?.tests.length) };
   const failed = result.tests.find((test) => !test.ok);
-  return failed ? `${failed.name}: ${failed.error}` : "it does not work";
+  return { problem: failed ? `${failed.name}: ${failed.error}` : "it does not work", tested: true };
 }
 
 /** Brings back what the last update replaced. */
@@ -164,7 +180,7 @@ export async function installUpdate(
   status: DependencyStatus,
   tracked: string | undefined,
   context: InstallContext,
-): Promise<{ version: string; previous: PreviousTool | null }> {
+): Promise<{ version: string; previous: PreviousTool | null; tested: boolean }> {
   const { def } = status;
   const { update } = def;
   if (!update) throw new Error("This tool has no automatic update recipe.");
@@ -195,8 +211,11 @@ export async function installUpdate(
   }
   const canUndo = status.ok && (files.length > 0 || Boolean(before));
   const previous = canUndo ? { version: before || "the version before", files } : null;
-  const problem = await failedTest(def, context).catch((caught: unknown) => errorText(caught));
-  if (!problem) return { version, previous };
+  const { problem, tested } = await failedTest(def, context).catch((caught: unknown) => ({
+    problem: errorText(caught),
+    tested: true,
+  }));
+  if (!problem) return { version, previous, tested };
   if (!previous) throw new Error(`${version} was installed, but its test failed (${problem}).`);
   context.onStep("Putting the old version back…");
   await undoUpdate(def, previous, context.settings);

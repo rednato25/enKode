@@ -127,11 +127,12 @@ class JobScanError(RuntimeError):
 
 
 def _windows_job_rows():
-    ps = ("Get-CimInstance Win32_Process -Filter \"Name='python.exe' OR Name='pythonw.exe' OR Name='x265.exe' OR Name='x264.exe'\" "
+    ps = ("[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); "      # else a folder with \u0219 or \u021b matches no job
+          "Get-CimInstance Win32_Process -Filter \"Name='python.exe' OR Name='pythonw.exe' OR Name='x265.exe' OR Name='x264.exe'\" "
           "| ForEach-Object { \"$($_.ProcessId)`t$($_.Name)`t$($_.CommandLine)\" }")
     try:
         r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True,
-                           errors="replace", timeout=90)
+                           encoding="utf-8", errors="replace", timeout=90)
     except (OSError, subprocess.SubprocessError) as exc:
         raise JobScanError("can't read the process list: %s" % exc)
     rows = []

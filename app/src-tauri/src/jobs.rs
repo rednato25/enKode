@@ -257,6 +257,17 @@ fn native_jobs_sync(work_dir: &str, film_py: &str) -> Vec<NativeJob> {
     jobs
 }
 
+/// What runs with the tools now, in words; an encoder counts whoever started it.
+pub fn running_job(work_dir: &str, film_py: &str) -> Option<String> {
+    let job = native_jobs_sync(work_dir, film_py).into_iter().next()?;
+    let what = if job.action.is_empty() { job.name } else { job.action };
+    Some(if job.folder.is_empty() {
+        what
+    } else {
+        format!("{what} of {}", job.folder)
+    })
+}
+
 #[tauri::command]
 pub async fn native_jobs(
     work_dir: String,

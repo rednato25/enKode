@@ -558,6 +558,15 @@ export interface ToolInstallRequest {
   testArgs?: string[];
 }
 
+/** Keeps jobs from starting while tools are replaced; an error when one runs now. */
+export async function beginToolUpdate(filmPy: string, workDir: string): Promise<void> {
+  await invoke("begin_tool_update", { filmPy, workDir });
+}
+
+export async function endToolUpdate(): Promise<void> {
+  await invoke("end_tool_update");
+}
+
 /** Swaps each tool with the version the last update replaced. */
 export async function restoreToolFiles(paths: string[]): Promise<void> {
   await invoke("restore_tool_files", { paths });
