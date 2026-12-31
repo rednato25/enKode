@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -57,11 +58,35 @@ class Trial(unittest.TestCase):
         problem, _warnings = mux.trial_mux(self.cfg, self.d)
         self.assertIn("chapters", problem.lower())
 
-    def test_a_missing_subtitle_is_a_warning_as_in_the_mux(self) -> None:
+    def test_a_missing_subtitle_stops_as_in_the_mux(self) -> None:
         (self.d / "subs" / "film.en.srt").unlink()
-        problem, warnings = mux.trial_mux(self.cfg, self.d)
-        self.assertIsNone(problem)
-        self.assertIn("subtitle file is missing", warnings[0])
+        self.assertIn("subtitle file is missing", mux.trial_mux(self.cfg, self.d)[0])
+        self.cfg["subs"][0]["enabled"] = False
+        self.assertEqual(mux.trial_mux(self.cfg, self.d), (None, []))
+
+    def test_flags_and_letters_reach_the_file(self) -> None:
+        """An old Romanian code page and a source track that is wrongly marked forced, through the real mkvmerge."""
+        old = self.d / "subs" / "film.ro.srt"
+        old.write_bytes(SRT.replace("Hello", "\u015fi \u0163ar\u0103").encode("cp1250"))
+        self.cfg["subs"].append({"file": "subs/film.ro.srt", "lang": "rum", "name": "Romanian", "default": False, "forced": False})
+        source = Path(self.cfg["source"])
+        marked = source.with_name("marked.mkv")
+        run([paths.MKVMERGE, "-q", "-o", marked, "--forced-display-flag", "0:1", source, "--forced-display-flag", "0:1", self.d / "subs" / "film.en.srt"])
+        meta = subs.source_mkv_meta(marked)[1]
+        self.assertTrue(meta[0]["forced"])
+        self.cfg.update(source=str(marked))
+        self.cfg["subs"].append({"src_id": meta[0]["id"], "lang": "fre", "name": "French", "default": False, "forced": False})
+        sound = self.d / "sound.flac"
+        run([paths.FFMPEG, "-v", "error", "-f", "lavfi", "-i", "anullsrc=d=1", sound])
+        ready = [dict(self.cfg["audio"][0], file="sound.flac", default=False)]
+        out = self.d / "out.mkv"
+        args = mux._mux_args(self.cfg, self.d, types.SimpleNamespace(no_ask=True, pgs=None, title="T"), source, None, ready, meta, out)[0]
+        self.assertLess(mux.run_mux_progress(args)[0], 2)
+        tracks = json.loads(run([paths.MKVMERGE, "-J", out]).stdout)["tracks"]
+        self.assertEqual([t["properties"]["default_track"] for t in tracks], [True, True, True, False, False])     # one of the audio always
+        self.assertFalse(any(t["properties"]["forced_track"] for t in tracks))
+        text = run([paths.FFMPEG, "-v", "error", "-i", out, "-map", "0:s:1", "-f", "srt", "-"]).stdout
+        self.assertIn("\u0163ar\u0103", text)
 
     def test_source_subtitles_are_not_read_from_the_whole_source(self) -> None:
         source = Path(self.d).parent / "source-with-subs.mkv"

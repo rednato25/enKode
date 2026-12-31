@@ -122,12 +122,42 @@ class AudioRun(unittest.TestCase):
                 self.assertFalse((self.d / "audio" / "01.ec3").exists())
 
     def test_downmix_and_atmos_expectations(self):
-        for e, channels in ((track(0, channels=7, downmix="6"), 6), (track(0, channels=8, fmt="ddp-atmos"), 8),
+        for e, channels in ((track(0, channels=8, downmix="6"), 6), (track(0, channels=8, fmt="ddp-atmos"), 8),
                             (track(0, channels=1, fmt="ddp"), 1)):
             with self.subTest(e=e["fmt"], channels=channels):
                 self.probed = {"codec_name": "eac3", "channels": channels, "profile": "Dolby Digital Plus + Dolby Atmos"}
                 self.save(e)
                 self.assertEqual(self.run_audio(), 0, self.out)
+
+    def command(self, **kw):
+        """The deew command of a track; what ran before it is in self.commands."""
+        self.commands.clear()
+        self.save(track(0, **kw))
+        self.run_audio()
+        return self.commands[-1]
+
+    def test_the_mode_of_deew_follows_the_track_not_the_first_plan(self):
+        # changed by hand from DD+ to DD+ Atmos: without the mode deew makes 5.1 of 7.1
+        for kw, want in ((dict(channels=8, fmt="ddp-atmos"), ["--ddp-atmos-mode", "bluray"]), (dict(channels=8), ["--ddp-mode", "bluray"]),
+                         (dict(channels=8, fmt="ddp-atmos", extra=["--ddp-mode", "bluray"]), ["--ddp-atmos-mode", "bluray"]),
+                         (dict(channels=6, fmt="ddp-atmos"), ["--ddp-atmos-mode", "streaming"]),
+                         (dict(channels=6, extra=["--ddp-mode", "bluray"]), []), (dict(channels=8, downmix="6"), [])):
+            with self.subTest(kw):
+                cmd = self.command(**kw)
+                at = cmd.index("-b") + 2
+                self.assertEqual([x for x in cmd[at:at + 2] if x.startswith("--") or x in ("bluray", "streaming")], want)
+                self.assertEqual(sum(x.startswith("--ddp") for x in cmd), len(want) // 2)
+
+    def test_6_1_is_folded_before_deew_and_a_hole_is_filled(self):
+        with mock.patch.object(audio, "_surround_ex", return_value=",pan=X"):
+            cmd = self.command(channels=7, downmix="6")
+        self.assertIn(audio.KEEP_TIME + ",pan=X", self.commands[0])
+        self.assertTrue(cmd[cmd.index("-i") + 1].endswith(".rf64.wav"))
+        self.assertNotIn("-dm", cmd)
+        with mock.patch.object(audio, "holes", return_value=0.4):
+            cmd = self.command()
+        self.assertEqual((len(self.commands), cmd[cmd.index("-ti") + 1]), (2, "0"))
+        self.assertEqual(len([self.command(), *self.commands]), 2)         # nothing before deew otherwise
 
     def test_one_bad_track_does_not_lose_the_good_ones(self):
         self.save(track(0), track(1), track(2))
@@ -194,7 +224,11 @@ class AudioRun(unittest.TestCase):
         self.save(track(0, "flac", fmt="flac", bitrate=0))
         self.assertEqual(self.run_audio(), 0, self.out)
         self.assertEqual([p.name for p in (self.d / "audio").iterdir()], ["01.flac"])
-        self.assertIn("aresample=osf=s16:dither_method=triangular", self.commands[0])
+        filters = self.commands[0][self.commands[0].index("-af") + 1]
+        self.assertEqual(filters, audio.KEEP_TIME + ":osf=s16:dither_method=triangular")
+        self.save(track(0, "flac", fmt="flac", bitrate=0, bits=16))
+        self.run_audio()
+        self.assertNotIn("dither", " ".join(self.commands[-2]))
         self.probed = {"codec_name": "dts", "channels": 6}
         self.save(track(0, "copy", fmt="", bitrate=0))
         self.assertEqual(self.run_audio(), 0, self.out)
@@ -258,6 +292,22 @@ class SourceTrack(unittest.TestCase):
         with mock.patch.object(audio, "run", return_value=types.SimpleNamespace(stdout=json.dumps(payload))):
             st, seconds = audio._source_track("src.m2ts", 1)
         self.assertEqual((st["codec_name"], seconds), ("dts", 9437.514667))
+
+
+class Holes(unittest.TestCase):
+    def missing(self, codec="ac3", frames=1000, seconds=32.0, rate="48000", app="mkvmerge v104.0"):
+        tags = {"DURATION-eng": "00:00:%012.9f" % seconds, "NUMBER_OF_FRAMES-eng": str(frames), "_STATISTICS_WRITING_APP-eng": app}
+        payload = {"streams": [{"codec_name": codec, "sample_rate": rate, "tags": tags}]}
+        with mock.patch.object(audio, "run", return_value=types.SimpleNamespace(stdout=json.dumps(payload))):
+            return round(audio.holes("src.mkv", 0), 3)
+
+    def test_length_against_frames(self):
+        self.assertEqual(self.missing(), 0)
+        self.assertEqual(self.missing(seconds=32.4), 0.4)
+        self.assertEqual(self.missing("truehd", 1200 * 10, 10.2), 0.2)
+        self.assertEqual(self.missing("dts", 3000, 32.03), 0)        # less than a frame or two is rounding
+        for kw in (dict(codec="flac"), dict(rate="44100"), dict(app="Lavf")):
+            self.assertEqual(self.missing(seconds=40, **kw), 0)
 
 
 class ProbeMedia(unittest.TestCase):

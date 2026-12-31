@@ -96,15 +96,24 @@ def discover_subs(d):
     # Mux order is the visible track order. English stays first; the rest sort by
     # displayed Name, not by language code or filename suffix (de vs en-GB).
     out.sort(key=subtitle_sort_key)
-    # default: the first eng track that is not SDH
-    if out:
-        for s in out:
-            if language_base_code(s["lang"]) == "eng" and not s["name"].endswith("SDH"):
-                s["default"] = True
-                break
-        else:
-            out[0]["default"] = True
     return out
+
+
+def choose_default_sub(cfg, subs):
+    """Leave at most one Default subtitle, and give a film without English sound its English one.
+
+    The trackers want English on by default when neither the original nor a dub is English, and every other track off."""
+    used = [s for s in subs if s.get("enabled", True)]
+    chosen = [s for s in used if s.get("default")]
+    keep = next((s for s in chosen if subtitle_is_english(s)), chosen[0] if chosen else None)
+    spoken = [language_base_code(e.get("lang") or "") for e in cfg.get("audio") or []
+              if e.get("engine") != "skip" and not e.get("commentary")]
+    if keep is None and spoken and not {"eng", "mul", "und", ""} & set(spoken):
+        english = [s for s in used if subtitle_is_english(s) and not s.get("forced")]
+        keep = next((s for s in english if not _split_sub_markers(s.get("name"))[1]), english[0] if english else None)
+    for s in subs:
+        s["default"] = s is keep
+    return subs
 
 
 def source_mkv_meta(src):
@@ -319,6 +328,7 @@ def cmd_subs_source(a):
     cfg.pop("subs_removed", None)
     cfg["subs"] = src_new + files_old
     cfg["subs"].sort(key=subtitle_sort_key)
+    choose_default_sub(cfg, cfg["subs"])
     save_film(cfg, d)
     print('source subs: %d text + %d PGS (%d checked)%s' % (
         sum(1 for x in src_new if x.get("codec") != "PGS"), sum(1 for x in src_new if x.get("codec") == "PGS"),
@@ -356,6 +366,7 @@ def cmd_subs_discover(a):
     cfg.pop("subs_removed", None)
     cfg["subs"] = keep + files
     cfg["subs"].sort(key=subtitle_sort_key)
+    choose_default_sub(cfg, cfg["subs"])
     save_film(cfg, d)
     print('subs: %d from source + %d from subs\\' % (len(keep), len(files)))
     for i, s in enumerate(cfg["subs"]):

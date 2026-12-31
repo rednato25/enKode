@@ -61,7 +61,9 @@ class Layouts(unittest.TestCase):
         def plan(channels, layout):
             a = {"codec_name": "dts", "profile": "DTS-HD MA", "channels": channels, "channel_layout": layout, "tags": {}}
             return audio.audio_plan(a, [a], "transparent", audio.AUDIO_DEFAULTS_BUILTIN)
-        self.assertEqual([plan(7, "6.1")[k] for k in ("engine", "bitrate", "suffix")], ["shim", 1536, "DDP6.1"])
+        self.assertEqual([plan(7, "6.1")[k] for k in ("engine", "bitrate", "suffix")], ["deew", 1024, "DDP5.1"])
+        self.assertEqual(plan(7, "6.1")["downmix"], "6")
+        self.assertEqual([plan(c, x)["bitrate"] for c, x in ((3, "3.0"), (4, "4.0"), (6, "5.1(side)"), (8, "7.1"))], [320, 448, 1024, 1536])
         self.assertEqual([plan(7, "7.0")[k] for k in ("engine", "bitrate", "suffix")], ["deew", 1536, "DDP7.0"])
 
 
@@ -74,18 +76,75 @@ class Commentary(unittest.TestCase):
     def entries(self, *streams):
         return audio.build_audio_entries(list(streams), "transparent", audio.AUDIO_DEFAULTS_BUILTIN)[0]
 
-    def test_every_commentary_is_converted(self):
-        # the house rule: a commentary is small, also when its source is lossy already
-        main = stream("dts", 6, profile="DTS-HD MA", default=1)
-        for codec, profile in (("ac3", ""), ("aac", "LC"), ("dts", "DTS"), ("flac", ""), ("dts", "DTS-HD MA")):
-            for channels, fmt in ((1, "ddp"), (2, "aac"), (6, "ddp")):
+    def second(self, *args, **kw):
+        e = self.entries(stream("dts", 6, profile="DTS-HD MA", default=1), stream(*args, **kw))[1]
+        self.assertTrue(e["commentary"])
+        return e["engine"], e["fmt"], e["bitrate"]
+
+    def test_a_lossy_commentary_stays_and_a_lossless_one_becomes_small(self):
+        # PTP and BLU; DTS and Opus are nothing a commentary may stay in, but above stereo the rules of main audio count
+        title, small = "Commentary by the director / x", {1: ("deew", "ddp", 192), 2: ("deew", "aac", 160)}
+        for codec, profile, kept in (("ac3", "", True), ("eac3", "", True), ("aac", "LC", True), ("dts", "DTS", False), ("opus", "", False),
+                                     ("flac", "", False), ("dts", "DTS-HD MA", False)):
+            for channels in (1, 2):
                 with self.subTest(codec=codec, profile=profile, channels=channels):
-                    e = self.entries(main, stream(codec, channels, "Commentary by the director / x", profile))[1]
-                    self.assertEqual((e["engine"], e["fmt"], e["commentary"]), ("deew", fmt, True))
+                    self.assertEqual(self.second(codec, channels, title, profile), ("copy", "", 0) if kept else small[channels])
+        self.assertEqual(self.second("ac3", 6, title), ("copy", "", 0))
+        self.assertEqual(self.second("flac", 6, title), ("deew", "ddp", 1024))
+
+    def test_an_isolated_score_is_no_aac_and_audio_description_is_left_out(self):
+        for title in ("Isolated Score", "Isolated Music & Effects", "Music and Effects", "M&E"):
+            self.assertEqual(self.second("flac", 2, title), ("deew", "ddp", 256))
+        for kw in (dict(title="English Audio Description"), dict(title="Descriptive Audio"), dict(visual_impaired=1)):
+            self.assertEqual(self.second("ac3", 2, **kw)[0], "skip")
 
     def test_the_flag_of_the_source_marks_a_commentary(self):
         e = self.entries(stream(default=1), stream(title="With John Doe", comment=1))[1]
         self.assertEqual((e["commentary"], e["mkv_name"], e["fmt"]), (True, "With John Doe", "aac"))
+
+
+class Compatibility(unittest.TestCase):
+    """The AC-3 beside a TrueHD is left out; another AC-3 in the same language is not."""
+
+    def engines(self, *streams, **defaults):
+        return [e["engine"] for e in audio.build_audio_entries(list(streams), "transparent", dict(audio.AUDIO_DEFAULTS_BUILTIN, **defaults))[0]]
+
+    def test_only_the_core_is_left_out(self):
+        truehd = stream("truehd", 8, default=1)
+        core, other = stream("ac3", 6), stream("ac3", 2)
+        self.assertEqual(self.engines(truehd, core, other), ["deew", "skip", "copy"])
+        self.assertEqual(self.engines(truehd, stream("ac3", 6, "Original Theatrical Mix")), ["deew", "copy"])
+        self.assertEqual(self.engines(truehd, stream("dts", 6, profile="DTS"), stream("ac3", 6, "Compatibility Track / Dolby Digital")),
+                         ["deew", "copy", "skip"])
+        self.assertEqual(self.engines(truehd, stream("ac3", 6, lang="fre")), ["deew", "copy"])
+
+    def test_a_truehd_that_stays_keeps_its_core(self):
+        self.assertEqual(self.engines(stream("truehd", 8), stream("ac3", 6), main_surround_engine="copy"), ["copy", "copy"])
+
+
+class Rules(unittest.TestCase):
+    def said(self, **kw):
+        e = dict({"track": 0, "engine": "copy", "fmt": "", "src": "DD", "channels": 2, "bits": 16, "default": True}, **kw)
+        errs, warns = audio.tracker_problems({"audio": [e]})
+        return " | ".join(errs), " | ".join(warns)
+
+    def test_a_planned_track_the_trackers_refuse(self):
+        self.assertEqual(self.said(), ("", ""))
+        self.assertIn("LPCM", self.said(src="LPCM")[0])
+        self.assertIn("mono", self.said(engine="deew", fmt="aac", channels=1)[0])
+        for kw, word in ((dict(src="TrueHD", channels=8), "lossless with 8"), (dict(engine="flac", src="FLAC", channels=6), "lossless with 6"),
+                         (dict(engine="flac", src="FLAC", commentary=True), "secondary"), (dict(src="DTS-HD MA"), "should be FLAC"),
+                         (dict(src="FLAC", bits=24), "16-bit"), (dict(src="OPUS"), "BLU"), (dict(src="DTS-HD HR", channels=6), "DTS-HD HR"),
+                         (dict(engine="deew", fmt="ddp", src="TrueHD Atmos", channels=8, bitrate=1536), "loses its Atmos"),
+                         (dict(engine="deew", fmt="ddp", src="TrueHD", channels=8, bitrate=1664), "PTP")):
+            with self.subTest(word):
+                self.assertIn(word, self.said(**kw)[1])
+        self.assertEqual(self.said(engine="deew", fmt="ddp-atmos", src="DTS:X", channels=8, bitrate=1536), ("", ""))
+
+    def test_dts_hd_hr_never_becomes_flac(self):
+        for channels, rate in ((1, 224), (2, 256), (6, 1024)):
+            e = audio.build_audio_entries([stream("dts", channels, profile="DTS-HD HRA")], "transparent", audio.AUDIO_DEFAULTS_BUILTIN)[0][0]
+            self.assertEqual((e["fmt"], e["bitrate"]), ("ddp", rate))
 
 
 class Atmos(unittest.TestCase):

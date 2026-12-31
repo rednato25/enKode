@@ -10,10 +10,11 @@ from pathlib import Path
 
 from . import paths
 from .core import _fmt_size, _read_json, _spawn_kwargs, die
-from .audio import dee_problems, extra_dubs, layout_problems, main_track, name_audio_problem, tool_problems
+from .audio import dee_problems, extra_dubs, layout_problems, main_track, name_audio_problem, tool_problems, tracker_problems
 from .indexing import prepare, sees_whole_film, uses_ffms2
 from .probe import chapter_times, odd_pixels, refresh_qpfile
-from .langs import known_language_tag, language_name
+from .langs import known_language_tag, language_base_code, language_name
+from .subs import subtitle_is_english
 from .subsync import language_code_problems
 from .config import (
     DEINTERLACE, MASTER_DISPLAY, TIER_GROUP, cll_mode, deinterlace, film_rc, film_tier, film_tune, fps_float, fps_ratio, group_fits, group_names, load_film,
@@ -152,6 +153,24 @@ def length_problem(cfg, frames):
                 float(said), frames, fps_float(cfg), made))
 
 
+def subtitle_notes(cfg):
+    """Flags of the included subtitles that the trackers want otherwise."""
+    used, out = [s for s in cfg.get("subs") or [] if s.get("enabled", True)], []
+    on = [s for s in used if s.get("default")]
+    label = lambda s: s.get("name") or s.get("file") or "track"
+    if len(on) > 1:
+        out.append("%d subtitles are Default (%s): only one should be" % (len(on), ", ".join(map(label, on))))
+    out += ["subtitle '%s' is Forced and Default: forced subtitles should not be Default" % label(s) for s in on if s.get("forced")]
+    spoken = {language_base_code(e.get("lang") or "") for e in cfg.get("audio") or [] if e.get("engine") != "skip" and not e.get("commentary")}
+    if used and spoken and not spoken & {"eng", "mul", "und", ""}:
+        english = [s for s in used if subtitle_is_english(s) and not s.get("forced")]
+        if not english:
+            out.append("no English subtitle in a film without English sound: BLU and LST require one")
+        elif not any(s.get("default") for s in english):
+            out.append("the English subtitle is not Default, as it should be in a film without English sound")
+    return out
+
+
 def crop_warnings(cfg):
     """What the measured picture (film.json -> crop_scan) says about the crop of the film."""
     v, scan = cfg.get("video") or {}, cfg.get("crop_scan") or {}
@@ -286,6 +305,9 @@ def film_check(cfg, d, resume=None):
     if full:
         errs.append(full)
     errs += layout_problems(cfg) + dee_problems(cfg) + aq_problems(cfg)
+    wrong, odd = tracker_problems(cfg)
+    errs += wrong
+    warns += odd + subtitle_notes(cfg)
     dubs = extra_dubs(cfg.get("audio"))
     if dubs:
         warns.append("extra dub: %s. Usual set: original language, one English dub, commentaries. Leave it out on the Audio page" % ", ".join(

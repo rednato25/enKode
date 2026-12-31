@@ -28,6 +28,7 @@ def audio(
     bitrate: int = 0,
     fmt: str | None = None,
     downmix: str = "",
+    channels: int = 0,
 ) -> dict:
     entry = {
         "engine": engine,
@@ -39,6 +40,7 @@ def audio(
         "commentary": commentary,
         "bitrate": bitrate,
         "downmix": downmix,
+        "channels": channels,
     }
     return entry
 
@@ -231,17 +233,17 @@ class AudioDescriptionRules(unittest.TestCase):
             ),
             (
                 audio(
-                    engine="deew", fmt="ddp", src="TrueHD Atmos", label="7.1", bits=24,
+                    engine="deew", fmt="ddp-atmos", src="TrueHD Atmos", label="7.1", bits=24,
                     bitrate=1536, action="DD+ 7.1 Atmos 1536",
                 ),
                 "AUDIO 1 was converted to DD+ 7.1 Atmos at 1536 kb/s from TrueHD Atmos 7.1.",
             ),
             (
                 audio(
-                    engine="deew", fmt="ddp", src="DTS-HD MA", label="7.1", bits=24,
-                    bitrate=1536, action="DD+ 7.1 Atmos 1536", downmix="5.1",
+                    engine="deew", fmt="ddp", src="DTS-HD MA", label="7.1", bits=24, channels=8,
+                    bitrate=1024, action="DD+ 7.1 Atmos 1536", downmix="6",
                 ),
-                "AUDIO 1 was downmixed and converted to DD+ 7.1 Atmos at 1536 kb/s from DTS-HD MA 7.1.",
+                "AUDIO 1 was downmixed and converted to DD+ 5.1 at 1024 kb/s from DTS-HD MA 7.1.",
             ),
             (
                 audio(

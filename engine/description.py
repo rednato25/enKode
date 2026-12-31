@@ -9,13 +9,14 @@ from pathlib import Path
 from . import paths
 from .core import _read_json
 from .probe import source_video_kbps, title_from_name
+from .audio import made_label
 from .vpy import bake_method
 from .encoder import x265_stats
 from .hdr import dovi_summary
 from .charts import source_packet_kbps
 from .proofs import is_proof_title
 
-_FMT_OUT = {"ddp": "DD+", "flac": "FLAC", "aac": "AAC"}
+_FMT_OUT = {"ddp": "DD+", "ddp-atmos": "DD+", "flac": "FLAC", "aac": "AAC"}
 _BBCode_TAG = re.compile(r"(\[[^\[\]\n]*\])")
 
 
@@ -167,9 +168,9 @@ def audio_note_groups(cfg):
                 clause = "stayed untouched (%s %s)" % (src, lab)
         else:
             tgt = _FMT_OUT.get(a.get("fmt") or eng, (a.get("fmt") or eng).upper())
-            extra = " Atmos" if "atmos" in act else ""
+            extra = " Atmos" if "atmos" in (a.get("fmt") or "") else ""      # the action is the first plan, not what was made
             dm = "downmixed and " if a.get("downmix") else ""
-            clause = "was %sconverted to %s %s%s at %d kb/s from %s %s" % (dm, tgt, lab, extra, br, src, lab)
+            clause = "was %sconverted to %s %s%s at %d kb/s from %s %s" % (dm, tgt, made_label(a), extra, br, src, lab)
         if added:
             tail = clause[4:] if clause.startswith("was ") else clause
             clause = "was added from another version (%s) and %s" % (origin or "another file", tail)

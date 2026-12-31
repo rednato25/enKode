@@ -39,6 +39,8 @@ def get_objects(a):
         return "Atmos"
     if a.get("codec_name") == "dts" and "DTS:X" in p:
         return "DTS:X"
+    if a.get("codec_name") == "eac3" and "Atmos" in p:
+        return "Atmos"
     return ""
 
 
@@ -62,7 +64,7 @@ def get_src_name(a):
     if c == "ac3":
         return "DD"
     if c == "eac3":
-        return "DD+"
+        return "DD+ Atmos" if "Atmos" in p else "DD+"
     return c.upper()
 
 
@@ -76,10 +78,22 @@ def is_lossless(a):
     return False
 
 
+def is_description(a):
+    """Audio for the visually impaired, which the trackers do not take."""
+    return (int((a.get("disposition") or {}).get("visual_impaired") or 0) == 1 or
+            bool(re.search(r"descriptive|audio description|described video|visually impaired", str(a_tags(a).get("title") or ""), re.I)))
+
+
+def is_isolated(a):
+    """An isolated score, or music and effects: no commentary, but no main audio either."""
+    return bool(re.search(r"\bisolated\b|music\s*(?:and|&|\+)\s*effects|\bM&E\b|\bmusic[- ]only\b", str(a_tags(a).get("title") or ""), re.I))
+
+
 def is_commentary(a):
-    if int((a.get("disposition") or {}).get("comment") or 0) == 1:
+    """Every secondary track: commentaries, interviews, isolated scores, audio description."""
+    if int((a.get("disposition") or {}).get("comment") or 0) == 1 or is_isolated(a) or is_description(a):
         return True
-    return bool(re.search(r"commentary|interview|isolated|descriptive|audio description", str(a_tags(a).get("title") or ""), re.I))
+    return bool(re.search(r"commentary|interview", str(a_tags(a).get("title") or ""), re.I))
 
 
 def commentary_name(a):
@@ -279,8 +293,14 @@ AUDIO_DEFAULTS_BUILTIN = {
     "main_stereo_engine": "flac",
     "main_surround_engine": "dee",
     "object_audio": "atmos",
-    "commentary_aac": 128,
+    "commentary_aac": 160,
 }
+
+# DD+ rates the trackers name for layouts and tracks that have no setting of their own (PTP audio sheet, BLU guidelines).
+NARROW_RATES = {3: 320, 4: 448}         # 2.1 / 3.0, and 3.1 / 4.0
+SECONDARY_RATES = {1: 192, 2: 256}      # secondary mono, isolated score in stereo
+HR_RATES = {1: 224, 2: 256}             # DTS-HD HR is lossy, so its mono and stereo never become FLAC
+KEPT_SECONDARY = {"ac3", "eac3", "aac", "mp2", "mp3"}       # lossy secondary tracks that stay as they are
 
 AUDIO_DEFAULT_LIMITS = {
     "main_7_1": (32, 1536),
@@ -306,14 +326,15 @@ COPY_AUDIO_TAGS = {
 }
 
 
+LOSSY_AUDIO_TAGS = {"DD+": "DDP", "DD+ Atmos": "DDP"}       # the others are their own tag: DD, DTS, AAC, OPUS
+
+
 def copy_audio_suffix(a):
     src = get_src_name(a)
-    tag = COPY_AUDIO_TAGS.get(src, re.sub(r"[^A-Za-z0-9]", "", src).upper())
-    label = ch_label(a)
-    return "%s%s%s" % (tag, label, ".Atmos" if src == "TrueHD Atmos" else "")
+    tag = COPY_AUDIO_TAGS.get(src) or LOSSY_AUDIO_TAGS.get(src) or re.sub(r"[^A-Za-z0-9]", "", src).upper()
+    return "%s%s%s" % (tag, ch_label(a), ".Atmos" if "Atmos" in src else "")
 
 
-LOSSY_AUDIO_TAGS = {"DD+": "DDP"}       # the others are their own tag: DD, DTS, AAC, OPUS
 KNOWN_AUDIO = LOSSY | PCM | {"truehd", "mlp", "flac", "dts"}
 
 
@@ -325,6 +346,15 @@ def _source_tags(src, label):
     return [tag + label for tag in tags]
 
 
+def made_label(e):
+    """The channels of a planned track after its conversion: "5.1" for a 7.1 with downmix 6."""
+    label, channels = str(e.get("label") or ""), int(e.get("channels") or 0)
+    if e.get("layout"):
+        label = str(e["layout"]).split("-")[0]
+    limit = min(int(float(e.get("downmix") or 99)), 6 if e.get("fmt") == "dd" else 99)
+    return ch_label({"channels": min(channels, limit)}) if channels > limit or channels == 6 else label
+
+
 def audio_name_tags(track):
     """The audio tags a release name may have for a track; [] when nothing is known about it.
 
@@ -334,7 +364,7 @@ def audio_name_tags(track):
             return []
         by_count = ch_label({"channels": track.get("channels")})
         return list(dict.fromkeys(_source_tags(get_src_name(track), ch_label(track)) + _source_tags(get_src_name(track), by_count)))
-    engine, label, channels = track.get("engine"), str(track.get("label") or ""), int(track.get("channels") or 0)
+    engine, label = track.get("engine"), str(track.get("label") or "")
     if engine == "copy":
         return _source_tags(str(track.get("src") or ""), label) if track.get("src") else []
     if engine == "flac":
@@ -342,12 +372,7 @@ def audio_name_tags(track):
     base = {"ddp": "DDP", "ddp-atmos": "DDP", "dd": "DD", "aac": "AAC"}.get(track.get("fmt"))
     if engine not in ("deew", "shim") or not base:
         return []
-    if track.get("layout"):
-        label = str(track["layout"]).split("-")[0]
-    limit = min(int(float(track.get("downmix") or 99)), 6 if base == "DD" else 99)
-    if channels > limit or channels == 6:
-        label = ch_label({"channels": min(channels, limit)})
-    return [base + label]
+    return [base + made_label(track)]
 
 
 def main_track(tracks):
@@ -496,6 +521,20 @@ def cmd_audio_defaults(a):
     print("Commentary AAC: %d" % payload["commentary_aac"])
 
 
+def is_truehd_core(a, all_aud):
+    """Is this AC-3 the compatibility track of the TrueHD before it? Another mix or a commentary in the same language is
+    not: it has other channels, stands elsewhere or has a title of its own."""
+    title = str(a_tags(a).get("title") or "")
+    at = next((i for i, x in enumerate(all_aud) if x is a), 0)
+    truehd = all_aud[at - 1] if at else {}
+    if truehd.get("codec_name") != "truehd" or a_tags(truehd).get("language") != a_tags(a).get("language"):
+        return bool(re.search(r"\b(?:compatib\w*|core)\b", title, re.I)) and any(x.get("codec_name") == "truehd" for x in all_aud)
+    if re.search(r"\b(?:compatib\w*|core)\b", title, re.I):
+        return True
+    return int(a.get("channels") or 0) == min(6, int(truehd.get("channels") or 0)) and not re.search(
+        r"original|theatrical|mono|remix|alternate", title, re.I)
+
+
 def audio_plan(a, all_aud, tier="transparent", defaults=None):
     """Recommended plan for one audio track (ported from rules.ps1 Get-AudioPlan)."""
     if tier not in ("compact", "transparent"):
@@ -523,29 +562,30 @@ def audio_plan(a, all_aud, tier="transparent", defaults=None):
                 "mkv_name": mkv_name, "desc": desc}
 
     lossy = codec in LOSSY or (codec == "dts" and src == "DTS")
-    tag = {"ac3": "DD", "eac3": "DDP", "dts": "DTS", "aac": "AAC", "opus": "OPUS"}.get(codec, codec.upper())
+    if is_description(a):
+        return plan("Audio description: the trackers do not take it", "skip")
     if is_commentary(a):
-        if ch == 2:
-            return plan('Commentary stereo: AAC 2.0 %d' % commentary_br, "deew", "aac", commentary_br,
-                        mkv_name=commentary_name(a), desc="%s / AAC 2.0 / commentary" % lang)
-        if ch == 1:
-            return plan('Commentary mono: DD+ 1.0 128', "deew", "ddp", 128,
-                        mkv_name=commentary_name(a), desc="%s / DD+ 1.0 / commentary" % lang)
-        if ch in (3, 4):
-            return plan('Commentary 3/4 channels: DD 224 (dee_shim)', "shim", "dd", 224,
-                        mkv_name=commentary_name(a), desc="%s / DD %s / commentary" % (lang, label))
-        return plan('Commentary %s: DD+ %s 1024' % (ch_label(a), ch_label(a)), "deew", "ddp", 1024,
-                    mkv_name=commentary_name(a), desc="%s / DD+ %s / commentary" % (lang, ch_label(a)))
+        name, what = commentary_name(a), "isolated score" if is_isolated(a) else "commentary"
+        if lossy and (ch > 2 or codec in KEPT_SECONDARY):
+            return plan("Lossy %s: copy" % what, "copy", mkv_name=name, desc="%s / %s %s / %s" % (lang, src, label, what))
+        if ch <= 2:
+            if ch == 2 and not is_isolated(a):
+                return plan("Commentary stereo: AAC 2.0 %d" % commentary_br, "deew", "aac", commentary_br,
+                            mkv_name=name, desc="%s / AAC 2.0 / commentary" % lang)
+            rate = SECONDARY_RATES[max(1, ch)]
+            return plan("%s: DD+ %s %d" % (what.capitalize(), label, rate), "deew", "ddp", rate,
+                        mkv_name=name, desc="%s / DD+ %s / %s" % (lang, label, what))
+        # more than stereo is treated like main audio, below
 
-    # compatibility AC3 in the same language as a TrueHD -> not muxed
-    if codec == "ac3":
-        tlang = a_tags(a).get("language")
-        if any(x.get("codec_name") == "truehd" and (a_tags(x).get("language") == tlang) for x in all_aud):
-            return plan('Compatibility track for TrueHD (%s): remove it' % lang, "skip")
+    if codec == "ac3" and is_truehd_core(a, all_aud):
+        if main_surround_engine == "copy" and ch > 2:
+            return plan("Core of the TrueHD track, which needs it: copy", "copy", suffix=copy_audio_suffix(a),
+                        mkv_name="Compatibility Track", desc="%s / %s %s / compatibility track" % (lang, src, label))
+        return plan('Compatibility track for TrueHD (%s): remove it' % lang, "skip")
 
     if lossy:
         name = audio_display_name(a, all_aud)
-        return plan("Lossy: copy", "copy", suffix="%s%s" % (tag, label),
+        return plan("Lossy: copy", "copy", suffix=copy_audio_suffix(a),
                     mkv_name=name, desc="%s / %s %s / %s" % (lang, src, label, name))
 
     # DTS-HD HR is lossy but follows the configured main-audio conversion.
@@ -554,6 +594,10 @@ def audio_plan(a, all_aud, tier="transparent", defaults=None):
     if is_lossless(a) or src == "DTS-HD HR":
         name = audio_display_name(a, all_aud)
         if ch <= 2:
+            if src == "DTS-HD HR" and main_stereo_engine != "copy":
+                rate = HR_RATES[max(1, ch)]
+                return plan("DD+ %s %d (DTS-HD HR is lossy)" % (label, rate), "deew", "ddp", rate, suffix="DDP%s" % label, mkv_name=name,
+                            desc="%s / DD+ %s / %s (from %s %s)" % (lang, label, name, src, label))
             if main_stereo_engine == "copy":
                 return plan("Main: copy (%s)" % src, "copy", suffix=copy_audio_suffix(a),
                             mkv_name=name,
@@ -583,31 +627,31 @@ def audio_plan(a, all_aud, tier="transparent", defaults=None):
         if ch >= 8:
             if object_audio:
                 return plan("DD+ 7.1 Atmos %d (bluray)" % wide_br, "deew", "ddp-atmos", wide_br,
-                            extra=["--ddp-atmos-mode", "bluray"], suffix="DDP7.1.Atmos",
+                            suffix="DDP7.1.Atmos",
                             mkv_name=name,
                             desc="%s / DD+ 7.1 Atmos / %s (from %s)" % (lang, name, from_txt))
-            return plan("DD+ 7.1 %d (bluray)" % wide_br, "deew", "ddp", wide_br, extra=["--ddp-mode", "bluray"],
+            return plan("DD+ 7.1 %d (bluray)" % wide_br, "deew", "ddp", wide_br,
                         suffix="DDP7.1", mkv_name=name,
                         desc="%s / DD+ 7.1 / %s (from %s)" % (lang, name, from_txt))
         if ch == 7 and label == "7.0":
-            return plan("DD+ 7.0 %d (bluray)" % wide_br, "deew", "ddp", wide_br, extra=["--ddp-mode", "bluray"],
+            return plan("DD+ 7.0 %d (bluray)" % wide_br, "deew", "ddp", wide_br,
                         suffix="DDP7.0", mkv_name=name,
                         desc="%s / DD+ 7.0 / %s (from %s)" % (lang, name, from_txt))
-        if ch == 7:         # deew has no 6.1
-            return plan("DD+ 6.1 %d (dee_shim, native layout)" % wide_br, "shim", "ddp", wide_br,
-                        suffix="DDP6.1", mkv_name=name,
-                        desc="%s / DD+ 6.1 / %s (from %s)" % (lang, name, from_txt))
+        if ch == 7:         # the trackers know no DD+ 6.1: the back centre goes into both surrounds, as in Surround EX
+            return plan("DD+ 5.1 %d (from 6.1)" % surround_br, "deew", "ddp", surround_br, downmix="6",
+                        suffix="DDP5.1", mkv_name=name,
+                        desc="%s / DD+ 5.1 / %s (from %s)" % (lang, name, from_txt))
         if ch >= 5:
             out_label = label if ch == 5 else "5.1"
             if object_audio and ch == 6:
                 return plan("DD+ 5.1 Atmos %d" % surround_br, "deew", "ddp-atmos", surround_br,
-                            extra=["--ddp-atmos-mode", "streaming"], suffix="DDP5.1.Atmos",
+                            suffix="DDP5.1.Atmos",
                             mkv_name=name,
                             desc="%s / DD+ 5.1 Atmos / %s (from %s)" % (lang, name, from_txt))
             return plan("DD+ %s %d" % (out_label, surround_br), "deew", "ddp", surround_br,
                         suffix="DDP%s" % out_label, mkv_name=name,
                         desc="%s / DD+ %s / %s (from %s)" % (lang, out_label, name, from_txt))
-        br = surround_br
+        br = min(surround_br, NARROW_RATES[ch])
         return plan("DD+ %s %d (dee_shim, native layout)" % (label, br), "shim", "ddp", br,
                     suffix="DDP%s" % label, mkv_name=name,
                     desc="%s / DD+ %s / %s (from %s)" % (lang, label, name, from_txt))
@@ -681,6 +725,42 @@ def layout_problems(cfg):
             except TrackError as exc:
                 out.append("audio track %d: %s" % (e["track"] + 1, exc))
     return out
+
+
+def tracker_problems(cfg):
+    """(errors, warnings) about planned audio the trackers refuse (PTP, BLU and LST rules for 1080p encodes)."""
+    errs, warns = [], []
+    for e in cfg.get("audio") or []:
+        if e.get("engine") in ("skip", "manual"):
+            continue
+        who, src, fmt = "audio track %d" % (int(e.get("track") or 0) + 1), str(e.get("src") or ""), e.get("fmt") or ""
+        channels = min(int(e.get("channels") or 0), int(float(e.get("downmix") or 0)) or 99)
+        copied, flac = e.get("engine") == "copy", e.get("engine") == "flac"
+        lossless = flac or copied and src in ("DTS-HD MA", "DTS:X", "TrueHD", "TrueHD Atmos", "FLAC", "LPCM")
+        if e.get("engine") == "deew" and fmt == "aac" and int(e.get("channels") or 0) == 1 and not e.get("done"):
+            errs.append("%s is mono and AAC from DEE is always stereo: choose DD+ or Copy source" % who)
+        if copied and src == "LPCM":
+            errs.append("%s stays LPCM, which no tracker takes: choose FLAC (mono, stereo) or DD+" % who)
+        elif lossless and channels > 2:
+            warns.append("%s stays lossless with %d channels: at 1080p the trackers want a lossy codec (DD+)" % (who, channels))
+        elif lossless and e.get("commentary"):
+            warns.append("%s is a lossless secondary track: the trackers want a lossy codec for it" % who)
+        elif copied and lossless and src != "FLAC":
+            warns.append("%s stays %s: mono and stereo should be FLAC" % (who, src))
+        elif copied and src == "FLAC" and int(e.get("bits") or 0) > 16:
+            warns.append("%s stays %d-bit FLAC: the trackers want 16-bit" % (who, int(e["bits"])))
+        if copied and src in ("OPUS", "VORBIS"):
+            warns.append("%s is %s, which BLU does not take" % (who, src.capitalize()))
+        elif copied and src == "DTS-HD HR":
+            warns.append("%s stays DTS-HD HR: it should become DD+" % who)
+        if src in ("TrueHD Atmos", "DTS:X") and not copied and fmt != "ddp-atmos" and not e.get("commentary"):
+            warns.append("%s loses its %s objects: choose DD+ Atmos to keep them" % (who, "DTS:X" if src == "DTS:X" else "Atmos"))
+        if e.get("bitrate") and fmt == "ddp" and e.get("engine") == "deew" and channels >= 8 and int(e["bitrate"]) > 1536:
+            warns.append("%s: DD+ 7.1 above 1536 kb/s is more than PTP allows" % who)
+    mains = [e for e in cfg.get("audio") or [] if e.get("engine") != "skip" and not e.get("commentary")]
+    if len([e for e in mains if e.get("default")]) > 1:
+        errs.append("more than one audio track is Default: leave only the main one")
+    return errs, warns
 
 
 def extra_dubs(entries):
@@ -827,6 +907,55 @@ def _tool(label, cmd):
         raise TrackError("%s failed (exit code %d)" % (label, rc))
 
 
+# ffmpeg writes a WAV as one piece: a hole in the timestamps (a join of the disc) must become silence, or everything after
+# it plays too early. Without a hole the samples stay bit for bit the same.
+KEEP_TIME = "aresample=async=1:min_hard_comp=0.02"
+FRAME_SECONDS = {"truehd": 1 / 1200, "ac3": 1536 / 48000, "dts": 512 / 48000}       # at 48 kHz and its multiples
+HOLE = 0.05
+
+
+def holes(src, index):
+    """Seconds missing inside an audio track, by the statistics mkvmerge wrote: how long it lasts against how many frames it
+    has. 0 when there is no hole or nothing to tell it by."""
+    r = run([paths.FFPROBE, "-v", "error", "-select_streams", "a:%d" % index, "-show_entries",
+             "stream=codec_name,sample_rate:stream_tags", "-of", "json", str(src)])
+    try:
+        st = json.loads(r.stdout or "{}")["streams"][0]
+        tags = {k.upper(): str(v) for k, v in (st.get("tags") or {}).items()}
+        frame, rate = FRAME_SECONDS[st["codec_name"]], int(st["sample_rate"])
+        count = int(next(v for k, v in tags.items() if k.startswith("NUMBER_OF_FRAMES")))
+        h, m, sec = next(v for k, v in tags.items() if k.startswith("DURATION")).split(":")
+    except (ValueError, KeyError, IndexError, StopIteration, TypeError):
+        return 0.0
+    if rate % 48000 or not any(k.startswith("_STATISTICS_WRITING_APP") and "mkvmerge" in v for k, v in tags.items()):
+        return 0.0
+    missing = int(h) * 3600 + int(m) * 60 + float(sec) - count * frame
+    return missing if missing > HOLE else 0.0
+
+
+def _surround_ex(src, index):
+    """The filter that folds the back centre of a 6.1 track into both surrounds, 3 dB lower."""
+    r = run([paths.FFPROBE, "-v", "error", "-select_streams", "a:%d" % index, "-show_entries", "stream=channel_layout", "-of",
+             "default=nw=1:nk=1", str(src)])
+    sides = {"6.1": ("SL", "SR"), "6.1(back)": ("BL", "BR")}.get((r.stdout or "").strip())
+    if not sides:
+        raise TrackError("the source does not say how its 7 channels are arranged, so they cannot become 5.1")
+    return ",pan=5.1(side)|FL=FL|FR=FR|FC=FC|LFE=LFE|SL=%s+0.707*BC|SR=%s+0.707*BC" % sides
+
+
+def _deew_mode(e, channels, downmix):
+    """The deew options that go with format and channels. They are worked out here and not saved with the plan, so a track
+    whose format was changed by hand gets the right ones: without them 7.1 Atmos would come out as 5.1."""
+    extra = [str(x) for x in e.get("extra") or []]
+    for flag in ("--ddp-mode", "--ddp-atmos-mode"):
+        if flag in extra:
+            del extra[extra.index(flag):extra.index(flag) + 2]
+    wide = channels >= 7 and (not downmix or downmix >= 7)
+    if e.get("fmt") == "ddp-atmos":
+        return ["--ddp-atmos-mode", "bluray" if wide else "streaming"] + extra
+    return (["--ddp-mode", "bluray"] if e.get("fmt") == "ddp" and wide else []) + extra
+
+
 def _track_commands(e, src, tmp):
     """(description, [(label, command)...], output file or None = whatever appears in tmp) for a track."""
     slot, ti, eng = int(e["track"]), source_index(e), e.get("engine")
@@ -839,20 +968,26 @@ def _track_commands(e, src, tmp):
     if eng == "flac":
         wav, out = tmp / (base + ".wav"), tmp / (base + ".flac")
         cmd = [paths.FFMPEG, "-hide_banner", "-loglevel", "error", "-stats", "-y", "-i", src, "-map", "0:a:%d" % ti,
-               "-map_metadata", "-1"]
-        if (e.get("bits") or 0) > 16:       # dither only above 16 bits
-            cmd += ["-af", "aresample=osf=s16:dither_method=triangular"]
+               "-map_metadata", "-1", "-af", KEEP_TIME + (":osf=s16:dither_method=triangular" if (e.get("bits") or 0) > 16 else "")]
         # a WAV header ends at 4 GiB (1.5 hours of 7.1 at 48 kHz); flac reads RF64
         cmd += ["-c:a", "pcm_s16le", "-fflags", "+bitexact", "-rf64", "auto", wav]
         return "FLAC 16 " + out.name, [("ffmpeg -> wav 16", cmd),
                                        ("flac -8", [paths.FLAC, "-8", "-V", "-f", "-o", out, wav])], out
     if eng == "deew":
-        cmd = [paths.DEEW, "-np", "-f", e["fmt"], "-b", str(e["bitrate"])] + list(e.get("extra") or [])
-        if e.get("downmix"):
-            cmd += ["-dm", str(e["downmix"])]
-        cmd += ["-o", tmp, "-on", base, "-ti", str(ti), "-i", src]
+        channels, downmix = int(e.get("channels") or 0), int(float(e.get("downmix") or 0))
+        steps, read, stream, before = [], src, ti, _surround_ex(src, ti) if channels == 7 and downmix == 6 else ""
+        if (before or holes(src, ti)) and e.get("fmt") != "ddp-atmos":
+            # deew decodes without looking at the timestamps, and has no 6.1: it gets a WAV that is right already
+            read, stream = tmp / (base + ".rf64.wav"), 0
+            steps.append(("wav 24-bit", [paths.FFMPEG, "-hide_banner", "-loglevel", "error", "-y", "-i", src, "-map", "0:a:%d" % ti,
+                                         "-af", KEEP_TIME + before, "-c:a", "pcm_s24le", "-rf64", "auto", read]))
+            channels, downmix = (6, 0) if before else (channels, downmix)
+        cmd = [paths.DEEW, "-np", "-f", e["fmt"], "-b", str(e["bitrate"])] + _deew_mode(e, channels, downmix)
+        if downmix:
+            cmd += ["-dm", str(downmix)]
+        cmd += ["-o", tmp, "-on", base, "-ti", str(stream), "-i", read]
         label = "deew %s %d" % (e["fmt"], e["bitrate"])
-        return label, [(label, cmd)], None
+        return label, steps + [(label, cmd)], None
     if eng == "shim":
         # 3.0 / 4.0: deew has no such layouts. 24-bit RF64 WAV -> dee_shim (DEE) -> .ec3 (DD+) or .ac3 (DD)
         want_dd = e.get("fmt") == "dd"
@@ -876,7 +1011,7 @@ def _track_commands(e, src, tmp):
         label = "dee_shim %s %s %d" % (mode, layout, bitrate)
         return label, [
             ("wav 24-bit RF64", [paths.FFMPEG, "-hide_banner", "-loglevel", "error", "-y", "-i", src, "-map",
-                                 "0:a:%d" % ti, "-c:a", "pcm_s24le", "-ar", "48000", "-rf64", "always", wav]),
+                                 "0:a:%d" % ti, "-af", KEEP_TIME, "-c:a", "pcm_s24le", "-ar", "48000", "-rf64", "always", wav]),
             (label, [paths.DEE_SHIM, "ddp_encoder", "--binary", paths.DEE_DDP_ENC, "--layout", layout, order,
                      "--bitrate", str(bitrate), "--", "-e", "%s:drc_profile=none" % profile, "--loudness-management",
                      "measure_only", "--start", "0.005333", "--overwrite", "1", "--input-format", "wav", "-i", wav,
@@ -905,7 +1040,7 @@ def _check_track(e, src, out):
         print("   note: %d channels planned, ffprobe reports %d" % (channels, got))
     elif channels and got != channels:
         raise TrackError("the result has %d channels instead of %d" % (got, channels))
-    slack = min(5.0, max(1.0, expected * 0.1))
+    slack = min(2.0, max(1.0, expected * 0.1))
     if expected and seconds and abs(seconds - expected) > slack:
         raise TrackError("the result lasts %.1f s, the source track %.1f s" % (seconds, expected))
 
@@ -919,7 +1054,7 @@ def _convert_track(e, src, adir):
         _what, commands, out = _track_commands(e, src, tmp)
         for label, cmd in commands:
             _tool(label, cmd)
-        found = [out] if out is not None else [p for p in tmp.iterdir() if p.is_file()]
+        found = [out] if out is not None else [p for p in tmp.iterdir() if p.is_file() and p.suffix.lower() != ".wav"]
         if len(found) != 1 or not found[0].is_file() or not found[0].stat().st_size:
             raise TrackError("expected one output file, found %s" % (
                 ", ".join(p.name for p in found if p.is_file()) or "none"))
@@ -1198,6 +1333,8 @@ def _apply_audio_field(e, key, value):
 
 def _validate_audio_entry(e):
     if e.get("engine") == "deew":
+        if e.get("fmt") == "aac" and int(e.get("channels") or 0) == 1:
+            die("AAC from DEE is always stereo; for a mono track choose DD+ or Copy source")
         if not e.get("fmt"):
             die('engine=deew requires fmt (e.g. fmt=ddp)')
         if int(e.get("bitrate") or 0) <= 0:

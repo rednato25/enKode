@@ -24,9 +24,10 @@ from .config import (
 )
 from .probe import extract_chapters_xml, probe_chapters_count, title_from_name
 from .subs import (
-    auto_src_subs, dedupe_sub_names, discover_subs, merge_src_subs, normalize_subtitle_languages,
+    auto_src_subs, choose_default_sub, dedupe_sub_names, discover_subs, merge_src_subs, normalize_subtitle_languages,
     source_mkv_meta,
 )
+from .subsync import decode
 from .langs import _split_sub_markers
 from .encoder import encoded_stream, is_hdr, x265_stats
 from .hdr import has_hdr10plus, hdr10plus_inject, hdr_plots
@@ -399,6 +400,31 @@ def _mux_messages(text, kind=None):
 MUX_VERIFY_FAILED = 3      # exit code: the final was written, but the verifier found errors
 
 
+def default_track(ready):
+    """The one track that gets the Default flag: the first chosen main track, else the first main track, else the first."""
+    spoken = [e for e in ready if not e.get("commentary")]
+    return next((e for e in spoken if e.get("default")), (spoken or ready or [None])[0])
+
+
+def missing_subs(cfg, d):
+    """Included subtitle files that are gone, as mux would need them."""
+    return [x["file"] for x in cfg.get("subs") or [] if x.get("enabled", True) and not x.get("src_id") and not (d / x["file"]).is_file()]
+
+
+MISSING_SUBS = "subtitle file is missing: %s. Put it back, or untick Include on the Subtitles page"
+
+
+def sub_charset(f, lang):
+    """--sub-charset for a text subtitle that is not Unicode; without it mkvmerge takes the code page of this computer."""
+    if f.suffix.lower() not in (".srt", ".ass", ".ssa", ".vtt"):
+        return []
+    try:
+        codec = decode(f.read_bytes(), lang)[1]
+    except (OSError, UnicodeDecodeError):
+        return []           # mkvmerge says what is wrong with it
+    return [] if codec.startswith("utf") else ["--sub-charset", "0:%s" % codec.upper()]
+
+
 def main_language(ready):
     """Language of the picture: that of the default audio track, never of a commentary; und when unknown."""
     spoken = [e for e in ready if not e.get("commentary")]
@@ -432,7 +458,7 @@ def _mux_args(cfg, d, a, vf, from_final, ready, src_meta, out):
     if from_final:      # only the picture: everything else comes from its own file, as in the first mux
         args += ["--video-tracks", str(vid), "--no-audio", "--no-subtitles", "--no-buttons", "--no-chapters",
                  "--no-attachments", "--no-global-tags", "--no-track-tags"]
-    na, audio_args = 0, []
+    na, audio_args, main = 0, [], default_track(ready)
     for e in ready:
         f = d / e["file"]
         lang = e.get("lang") or "und"
@@ -446,9 +472,8 @@ def _mux_args(cfg, d, a, vf, from_final, ready, src_meta, out):
         delay_ms = mux_sync_ms(e, f)
         if delay_ms:
             o += ["--sync", "0:%d" % delay_ms]
-        o += ["--default-track-flag", "0:%d" % (1 if e.get("default") else 0)]
-        if e.get("commentary"):
-            o += ["--commentary-flag", "0"]
+        # written also when off: a copied track can carry the flags of its source
+        o += ["--default-track-flag", "0:%d" % (e is main), "--commentary-flag", "0:%d" % bool(e.get("commentary"))]
         audio_args += o + [str(f)]
         na += 1
     args += ["--default-duration", mkv_fps(cfg, fpsd).replace("0:", "%d:" % vid, 1),
@@ -466,7 +491,7 @@ def _mux_args(cfg, d, a, vf, from_final, ready, src_meta, out):
         changed = True
     removed = not subs and cfg.get("subs_removed")
     if not subs and not removed:
-        subs = discover_subs(d)
+        subs = choose_default_sub(cfg, discover_subs(d))
         if subs:
             cfg["subs"] = subs
             changed = True
@@ -487,8 +512,7 @@ def _mux_args(cfg, d, a, vf, from_final, ready, src_meta, out):
             changed = True
         entries, sel = auto_src_subs(src_meta, bool(pol.get("pgs")))
         if entries:
-            cfg["subs"] = entries
-            subs = entries
+            cfg["subs"] = subs = choose_default_sub(cfg, entries)
             changed = True
             print('subs auto from source: %d text + %d PGS%s' % (
                 sum(1 for m in sel if not m["pgs"]), sum(1 for m in sel if m["pgs"]),
@@ -520,7 +544,7 @@ def _mux_args(cfg, d, a, vf, from_final, ready, src_meta, out):
             continue
         f = d / x["file"]
         if not f.is_file():
-            print('WARNING: subtitle file is missing, muxing without it: %s' % f); continue
+            die(MISSING_SUBS % x["file"])
         file_entries.append((x, f))
 
     src_fid = 1 + na if src_entries else None
@@ -529,27 +553,24 @@ def _mux_args(cfg, d, a, vf, from_final, ready, src_meta, out):
 
     file_args = []
     for x, f in file_entries:
-        o = ["--no-chapters", "--language", "0:%s" % x.get("lang", "eng")]
+        o = ["--no-chapters", "--language", "0:%s" % x.get("lang", "eng")] + sub_charset(f, x.get("lang") or "")
         if x.get("name"):
             o += ["--track-name", "0:%s" % x["name"]]
-        o += ["--default-track-flag", "0:%d" % (1 if x.get("default") else 0)]
-        if x.get("forced"):
-            o += ["--forced-display-flag", "0:1"]
+        o += ["--default-track-flag", "0:%d" % (1 if x.get("default") else 0), "--forced-display-flag", "0:%d" % bool(x.get("forced"))]
         if _split_sub_markers(x.get("name"))[1]:        # players pick these tracks by the flag, not by "SDH" in the name
             o += ["--hearing-impaired-flag", "0:1"]
         file_args += o + [str(f)]
     ns = len(file_entries)
     if src_entries:
-        args += ["--no-video", "--no-audio", "--no-buttons", "--no-chapters", "--no-attachments",
+        args += ["--no-video", "--no-audio", "--no-buttons", "--no-chapters", "--no-attachments", "--no-global-tags", "--no-track-tags",
                  "--subtitle-tracks", ",".join(str(x["src_id"]) for x in src_entries)]
         for x in src_entries:
             tid = x["src_id"]
             args += ["--language", "%s:%s" % (tid, x.get("lang", "eng"))]
             if x.get("name"):
                 args += ["--track-name", "%s:%s" % (tid, x["name"])]
-            args += ["--default-track-flag", "%s:%d" % (tid, 1 if x.get("default") else 0)]
-            if x.get("forced"):
-                args += ["--forced-display-flag", "%s:1" % tid]
+            args += ["--default-track-flag", "%s:%d" % (tid, 1 if x.get("default") else 0),
+                     "--forced-display-flag", "%s:%d" % (tid, bool(x.get("forced")))]
             if _split_sub_markers(x.get("name"))[1]:    # a flag that the source has already is kept by mkvmerge
                 args += ["--hearing-impaired-flag", "%s:1" % tid]
         args += [str(src_path)]
@@ -588,6 +609,9 @@ def trial_mux(cfg, d):
     source = Path(cfg.get("source") or "")
     if not source.is_file():
         return None, []         # film check says so itself
+    gone = missing_subs(cfg, d)
+    if gone:
+        return MISSING_SUBS % ", ".join(gone), []
     said, warns = io.StringIO(), []
     with tempfile.TemporaryDirectory(prefix="enkode-trial-") as folder:
         t = Path(folder)
@@ -657,6 +681,9 @@ def cmd_mux(a):
             die("the video stream was cleaned up and %s has %s frames instead of %d, so it cannot replace it; film encode "
                 "--force encodes again" % (vf.name, (from_final or {}).get("frames") or "an unknown number of", expected))
         print("video: copied from the final %s (the separate stream was cleaned up)" % vf.name)
+    gone = missing_subs(cfg, d)
+    if gone:
+        die(MISSING_SUBS % ", ".join(gone))
     ready, missing = audio_to_mux(cfg, d)
     if missing:
         text = _missing_audio_text(cfg, missing)

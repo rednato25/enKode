@@ -27,7 +27,7 @@ def probed(codec, channels, layout="", profile=""):
 class AudioNames(unittest.TestCase):
     def test_every_name_the_engine_proposes_is_right(self):
         sources = [("dts", "DTS-HD MA"), ("dts", "DTS:X"), ("dts", "DTS-HD HRA"), ("dts", "DTS"), ("truehd", "Dolby TrueHD + Dolby Atmos"),
-                   ("truehd", ""), ("flac", ""), ("pcm_s24le", ""), ("ac3", ""), ("eac3", ""), ("aac", "LC"), ("opus", ""), ("mp2", "")]
+                   ("truehd", ""), ("flac", ""), ("pcm_s24le", ""), ("ac3", ""), ("eac3", ""), ("eac3", "Dolby Digital Plus + Dolby Atmos"), ("aac", "LC"), ("opus", ""), ("mp2", "")]
         layouts = {"mono": 1, "stereo": 2, "2.1": 3, "3.0(back)": 3, "3.1": 4, "quad": 4, "5.0(side)": 5, "5.1(side)": 6, "6.1": 7, "7.0": 7, "7.1": 8}
         seen = set()
         for engines in (("flac", "dee", "atmos"), ("copy", "copy", "atmos"), ("dee", "flac", "standard")):
@@ -76,6 +76,12 @@ class AudioNames(unittest.TestCase):
     def test_a_dts_core_name_and_the_usual_spelling_are_right_for_dts_hd(self):
         for tag in ("DTS5.1", "DTS-HD.MA.5.1", "DTS-HD.MA5.1"):
             self.assertIsNone(problem(NAME % tag, probed("dts", 6, "5.1(side)", "DTS-HD MA")), tag)
+
+    def test_atmos_that_is_already_dd_plus(self):
+        s = probed("eac3", 6, "5.1(side)", "Dolby Digital Plus + Dolby Atmos")
+        e = audio.build_audio_entries([s], "transparent", audio.AUDIO_DEFAULTS_BUILTIN)[0][0]
+        self.assertEqual((e["engine"], e["src"], e["suffix"]), ("copy", "DD+ Atmos", "DDP5.1.Atmos"))
+        self.assertIsNone(problem(NAME % "DDP5.1.Atmos", e))
 
     def test_nothing_is_said_about_a_track_nobody_knows(self):
         for track in ({}, planned(engine="manual"), planned(engine="skip"), probed("wmav2", 2), None):

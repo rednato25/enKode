@@ -162,8 +162,25 @@ class SubtitleLanguageDiscovery(unittest.TestCase):
             self.put(name)
         rows = film.discover_subs(self.folder)
         self.assertEqual(Path(rows[0]["file"]).name, "Film.2020.en.ocr.srt")
-        self.assertTrue(rows[0]["default"])
-        self.assertFalse(any(row["default"] for row in rows[1:]))
+
+    def default(self, spoken, *subs, **kw):
+        audio = [{"lang": x, "engine": "copy"} for x in spoken] + [{"lang": "eng", "engine": "copy", "commentary": True}]
+        rows = film.choose_default_sub({"audio": audio}, [dict({"lang": x, "name": x}, **kw) for x in subs])
+        return [row["default"] for row in rows]
+
+    def test_english_is_default_only_without_english_sound(self) -> None:
+        self.assertEqual(self.default(["fre"], "dan", "en-GB", "eng"), [False, True, False])
+        for spoken in (["eng"], ["fre", "eng"], ["mul"], ["und"]):
+            self.assertEqual(self.default(spoken, "eng", "fre"), [False, False])
+        self.assertEqual(self.default(["fre"], "dan", "ger"), [False, False])       # no track gets the flag for being first
+        self.assertEqual(self.default(["fre"], "eng", forced=True), [False])
+
+    def test_two_defaults_become_one_and_a_choice_stays(self) -> None:
+        self.assertEqual(self.default(["fre"], "dan", "eng", default=True), [False, True])
+        rows = [{"lang": "rum", "name": "Romanian", "default": True}, {"lang": "eng", "name": "English"}]
+        self.assertEqual([r["default"] for r in film.choose_default_sub({"audio": [{"lang": "fre"}]}, rows)], [True, False])
+        rows = [{"lang": "eng", "name": "English SDH"}, {"lang": "eng", "name": "English"}]
+        self.assertEqual([r["default"] for r in film.choose_default_sub({"audio": [{"lang": "fre"}]}, rows)], [False, True])
 
 
 if __name__ == "__main__":

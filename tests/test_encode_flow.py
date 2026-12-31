@@ -319,6 +319,21 @@ class Check(Flow):
         self.assertNotIn("active area", self.warnings(self.film(dv=True, info={"dv_profile": 8, "l5": ok})))
 
 
+    def test_what_the_trackers_refuse(self):
+        self.assertIn("only x264", self.errors(self.film(width=1280, height=690, crop=[0, 0, 44, 44])))
+        self.assertIn("not square", self.errors(self.film(info={"sar": "4:3"})))
+        self.assertIn("drift", self.errors(self.film(info={"frames": 172000, "frames_counted": True, "video_seconds": 7000.0})))
+        self.assertIn("SDR film with x265", self.warnings(self.film(hdr=False)))
+        cfg = self.film()
+        cfg.update(audio=[{"track": 0, "lang": "fre", "engine": "copy", "src": "DD", "channels": 2, "default": True}],
+                   subs=[{"file": "a", "lang": "dan", "name": "Danish", "default": True}, {"file": "b", "lang": "eng", "name": "English", "default": False}])
+        self.assertIn("English subtitle is not Default", self.warnings(cfg))
+        cfg["subs"][1].update(default=True, forced=True)
+        text = self.warnings(cfg)
+        self.assertIn("2 subtitles are Default (Danish, English)", text)
+        self.assertIn("Forced and Default", text)
+
+
 class DiskSpace(Flow):
     HOUR = 3600 * 24000 // 1001
 
