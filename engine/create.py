@@ -66,6 +66,13 @@ def release_name_parts(src, inf, codec, group, audio="", dv=False, series=False)
             "source": source, "hdr": hdr, "audio": audio, "codec": codec, "group": group}
 
 
+def dv_line(dv):
+    """What the ten seconds of Dolby Vision metadata say: "P7 FEL, L1 1000/90 nits, L5 top 42 bottom 42 left 0 right 0"."""
+    l5 = dv.get("l5")
+    area = "top %(top)d bottom %(bottom)d left %(left)d right %(right)d" % l5 if l5 else "changes between scenes" if dv.get("l5_varies") else "not set"
+    return "P%d%s, L1 %.0f/%.0f nits, L5 %s" % (dv.get("profile", 0), " " + dv["el"] if dv.get("el") else "", dv.get("l1_cll", 0), dv.get("l1_fall", 0), area)
+
+
 def _check_name(name):
     if not name or re.search(r'[<>:"/\\|?*\x00-\x1f]', name) or name != name.strip(" .") or name in (".", ".."):
         die('bad release name: %r (no < > : " / \\ | ? * and no space or dot at the ends)' % name)
@@ -194,10 +201,7 @@ def cmd_new(a):
             inf["width"], inf["height"], inf["fps"], inf["frames"], inf["vcodec"], inf["vprofile"] or "",
             ", HDR10" if inf["hdr10"] else ""))
         if dv:
-            l5 = dv.get("l5") or {}
-            print('DV: P%d %s, L1 %.0f/%.0f nits, L5 top %s bottom %s left %s right %s' % (
-                dv.get("profile", 0), dv.get("el") or "", dv.get("l1_cll", 0), dv.get("l1_fall", 0),
-                l5.get("top"), l5.get("bottom"), l5.get("left"), l5.get("right")))
+            print("DV: " + dv_line(dv))
         _tries = 0
         while tier not in ("compact", "transparent"):
             _tries += 1
@@ -350,10 +354,7 @@ def cmd_new(a):
         inf["width"], inf["height"], inf["fps"], inf["frames"], inf["vcodec"], inf["vprofile"] or "",
         ", HDR10" if inf["hdr10"] else ""))
     if dv:
-        l5 = dv.get("l5") or {}
-        lines.append('DV    : P%d %s, L1 %.0f/%.0f nits, L5 top %s bottom %s left %s right %s' % (
-            dv.get("profile", 0), dv.get("el") or "", dv.get("l1_cll", 0), dv.get("l1_fall", 0),
-            l5.get("top"), l5.get("bottom"), l5.get("left"), l5.get("right")))
+        lines.append("DV    : " + dv_line(dv))
     rr, rwarn = resize_report(cfg["video"], cfg["info"])
     aw2 = inf["width"] - crop[0] - crop[1]
     ah2 = inf["height"] - crop[2] - crop[3]

@@ -118,6 +118,8 @@ class ActiveArea(unittest.TestCase):
             found = probe.parse_dv_info(Path("x.rpu"))
         self.assertNotIn("l5", found)
         self.assertTrue(found["l5_varies"])
+        self.assertEqual(create.dv_line(found), "P8, L1 0/0 nits, L5 changes between scenes")
+        self.assertEqual(create.dv_line({"profile": 7, "el": "FEL", "l5": self.L5}), "P7 FEL, L1 0/0 nits, L5 top 276 bottom 276 left 0 right 0")
 
     @unittest.skipUnless(paths.DOVI.is_file(), "needs dovi_tool")
     def test_with_the_real_tool(self):
