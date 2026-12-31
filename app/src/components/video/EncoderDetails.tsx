@@ -49,7 +49,7 @@ export function EncoderDetails({ film, draft, setDraft, check }: CheckedVideoCar
 
   return (
     <details
-      className="card encoderdetails"
+      className="card foldcard encoderdetails"
       open={open || errors.length > 0}
       onToggle={(event) => {
         // An error must not hide behind a closed section.

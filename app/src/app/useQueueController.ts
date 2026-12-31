@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { PushToast } from "../components/Toast";
 import type { Film } from "../data/types";
 import {
   IS_DESKTOP,
@@ -43,7 +44,7 @@ interface QueueControllerOptions {
   selectedFilm: Film | undefined;
   paths: BridgeSettings;
   requestPreflight: RequestMuxPreflight;
-  pushToast: (message: string) => void;
+  pushToast: PushToast;
   refreshWorkspace: () => Promise<void>;
   /** Non-zero after a film was created with "queue after creating". */
   startRequests: number;
@@ -316,14 +317,18 @@ export function useQueueController({
 
   const remove = useCallback(
     (index: number) => {
-      runCommand("Remove from queue", [
-        "queue",
-        "remove",
-        String(index + 1),
-        ...queueExpectArgs(queue?.txt, index, features),
-      ]);
+      const raw = parseQueueItems(queue?.txt)[index];
+      runCommand("Remove from queue", ["queue", "remove", String(index + 1), ...queueExpectArgs(queue?.txt, index, features)], {
+        after: () => {
+          if (!raw || !features.has("queue_restore")) return;
+          pushToast("Removed from the queue.", {
+            label: "Undo",
+            run: () => runCommand("Put it back", ["queue", "restore", String(index + 1), raw]),
+          });
+        },
+      });
     },
-    [features, queue?.txt, runCommand],
+    [features, pushToast, queue?.txt, runCommand],
   );
 
   const move = useCallback(

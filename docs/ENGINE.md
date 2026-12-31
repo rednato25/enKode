@@ -66,3 +66,5 @@ Build key: `encode.json -> build_key` is the hash of what changes the picture. V
 Tool updates: the app holds `.tool-update.lock` next to `film.py` while it replaces and tests tools; `encode`, `test`, `audio`, `mux` and `cll` wait for it, and the app does not start an update while a job runs. The versions whole films were made with are in `app/src/lib/testedTools.ts`; renew them with a release.
 
 Queue space: `film queue-space --json` goes through the queue in order. What a film leaves on its drive (video, audio, final) counts for the ones after it; `short` is the first entry that does not fit. `film queue retry` puts an entry whose video is finished right after the running one.
+
+Weakest places: `film vmaf` stores the twelve lowest frames of the final, at least two seconds apart; `film worst --final` opens them next to the picture the encoder got. `film queue restore POSITION LINE` puts a removed entry back. `film.json.bak` is the version before the last save.

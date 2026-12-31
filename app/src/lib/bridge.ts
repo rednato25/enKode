@@ -146,6 +146,8 @@ export interface EngineFilmState {
   tests: { logs: string[]; vmaf?: string[]; has_results: boolean; at?: string | null; sample?: TestSample | null; quick?: QuickCompare | null };
   /** Bitrate of the source video track, in kb/s. Feature `test_sample`. */
   source_kbps?: number | null;
+  /** encoder_defaults.json over the built-in values; missing from older engines. */
+  default_tune?: Record<string, string | number>;
   /** When the user last chose the CRF or bitrate. Feature `rate_set`. */
   rate_set?: string | null;
   encode: {

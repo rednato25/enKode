@@ -21,7 +21,8 @@ export type FinalActionKey =
   | "tags"
   | "cll"
   | "verify"
-  | "vmaf";
+  | "vmaf"
+  | "worst";
 
 export interface FinalRunOptions {
   extras?: string[];

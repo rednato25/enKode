@@ -1,3 +1,4 @@
+use crate::process::{curl_option, curl_with_config};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::cmp::Ordering;
@@ -71,13 +72,14 @@ fn github_token() -> Option<String> {
         .filter(|token| !token.is_empty())
 }
 
-fn curl_headers(args: &mut Vec<String>) {
-    args.push("-H".to_string());
-    args.push("Accept: application/vnd.github+json".to_string());
-    if let Some(token) = github_token() {
-        args.push("-H".to_string());
-        args.push(format!("Authorization: Bearer {token}"));
-    }
+/// Address and headers for curl's standard input: a token on the command line could
+/// be read by every program that lists processes.
+fn curl_request(url: &str, headers: &[String]) -> String {
+    headers
+        .iter()
+        .map(|header| curl_option("header", header))
+        .chain([curl_option("url", url)])
+        .collect()
 }
 
 fn parse_release(text: &str) -> Result<serde_json::Value, String> {
@@ -94,16 +96,11 @@ fn parse_release(text: &str) -> Result<serde_json::Value, String> {
 }
 
 fn fetch_release() -> Result<ReleaseData, String> {
-    let mut args = vec![
-        "-sS".to_string(),
-        "-L".to_string(),
-        "--fail-with-body".to_string(),
-        "--max-time".to_string(),
-        "20".to_string(),
-    ];
-    curl_headers(&mut args);
-    args.push(RELEASE_API.to_string());
-    let (code, stdout, stderr) = run_command(crate::platform::curl_program(), &args)?;
+    let args = ["-sS", "-L", "--fail-with-body", "--max-time", "20"].map(str::to_string);
+    let mut headers = vec!["Accept: application/vnd.github+json".to_string()];
+    headers.extend(github_token().map(|token| format!("Authorization: Bearer {token}")));
+    let result = curl_with_config(&args, &curl_request(RELEASE_API, &headers))?;
+    let (code, stdout, stderr) = (result.code, result.stdout, result.stderr);
     let mut public_error = String::new();
     if code == Some(0) {
         if let Ok(value) = parse_release(&stdout) {
@@ -275,22 +272,14 @@ fn asset_request(asset: &AssetInfo, token: Option<&str>) -> Option<(String, Vec<
 fn download_asset(asset: &AssetInfo, destination: &Path) -> Result<(), String> {
     let (url, headers) = asset_request(asset, github_token().as_deref())
         .ok_or_else(|| format!("The release asset {} has no download URL.", asset.name))?;
-    let mut args = vec![
-        "-sS".to_string(),
-        "-L".to_string(),
-        "--fail-with-body".to_string(),
-        "--max-time".to_string(),
-        "600".to_string(),
-        "-o".to_string(),
-        destination.to_string_lossy().into_owned(),
-    ];
+    let args = ["-sS", "-L", "--fail-with-body", "--max-time", "600", "-o"]
+        .map(str::to_string)
+        .into_iter()
+        .chain([destination.to_string_lossy().into_owned()])
+        .collect::<Vec<_>>();
     // curl drops the Authorization header when GitHub redirects to its storage.
-    for header in headers {
-        args.push("-H".to_string());
-        args.push(header);
-    }
-    args.push(url);
-    let (code, stdout, stderr) = run_command(crate::platform::curl_program(), &args)?;
+    let result = curl_with_config(&args, &curl_request(&url, &headers))?;
+    let (code, stdout, stderr) = (result.code, result.stdout, result.stderr);
     if code == Some(0) {
         Ok(())
     } else {

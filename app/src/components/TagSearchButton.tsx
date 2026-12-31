@@ -269,7 +269,7 @@ function SearchDialog({
               </div>
               {selected.overview ? <div className="tagresultoverview">{selected.overview}</div> : null}
               <div className="tagresultids">
-                <span>IMDb: {newTags.imdb || "not provided by TMDb"}</span>
+                <span>IMDb: {newTags.imdb || (selected.idsFailed ? "could not be read; search again" : "not provided by TMDb")}</span>
                 <span>
                   TVDB: {newTags.tvdb || "not set"}
                   {newTags.tvdb && tvdbOverride !== null ? " (chosen from TVDB)" : ""}

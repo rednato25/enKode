@@ -2,7 +2,7 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { QuickComparePanel } from "../../components/tests/QuickComparePanel";
+import { OtherSettings } from "../../components/tests/OtherSettings";
 import type { Film } from "../../data/types";
 
 afterEach(cleanup);
@@ -20,11 +20,12 @@ function panel(props: object = {}, shown = film) {
   const actions = {
     onRun: vi.fn(), onQueue: vi.fn(), onOpenVsView: vi.fn(), onUse: vi.fn(async () => true), onMakeDefault: vi.fn(async () => true),
   };
-  render(<QuickComparePanel film={shown} disabled={false} queueWorking={false} {...actions} {...props} />);
-  return actions;
+  const tests = { onRunTests: vi.fn(), onQueueTests: vi.fn() };
+  render(<OtherSettings film={shown} quick={actions} crfList="17, 18" disabled={false} queueWorking={false} {...tests} {...props} />);
+  return { ...actions, ...tests };
 }
 
-describe("Compare settings", () => {
+describe("Try other settings", () => {
   it("runs the usual three, or queues them while something else runs", async () => {
     const user = userEvent.setup();
     const actions = panel();
@@ -39,6 +40,34 @@ describe("Compare settings", () => {
     await user.click(screen.getByRole("button", { name: "Queue comparison" }));
     expect(waiting.onQueue).toHaveBeenCalledTimes(1);
     expect(waiting.onRun).not.toHaveBeenCalled();
+  });
+
+  it("tries the same list at every CRF of the tests", async () => {
+    const user = userEvent.setup();
+    const actions = panel();
+    await user.click(screen.getByRole("button", { name: "Add the usual three" }));
+    await user.click(screen.getByRole("button", { name: "At every CRF below" }));
+    await user.click(screen.getByRole("button", { name: "Compare" }));
+    expect(actions.onRunTests).toHaveBeenCalledWith("17,18", expect.arrayContaining(["aq0.7:aq-strength=0.7"]), "crf");
+    expect(actions.onRun).not.toHaveBeenCalled();
+  });
+
+  it("needs no name for your own settings", async () => {
+    const user = userEvent.setup();
+    const actions = panel();
+    await user.click(screen.getByRole("button", { name: "Add your own" }));
+    expect(screen.queryByLabelText("Name")).toBeNull();
+    await user.type(screen.getByLabelText("Settings"), "aq-strength=0.85; psy-rd=1.1:0.0");
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    expect(screen.getByText("These settings are in the list already.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Compare" }));
+    expect(actions.onRun).toHaveBeenCalledWith(["aq0.85-psy1.1:aq-strength=0.85;psy-rd=1.1:0.0"]);
+  });
+
+  it("offers only the tests with an engine that cannot compare", () => {
+    panel({ quick: undefined }, { ...film, quickCompare: undefined } as unknown as Film);
+    expect(screen.queryByRole("button", { name: "At the same bitrate" })).toBeNull();
   });
 
   it("uses a row for the film or as default", async () => {

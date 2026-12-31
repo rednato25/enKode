@@ -42,6 +42,47 @@ pub fn spawn_command(
     })
 }
 
+/// curl with these lines as its config on standard input, so that a key in a URL or
+/// a header does not show in the list of processes.
+pub fn curl_with_config(args: &[String], config: &str) -> Result<CommandResult, String> {
+    use std::io::Write;
+    let program = platform::curl_program();
+    let mut command = Command::new(program);
+    command.args(["--config", "-"]).args(args);
+    command
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    platform::configure_hidden(&mut command);
+    let failed = |error: std::io::Error| format!("Could not run {program}: {error}");
+    let mut child = command.spawn().map_err(failed)?;
+    if let Some(mut input) = child.stdin.take() {
+        input.write_all(config.as_bytes()).map_err(failed)?;
+    }
+    let output = child.wait_with_output().map_err(failed)?;
+    Ok(CommandResult {
+        code: output.status.code(),
+        stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+    })
+}
+
+/// One option of a curl config; quotes, backslashes and line ends cannot leave the value.
+pub fn curl_option(name: &str, value: &str) -> String {
+    let value: String = value
+        .chars()
+        .filter(|c| !c.is_control())
+        .flat_map(|c| {
+            if matches!(c, '"' | '\\') {
+                vec!['\\', c]
+            } else {
+                vec![c]
+            }
+        })
+        .collect();
+    format!("{name} = \"{value}\"\n")
+}
+
 /// Runs disk or process work off the main thread, which also draws the window.
 pub async fn blocking<T, F>(work: F) -> Result<T, String>
 where

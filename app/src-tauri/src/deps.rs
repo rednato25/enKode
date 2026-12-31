@@ -48,7 +48,9 @@ fn lock_tools(film_py: &str, running: impl FnOnce() -> Option<String>) -> Result
         .map_err(|_| "Another update of the tools is running.".to_string())?;
     // In this order: a job that starts now sees the lock, one that started before is seen here.
     match running() {
-        Some(job) => Err(format!("Wait until {job} is finished: it uses these tools.")),
+        Some(job) => Err(format!(
+            "Wait until {job} is finished: it uses these tools."
+        )),
         None => Ok(file),
     }
 }
@@ -63,7 +65,10 @@ pub async fn begin_tool_update(
         lock_tools(&film_py, || crate::jobs::running_job(&work_dir, &film_py))
     })
     .await?;
-    *lock.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(file);
+    *lock
+        .0
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(file);
     Ok(())
 }
 
@@ -78,9 +83,16 @@ pub fn end_tool_update(lock: tauri::State<'_, ToolUpdateLock>) {
 /// The Python that enKode's own setup installs is marked as managed by uv, and pip
 /// refuses to change such a one unless it is told to.
 fn pip_args(python: &Path, wanted: &str) -> Vec<String> {
-    let mut args: Vec<String> = ["-m", "pip", "install", "--upgrade", "--disable-pip-version-check", "--no-input"]
-        .map(str::to_string)
-        .to_vec();
+    let mut args: Vec<String> = [
+        "-m",
+        "pip",
+        "install",
+        "--upgrade",
+        "--disable-pip-version-check",
+        "--no-input",
+    ]
+    .map(str::to_string)
+    .to_vec();
     if python
         .parent()
         .is_some_and(|home| home.join("Lib").join("EXTERNALLY-MANAGED").is_file())
@@ -530,8 +542,15 @@ mod tests {
     #[test]
     fn a_download_needs_a_checksum() {
         let digest = "a".repeat(64);
-        assert_eq!(expected_sha256("new-tool.zip", Some(&digest)), Ok(digest.clone()));
-        assert!(expected_sha256("new-tool.zip", None).unwrap_err().contains("no checksum"));
+        assert_eq!(
+            expected_sha256("new-tool.zip", Some(&digest)),
+            Ok(digest.clone())
+        );
+        assert!(
+            expected_sha256("new-tool.zip", None)
+                .unwrap_err()
+                .contains("no checksum")
+        );
         assert!(expected_sha256("new-tool.zip", Some("abc")).is_err());
         // a line of downloads.sha256 wins over what the download page says
         let pinned = expected_sha256("flac-1.5.0-win.zip", Some(&digest)).unwrap();
@@ -542,9 +561,17 @@ mod tests {
     fn tools_are_not_replaced_while_a_job_runs_or_twice_at_once() {
         let film = temp_destination("update-lock", "film.py");
         let film = film.to_str().unwrap();
-        assert!(lock_tools(film, || Some("encode".to_string())).unwrap_err().contains("encode"));
+        assert!(
+            lock_tools(film, || Some("encode".to_string()))
+                .unwrap_err()
+                .contains("encode")
+        );
         let held = lock_tools(film, || None).unwrap();
-        assert!(lock_tools(film, || None).unwrap_err().contains("Another update"));
+        assert!(
+            lock_tools(film, || None)
+                .unwrap_err()
+                .contains("Another update")
+        );
         drop(held);
         assert!(lock_tools(film, || None).is_ok());
     }
@@ -557,7 +584,10 @@ mod tests {
         fs::create_dir_all(&lib).unwrap();
         fs::write(lib.join("EXTERNALLY-MANAGED"), "").unwrap();
         let args = pip_args(&python, "vsview==1");
-        assert_eq!(args[args.len() - 2..], ["--break-system-packages", "vsview==1"]);
+        assert_eq!(
+            args[args.len() - 2..],
+            ["--break-system-packages", "vsview==1"]
+        );
     }
 
     fn assert_runs(path: &Path, arg: &str) {

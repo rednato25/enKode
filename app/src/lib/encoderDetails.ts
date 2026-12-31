@@ -7,12 +7,12 @@ export const DEFAULT_RESIZE = "Spline36";
 export const DEFAULT_DITHER = "error_diffusion";
 
 /** The Encoder details of a new film with this codec and tier. HDR values belong to the source and are not part of it. */
-export function defaultDetails(film: Pick<Film, "codec" | "tier">): Pick<VideoDraft, "resize" | "dither" | "x265Extra" | "tune"> {
-  return { resize: DEFAULT_RESIZE, dither: DEFAULT_DITHER, x265Extra: "", tune: defaultTune(film.codec, film.tier) };
+export function defaultDetails(film: Pick<Film, "codec" | "tier" | "defaultTune">): Pick<VideoDraft, "resize" | "dither" | "x265Extra" | "tune"> {
+  return { resize: DEFAULT_RESIZE, dither: DEFAULT_DITHER, x265Extra: "", tune: { ...defaultTune(film.codec, film.tier), ...film.defaultTune } };
 }
 
 /** What differs from the defaults, short enough for the header of the closed section. */
-export function changedDetails(film: Pick<Film, "codec" | "tier">, draft: VideoDraft): string[] {
+export function changedDetails(film: Pick<Film, "codec" | "tier" | "defaultTune">, draft: VideoDraft): string[] {
   const defaults = defaultDetails(film);
   const parts: string[] = [];
   if (draft.resize !== defaults.resize) parts.push(`resize ${draft.resize}`);

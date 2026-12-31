@@ -48,7 +48,7 @@ export function RatePanel({ film, films, value, onChange, onSubmit, disabled, ch
       facts.push({
         label: "VMAF",
         value: prediction.vmaf.toFixed(1),
-        note: prediction.low5 !== null ? `worst 5%: ${prediction.low5.toFixed(1)}` : undefined,
+        note: [prediction.low5 !== null && `worst 5%: ${prediction.low5.toFixed(1)}`, film.hasHdr && "rough for HDR"].filter(Boolean).join(", ") || undefined,
       });
     }
   }

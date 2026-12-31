@@ -204,8 +204,8 @@ describe("jobs", () => {
     await runCommand(user, "Run audio");
     await finish(actionFor("audio"), "0");
     await user.click(sidebarFilm("Beta Film"));
-    await user.click(screen.getByRole("button", { name: "Jobs" }));
-    const history = await dialog("Job history");
+    await user.click(screen.getByRole("button", { name: /queue/i, pressed: false }));
+    const history = (await screen.findByText("Started from the app")).closest("details")!;
     expect(history.textContent).toContain("Run audio");
     const saved = JSON.parse(localStorage.getItem("enkode.jobHistory.v1") ?? "[]") as JobHistoryEntry[];
     expect(saved).toMatchObject([{ label: "Run audio", status: "done", exitCode: "0", filmId: ALPHA }]);

@@ -102,9 +102,6 @@ export function MuxScreen({
   }
   const encodeDone =
     Boolean(film.hasFinal) || Boolean(film.checklist?.find((item) => item.key === "encode")?.done);
-  if (!encodeDone) {
-    muxErrors.push("No encoded video. Run encode first.");
-  }
 
   const dirty = pairs.length > 0 || tagErrors.length > 0;
   const combinedDirty = dirty || chaptersEditor.dirty;
@@ -115,7 +112,7 @@ export function MuxScreen({
     !chapterBlocked &&
     (pairs.length > 0 || chaptersEditor.dirty || chaptersEditor.canSave);
   const canMux =
-    !busy && (!blockedReason || Boolean(onQueueMux)) && !combinedDirty && tagErrors.length === 0 && muxErrors.length === 0;
+    !busy && (!blockedReason || Boolean(onQueueMux)) && !combinedDirty && tagErrors.length === 0 && muxErrors.length === 0 && encodeDone;
   const discardChanges = () => {
     setTitle(film.containerTitle ?? "");
     setTagEdit(null);
@@ -190,7 +187,9 @@ export function MuxScreen({
               (onQueueMux ? undefined : blockedReason) ??
               (combinedDirty
                 ? "Save your changes first."
-                : muxErrors.length
+                : !encodeDone
+                  ? "The video is not encoded yet."
+                  : muxErrors.length
                   ? muxErrors.join(" ")
                   : onQueueMux
                     ? QUEUE_MUX_HINT

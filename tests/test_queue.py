@@ -533,6 +533,25 @@ class RetryOrder(QueueCase):
                 self.assertEqual([names[x] for x in jobs_queue._queue_read()], want)
 
 
+class Restore(QueueCase):
+    def test_a_removed_entry_comes_back_at_its_place(self) -> None:
+        test = str(self.b) + '\ttest {"mode": "crf", "value": "auto", "variants": []}'
+        self.write(self.a, test, self.c)
+        with mock.patch.object(jobs_queue, "_queue_runner", lambda: (False, None, None)):
+            self.queue("remove", "2")
+            self.queue("restore", "2", test)
+            self.assertEqual(self.lines(), [str(self.a), test, str(self.c)])
+            self.queue("restore", "1", test, code=1)                     # it is there already
+            self.queue("restore", "1", self.work / "gone", code=1)
+        self.assertEqual(self.lines(), [str(self.a), test, str(self.c)])
+
+    def test_never_before_the_running_one(self) -> None:
+        self.write(self.a)
+        with mock.patch.object(jobs_queue, "_queue_runner", lambda: (True, 1, None)):
+            self.queue("restore", "1", self.b)
+        self.assertEqual(self.lines(), [str(self.a), str(self.b)])
+
+
 class WholeQueueSpace(QueueCase):
     GB = 2 ** 30
 

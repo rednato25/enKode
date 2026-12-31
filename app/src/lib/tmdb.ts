@@ -13,6 +13,8 @@ export interface TmdbSearchResult {
   popularity: number;
   imdbId: string | null;
   tvdbId: number | string | null;
+  /** The IDs could not be read, which is not the same as having none. */
+  idsFailed?: boolean;
   /** Minutes; null when TMDb does not know. */
   runtime?: number | null;
   /** Two letters, "cn" for Cantonese; "" when TMDb does not know. */
@@ -64,8 +66,30 @@ function url(path: string, params: Record<string, string>): string {
   return `https://api.themoviedb.org/3${path}?${search.toString()}`;
 }
 
+const answers = new Map<string, { raw: string; at: number }>();
+const ANSWER_MS = 30 * 60 * 1000;
+
+/** For tests: ask again. */
+export const forgetTmdbAnswers = () => answers.clear();
+
+/** Kept for half an hour, and asked again after a moment when TMDb says there were too many requests. */
+async function ask(target: string): Promise<string> {
+  const known = answers.get(target);
+  if (known && Date.now() - known.at < ANSWER_MS) return known.raw;
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      const raw = await httpGetJson(target);
+      answers.set(target, { raw, at: Date.now() });
+      return raw;
+    } catch (caught) {
+      if (attempt >= 2 || !/\b429\b/.test(String(caught))) throw caught;
+      await new Promise((resolve) => window.setTimeout(resolve, 1000 * (attempt + 1)));
+    }
+  }
+}
+
 async function getJson<T>(target: string): Promise<T> {
-  const raw = await httpGetJson(target);
+  const raw = await ask(target);
   try {
     return JSON.parse(raw) as T;
   } catch {
@@ -167,6 +191,7 @@ export async function searchTmdb(
         popularity: item.popularity ?? 0,
         imdbId: external?.imdb_id ?? null,
         tvdbId: external?.tvdb_id ?? null,
+        idsFailed: extra === null,
         originalLanguage: item.original_language ?? extra?.original_language ?? "",
         runtime: extra?.runtime || extra?.episode_run_time?.[0] || null,
       };

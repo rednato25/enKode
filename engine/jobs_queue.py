@@ -44,7 +44,7 @@ QUEUE_LEGACY_HEADER = ("# coada film:", "# Editezi oricand", "# CRF-ul e cel din
 QUEUE_FAIL_MARK = "# FAILED "
 QUEUE_LEGACY_FAIL_MARK = "# ESUAT "
 QUEUE_ACTIONS = ("add", "addtest", "addmux", "list", "remove", "clear", "pause", "resume", "move", "start", "run",
-                 "retry", "dismiss")
+                 "retry", "dismiss", "restore")
 EXIT_MOVED = 3   # --expect: the position holds another folder now
 EXIT_VERIFY = 3  # from film encode / film mux: the final .mkv is written, but the verifier found errors
 
@@ -514,6 +514,22 @@ def _queue_remove(a, args):
             q.pop(position)
 
 
+def _queue_restore(args):
+    """restore POSITION ENTRY: an entry that was just removed, back at its place. ENTRY is its line in queue.txt."""
+    if len(args) != 2 or not args[0].isdigit():
+        die("use: film queue restore <position> <the removed line>")
+    raw = args[1].strip()
+    _path, _spec, error = _queue_parse(raw)
+    if error or "\n" in raw or not (_queue_dir(raw) / "film.json").is_file():
+        die("this is no queue entry: %s" % raw[:200])
+    with queue_edit() as q:
+        if raw in q.items():
+            die("it is in the queue already")
+        first = 2 if _queue_runner()[0] and q.items() else 1        # the first one is being worked on
+        q.insert(max(first, min(int(args[0]), len(q.items()) + 1)), raw)
+    print("queue: back at its place: %s" % _queue_label(raw))
+
+
 def _video_is_done(raw):
     """Would this entry go straight to audio and mux?"""
     _path, spec, error = _queue_parse(raw)
@@ -622,6 +638,9 @@ def cmd_queue(a):
         with queue_edit() as q:
             q.lines = [ln for ln in q.lines if ln.startswith("#")]
         print('queue cleared')
+    elif act == "restore":
+        _queue_restore(args)
+        _queue_list(a)
     elif act in ("retry", "dismiss"):
         if _queue_failed_action(a, args, act == "retry") and act == "retry":
             _queue_after_add(a)

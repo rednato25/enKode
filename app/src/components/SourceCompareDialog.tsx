@@ -430,7 +430,7 @@ export function SourceCompareDialog({
         <details className="sc-advanced">
           <summary>More options</summary>
           <div className="sc-advanced-body">
-            <Field label="Crop — top, bottom, left, right" htmlFor={cropId} className="sc-crop">
+            <Field label="Crop: left, right, top, bottom" htmlFor={cropId} className="sc-crop">
               <input
                 id={cropId}
                 className="inp"

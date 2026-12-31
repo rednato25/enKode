@@ -147,6 +147,8 @@ export function finalCommand(
         args: withDir("cll", "--file", file, ...(options?.cllSet ? ["--set"] : [])),
       };
     }
+    case "worst":
+      return { label: "Open weakest places", args: withDir("worst", "--final") };
     case "verify":
       return { label: "Verify final", args: withDir("verify") };
     case "vmaf":

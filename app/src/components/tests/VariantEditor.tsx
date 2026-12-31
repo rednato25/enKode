@@ -5,6 +5,7 @@ import {
   buildVariantSpec,
   describeVariantSettings,
   filterVariantSuggestions,
+  variantName,
   variantSuggestions,
   type VariantSuggestion,
 } from "../../lib/variantBuilder";
@@ -22,12 +23,11 @@ interface VariantEditorProps {
   onClose: () => void;
 }
 
-/** A test with other settings than the film, next to the plain CRF tests. */
+/** Writes one set of other settings; its name comes from what it changes. */
 export function VariantEditor({ film, variants, max = MAX_VARIANTS, onAdd, onClose }: VariantEditorProps) {
   const id = useId();
   const { codec, tier } = film;
   const tune = film.videoConfig?.tune;
-  const [name, setName] = useState("");
   const [settings, setSettings] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -43,22 +43,21 @@ export function VariantEditor({ film, variants, max = MAX_VARIANTS, onAdd, onClo
   const description = describeVariantSettings(settings, codec, tier, tune);
 
   const add = () => {
-    const spec = buildVariantSpec(name, settings);
+    const spec = buildVariantSpec(variantName(settings), settings);
     const specName = spec?.split(":")[0];
-    const problem = !name.trim()
-      ? "Give the variant a short name, for example aq085."
-      : (description.errors[0] ??
+    const problem =
+      (description.errors[0] ??
         (!spec
           ? "Write the settings as key=value; key=value."
           : variants.some((item) => item.split(":")[0] === specName)
-            ? `There is already a variant "${specName}".`
+            ? "These settings are in the list already."
             : variants.length >= max
-              ? `At most ${max} variants per run.`
+              ? `At most ${max} at once.`
               : null));
     setError(problem);
     if (problem || !spec) return;
     onAdd(spec);
-    setNotice(`${specName} added. Change the fields to add another.`);
+    setNotice("Added. Change the settings to add another.");
     setListOpen(false);
     setHelpId(null);
   };
@@ -74,20 +73,6 @@ export function VariantEditor({ film, variants, max = MAX_VARIANTS, onAdd, onClo
 
   return (
     <div className="variantedit">
-      <Field label="Name" htmlFor={`${id}-name`}>
-        <input
-          id={`${id}-name`}
-          className="inp"
-          value={name}
-          placeholder="e.g. aq085"
-          onChange={(event) => {
-            setName(event.target.value);
-            setError(null);
-            setNotice(null);
-          }}
-          spellCheck={false}
-        />
-      </Field>
       <Field label="Settings" htmlFor={`${id}-settings`}>
         <input
           id={`${id}-settings`}

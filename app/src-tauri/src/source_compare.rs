@@ -135,7 +135,7 @@ fn normalize_crop(value: &str) -> Result<String, String> {
             part.is_empty() || !part.chars().all(|character| character.is_ascii_digit())
         })
     {
-        return Err("Crop needs four numbers: top, bottom, left, right.".to_string());
+        return Err("Crop needs four numbers: left, right, top, bottom.".to_string());
     }
     let mut numbers = Vec::with_capacity(4);
     for part in parts {
@@ -147,6 +147,8 @@ fn normalize_crop(value: &str) -> Result<String, String> {
         }
         numbers.push(number);
     }
+    // The app writes left, right, top, bottom everywhere; compare_tool.py wants top, bottom, left, right.
+    numbers.rotate_left(2);
     Ok(numbers
         .iter()
         .map(u32::to_string)
@@ -504,7 +506,7 @@ mod tests {
     #[test]
     fn crop_is_normalized_to_the_tool_order_and_validated() {
         assert_eq!(normalize_crop("").unwrap(), "0,0,0,0");
-        assert_eq!(normalize_crop(" 42, 42, 0, 0 ").unwrap(), "42,42,0,0");
+        assert_eq!(normalize_crop(" 0, 2, 42, 44 ").unwrap(), "42,44,0,2");
         assert!(normalize_crop("42,42,0").is_err());
         assert!(normalize_crop("42,-42,0,0").is_err());
         assert!(normalize_crop("top,bottom,left,right").is_err());

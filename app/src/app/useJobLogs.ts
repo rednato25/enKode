@@ -147,7 +147,6 @@ export function useJobLogs({
 
   const showHistoryLog = useCallback(
     (entry: JobHistoryEntry) => {
-      dialog.close("jobs");
       dialog.showJobLog({
         title: `${entry.label}: ${entry.filmTitle}`,
         path: entry.logPath,

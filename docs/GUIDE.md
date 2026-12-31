@@ -44,7 +44,7 @@ Changing one of these after the encode means the film has to be encoded again. *
 
 **How tests measure.** A test encodes short scenes instead of the whole film: 30 scenes of 250 frames, about 5 minutes. 26 are spread evenly over the film; the others are its darkest, its brightest, the one with the most grain, and the flattest. Choose another size in **Tests → Sample**: more scenes predict the whole film better and take longer. Tests on different samples cannot be compared, so the old ones stop counting.
 
-**Not sure about a setting?** Use **Tests → Compare settings** before you look for the CRF. Press **Add the usual three**, or add your own, then **Compare**. Each one is encoded at the same bitrate as the film settings, on about a minute of the hardest scenes, so the difference you see comes from the setting. **Use for this film** keeps it for this film; **Make default** also starts new films with it.
+**Not sure about a setting?** Use **Tests → Try other settings** before you look for the CRF. Press **Add the usual three**, or add your own, then **Compare**. Each one is encoded at the same bitrate as the film settings, on about a minute of the hardest scenes, so the difference you see comes from the setting. **Use for this film** keeps it for this film; **Make default** also starts new films with it.
 
 **Defaults for new films** are in **Settings → Encoder defaults**, separately for x264 and x265.
 

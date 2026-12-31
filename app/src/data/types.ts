@@ -267,6 +267,8 @@ export interface Film {
   sourceInfo?: SourceInfo;
   /** Bitrate of the source video, when the engine knows it. */
   sourceKbps?: number | null;
+  /** What a new film of this codec and tier starts with, "Make default" included. */
+  defaultTune?: Record<string, string>;
   audio?: AudioTrackData[];
   subs?: SubtitleTrackData[];
   subtitleFiles?: string[];

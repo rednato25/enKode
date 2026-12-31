@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use crate::fsutil::{
-    list_files, list_files_recursive, modified_ms, modified_ns, read_existing, read_optional, read_tail,
-    write_atomic, write_atomic_with_backup,
+    list_files, list_files_recursive, modified_ms, modified_ns, read_existing, read_optional,
+    read_tail, write_atomic, write_atomic_with_backup,
 };
 use crate::process::blocking;
 

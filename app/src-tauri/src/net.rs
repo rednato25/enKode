@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 
 use crate::platform;
-use crate::process::{blocking, spawn_command};
+use crate::process::{blocking, curl_option, curl_with_config};
 
 #[tauri::command]
 pub async fn http_get_json(url: String) -> Result<String, String> {
@@ -24,9 +24,8 @@ pub async fn http_get_json(url: String) -> Result<String, String> {
             "30".to_string(),
             "-H".to_string(),
             "Accept: application/json".to_string(),
-            url,
         ];
-        let result = spawn_command(platform::curl_program(), &args, None)?;
+        let result = curl_with_config(&args, &curl_option("url", &url))?;
         if result.code == Some(0) {
             Ok(result.stdout)
         } else {

@@ -68,6 +68,20 @@ export function buildVariantSpec(name: string, settings: string): string | null 
   return `${normalizedName}:${items.join(";")}`;
 }
 
+const SHORT: Record<string, string> = { "aq-strength": "aq", "aq-mode": "aqm", "psy-rd": "psy", "psy-rdoq": "rdoq", ipratio: "ip", pbratio: "pb", bframes: "bf" };
+
+/** "aq-strength=0.85; psy-rd=1.1:0.0" -> "aq0.85-psy1.1": nobody has to think of a name. */
+export function variantName(settings: string): string {
+  const parts = settings.split(";").flatMap((item) => {
+    const at = item.indexOf("=");
+    if (at < 0) return [];
+    const key = item.slice(0, at).trim();
+    const value = item.slice(at + 1).trim();
+    return [key === "extra" ? value.replace(/^-+/, "") : `${SHORT[key] ?? key}${value.replace(/:0(?:\.0+)?$/, "")}`];
+  });
+  return normalizeVariantName(parts.join("-").replace(/\s+-*/g, "-").replace(/:/g, ".")).slice(0, 48);
+}
+
 /** Settings that can be changed in a test variant, annotated with what the film uses now. */
 export function variantSuggestions(
   codec: Codec,

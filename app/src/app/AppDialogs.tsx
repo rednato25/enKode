@@ -1,7 +1,6 @@
 import { ExitDialog } from "../components/ExitDialog";
 import { CommandPalette, type CommandPaletteItem } from "../components/CommandPalette";
 import { ConfirmDialog } from "../components/ConfirmDialog";
-import { JobHistoryDialog } from "../components/JobHistoryDialog";
 import { MuxPreflightDialog } from "../components/MuxPreflightDialog";
 import { ReportDialog, type ReportJob } from "../components/ReportDialog";
 import { SourceCompareDialog } from "../components/SourceCompareDialog";
@@ -12,14 +11,12 @@ import { UnsavedChangesDialog } from "../components/UnsavedChangesDialog";
 import type { Film } from "../data/types";
 import type { EngineStatus } from "../lib/engine";
 import { jobCancelDialog } from "../lib/jobCancel";
-import type { JobHistoryEntry } from "../lib/jobHistory";
 import { joinPath, type RuntimePlatform } from "../lib/platform";
 import type { BridgeSettings } from "../lib/settings";
 import { LogDialog } from "../screens/LogDialog";
 import { SettingsDialog } from "../screens/SettingsDialog";
 import type { StopTarget } from "./types";
 import type { DialogActions, DialogState } from "./useAppDialogs";
-import type { JobLogsController } from "./useJobLogs";
 import type { LeaveGuardController } from "./useLeaveGuard";
 import type { MuxPreflightController } from "./useMuxPreflight";
 import type { NavigationController } from "./useNavigation";
@@ -81,8 +78,6 @@ interface AppDialogsProps {
   mux: MuxPreflightController;
   leave: LeaveGuardController;
   canSaveEditor: boolean;
-  history: JobHistoryEntry[];
-  logs: JobLogsController;
   navigation: NavigationController;
   commandItems: CommandPaletteItem[];
   /** Failed jobs, the newest first. */
@@ -113,8 +108,6 @@ export function AppDialogs({
   mux,
   leave,
   canSaveEditor,
-  history,
-  logs,
   navigation,
   commandItems,
   reportJobs,
@@ -230,14 +223,6 @@ export function AppDialogs({
             navigation.openFilmTab(filmId, "final");
           }}
           onClose={() => dialog.close("tracker")}
-        />
-      ) : null}
-      {dialogs.jobs ? (
-        <JobHistoryDialog
-          entries={history}
-          onOpenLog={logs.showHistoryLog}
-          onOpenFilm={navigation.openHistoryFilm}
-          onClose={() => dialog.close("jobs")}
         />
       ) : null}
       {dialogs.report ? (

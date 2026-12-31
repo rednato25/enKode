@@ -231,7 +231,7 @@
 }
 
 /* Encoder details: closed, with what differs from the defaults in its header */
-.encoderdetails > summary {
+.foldcard > summary {
   display: flex;
   align-items: baseline;
   gap: 12px;
@@ -242,11 +242,11 @@
   list-style: none;
 }
 
-.encoderdetails > summary::-webkit-details-marker {
+.foldcard > summary::-webkit-details-marker {
   display: none;
 }
 
-.encoderdetails > summary::before {
+.foldcard > summary::before {
   flex: 0 0 auto;
   width: 6px;
   height: 6px;
@@ -257,20 +257,20 @@
   transition: transform var(--dur) var(--ease);
 }
 
-.encoderdetails[open] > summary::before {
+.foldcard[open] > summary::before {
   transform: translateY(-3px) rotate(45deg);
 }
 
-.encoderdetails > summary:hover {
+.foldcard > summary:hover {
   background: rgba(255, 255, 255, 0.02);
 }
 
-.encoderdetails > summary:focus-visible {
+.foldcard > summary:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
 
-.encoderdetails > summary h2 {
+.foldcard > summary h2 {
   flex: 0 0 auto;
   margin: 0;
 }

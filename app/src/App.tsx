@@ -37,6 +37,7 @@ import { loadToolPathOverrides, saveToolPathOverrides } from "./lib/toolPaths";
 import type { SetupResult } from "./lib/setup";
 import { useVsviewLoad } from "./app/useVsviewLoad";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { JobHistory } from "./components/queue/JobHistory";
 import { Sidebar } from "./components/Sidebar";
 import { useToast } from "./components/Toast";
 import { WindowShell } from "./components/WindowShell";
@@ -296,7 +297,6 @@ function App() {
       dialog.openSettings(tab);
       dialog.close("queue");
       dialog.close("tracker");
-      dialog.close("jobs");
     },
     [dialog],
   );
@@ -361,7 +361,6 @@ function App() {
         ? "Updates can be installed only in the desktop app."
         : undefined;
   const toggleTracker = useCallback(() => dialog.toggle("tracker"), [dialog]);
-  const toggleJobs = useCallback(() => dialog.toggle("jobs"), [dialog]);
 
   const commandItems = buildCommandItems(
     {
@@ -387,7 +386,7 @@ function App() {
       openFolder: actions.openFolder,
       openVsView: actions.openVideoScript,
       showActiveJobLog: logs.showActiveJobLog,
-      openJobs: () => dialog.open("jobs"),
+      openJobs: navigation.openQueue,
       openQueue: navigation.openQueue,
       openBatch: () => navigation.openBatch(),
       openTracker: () => dialog.open("tracker"),
@@ -426,7 +425,6 @@ function App() {
     Boolean(mux.preflight) ||
     dialogs.tracker ||
     dialogs.storage ||
-    dialogs.jobs ||
     dialogs.commands ||
     dialogs.shortcuts ||
     anyModalOpen;
@@ -471,9 +469,6 @@ function App() {
     onSettings: openSettings,
     onTracker: desktopReady ? toggleTracker : undefined,
     trackerOpen: dialogs.tracker,
-    onJobs: toggleJobs,
-    jobsOpen: dialogs.jobs,
-    jobsRunning: busy.jobsRunning,
     onCommands: openCommands,
     titlebarInert: modalOpen,
     engineBanner: IS_DESKTOP ? (
@@ -564,8 +559,6 @@ function App() {
       mux={mux}
       leave={leave}
       canSaveEditor={Boolean(editorMeta?.canSave)}
-      history={history.entries}
-      logs={logs}
       navigation={navigation}
       commandItems={commandItems}
       reportJobs={problemJobs}
@@ -667,6 +660,7 @@ function App() {
               onShowFailureLog={logs.showQueueFailureLog}
               onReport={(failure) => dialog.openReport(queueJobId(failure))}
               onOpenFilm={navigation.selectFilm}
+              history={<JobHistory entries={history.entries} onOpenLog={logs.showHistoryLog} onOpenFilm={navigation.openHistoryFilm} />}
             />
           </section>
         ) : dialogs.batch ? (

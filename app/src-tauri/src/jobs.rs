@@ -260,7 +260,11 @@ fn native_jobs_sync(work_dir: &str, film_py: &str) -> Vec<NativeJob> {
 /// What runs with the tools now, in words; an encoder counts whoever started it.
 pub fn running_job(work_dir: &str, film_py: &str) -> Option<String> {
     let job = native_jobs_sync(work_dir, film_py).into_iter().next()?;
-    let what = if job.action.is_empty() { job.name } else { job.action };
+    let what = if job.action.is_empty() {
+        job.name
+    } else {
+        job.action
+    };
     Some(if job.folder.is_empty() {
         what
     } else {

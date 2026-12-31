@@ -19,7 +19,7 @@ export function Field({ label, htmlFor, children, className, title, info }: Fiel
         {info ? (
           <span
             className="fieldinfo"
-            title={info}
+            data-info={info}
             aria-label={info}
             role="img"
             tabIndex={0}

@@ -85,9 +85,6 @@ interface TitlebarProps {
   queueFailed?: number;
   onTracker?: () => void;
   trackerOpen?: boolean;
-  onJobs?: () => void;
-  jobsOpen?: boolean;
-  jobsRunning?: boolean;
   onCommands?: () => void;
   inert?: boolean;
   engine?: EngineStatus;
@@ -115,9 +112,6 @@ export function Titlebar({
   queueFailed = 0,
   onTracker,
   trackerOpen = false,
-  onJobs,
-  jobsOpen = false,
-  jobsRunning = false,
   onCommands,
   inert = false,
   engine,
@@ -290,18 +284,6 @@ export function Titlebar({
             onClick={onQueue}
           >
             Queue
-          </TitlebarChip>
-        </Tooltip>
-      ) : null}
-      {onJobs ? (
-        <Tooltip label={jobsRunning ? "Job history — a job is running" : "Job history"}>
-          <TitlebarChip
-            noDot
-            active={jobsOpen}
-            aria-pressed={jobsOpen}
-            onClick={onJobs}
-          >
-            Jobs
           </TitlebarChip>
         </Tooltip>
       ) : null}

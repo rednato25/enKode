@@ -5,7 +5,7 @@ import { EncodeActions, type EncodeQueueState } from "../components/encode/Encod
 import { RatePanel } from "../components/encode/RatePanel";
 import { Icon } from "../components/Icon";
 import { LimitChoice } from "../components/tests/LimitChoice";
-import { QuickComparePanel, type QuickCompareActions } from "../components/tests/QuickComparePanel";
+import { OtherSettings, type QuickCompareActions } from "../components/tests/OtherSettings";
 import { TestRunBar, type TestMode } from "../components/tests/TestRunBar";
 import { TestsTable } from "../components/tests/TestsTable";
 import { isBitrateFilm, parseRate, rateDoubt, ratioAlwaysAbove, savedRate } from "../lib/batch";
@@ -69,6 +69,7 @@ export function TestsScreen({
   onQueueEncode,
   onOpenQueue,
 }: TestsScreenProps) {
+  const [list, setList] = useState(() => (film.tests?.crfInput ?? film.testCrfInput ?? "").replace(/,\s*/g, ", "));
   const [saving, setSaving] = useState(false);
   const bitrate = isBitrateFilm(film);
   const tests = film.tests;
@@ -155,8 +156,21 @@ export function TestsScreen({
         </section>
       ) : null}
 
+      <OtherSettings
+        key={film.id}
+        film={film}
+        quick={quick}
+        crfList={list}
+        disabled={locked}
+        blockedReason={blockedReason ?? (queue.running ? "The queue is running." : undefined)}
+        queueWorking={queue.working}
+        onRunTests={onRunTests}
+        onQueueTests={onQueueTests}
+      />
       <TestRunBar
         film={film}
+        list={list}
+        onList={setList}
         autoSupported={autoSupported}
         sampleSupported={sampleSupported}
         disabled={busy}
@@ -265,16 +279,6 @@ export function TestsScreen({
           </p>
         </div>
       )}
-      {quick ? (
-        <QuickComparePanel
-          key={film.id}
-          film={film}
-          disabled={locked}
-          blockedReason={blockedReason ?? (queue.running ? "The queue is running." : undefined)}
-          queueWorking={queue.working}
-          {...quick}
-        />
-      ) : null}
     </div>
   );
 }

@@ -203,6 +203,8 @@ export function dependencyDefinitions(
       )
     : joinPath(pluginDir, "libbestsource.so");
   const bestSourcePath = ov("bestsource") || bestSourceDefault;
+  const ffms2Default = joinPath(pluginDir, "ffms2", windows ? "ffms2.dll" : "libffms2.so");
+  const ffms2Path = ov("ffms2") || ffms2Default;
   const placeboDefault = joinPath(
     pluginDir,
     windows ? "libvs_placebo.dll" : "libvs_placebo.so",
@@ -399,6 +401,18 @@ export function dependencyDefinitions(
       parts: [part(bestSourcePath)],
       version: () => (windows ? "DLL present" : "library present"),
       override: override("bestsource", libraryLabel("BestSource"), "file", bestSourcePath, bestSourceDefault),
+    },
+    {
+      id: "ffms2",
+      name: "FFMS2",
+      group: "filters",
+      purpose: "Opens progressive H.264 and HEVC sources without decoding them first. Without it BestSource is used.",
+      required: false,
+      link: "https://github.com/FFMS/ffms2",
+      linkLabel: "GitHub",
+      parts: [part(ffms2Path)],
+      version: () => (windows ? "DLL present" : "library present"),
+      override: override("ffms2", libraryLabel("FFMS2"), "file", ffms2Path, ffms2Default),
     },
     {
       id: "libvs_placebo",

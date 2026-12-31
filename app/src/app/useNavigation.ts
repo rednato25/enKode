@@ -123,10 +123,9 @@ export function useNavigation({
         pushToast("That film is no longer in the work folder.");
         return;
       }
-      dialog.close("jobs");
       selectFilm(filmId);
     },
-    [dialog, pushToast, selectFilm],
+    [pushToast, selectFilm],
   );
 
   const openQueue = useCallback(() => {
@@ -210,7 +209,7 @@ export function useNotificationClicks(
     let disposed = false;
     let unlisten: (() => void) | undefined;
     const show = (payload: NotificationClickPayload) => {
-      for (const name of ["queue", "batch", "tracker", "jobs", "commands"] as const) dialog.close(name);
+      for (const name of ["queue", "batch", "tracker", "commands"] as const) dialog.close(name);
       dialog.closeForms();
       if (payload.filmId && payload.filmId !== NEW_FILM_ID) setSelectedFilmId(payload.filmId);
       if (!payload.ok && payload.logPath) {

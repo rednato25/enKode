@@ -46,9 +46,16 @@ export function ChecksSection({ film, busy, blockedReason, onRun }: ChecksSectio
           name="VMAF"
           line={vmaf}
           action={
-            <Button size="sm" variant="ghost" disabled={Boolean(reason)} title={reason ?? "film vmaf"} onClick={() => setConfirmVmaf(true)}>
-              Measure VMAF
-            </Button>
+            <>
+              {film.finalVmaf && !film.finalFreshness?.vmaf_stale ? (
+                <Button size="sm" variant="ghost" disabled={Boolean(reason)} title={reason ?? "Source and final at the twelve weakest places, in VSView."} onClick={() => onRun("worst")}>
+                  Open the weakest places
+                </Button>
+              ) : null}
+              <Button size="sm" variant="ghost" disabled={Boolean(reason)} title={reason ?? "film vmaf"} onClick={() => setConfirmVmaf(true)}>
+                Measure VMAF
+              </Button>
+            </>
           }
         />
       </div>

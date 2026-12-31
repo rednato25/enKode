@@ -24,6 +24,28 @@
 - An encoder no longer goes on alone after an error of the engine, and an interrupted encode is not shown as done.
 - A tracker file that cannot be read is never replaced by an empty one.
 
+**One place for other settings**
+- **Try other settings** on Tests replaces the two editors. Make one list, then compare it at the same bitrate or at every CRF of the tests. The settings need no name.
+- The jobs started from the app are on the Queue page, each with its log; the Jobs window is gone.
+- **Undo** puts a job back that was removed from the queue.
+- After **Measure VMAF**, **Open the weakest places** shows source and final side by side in VSView.
+
+**Small things that were wrong**
+- "Chapters included" is in the notes only when there are chapters. An HDR film whose name does not say HDR is an error in the final check.
+- Titles like "DTS-HD MA 5.1 Surround" no longer stay on a track that was converted. pt-BR and other regions of the source audio are kept.
+- Remastered, Criterion, Anniversary Edition, 4K Remastered and Open Matte stay in the proposed name, also two of them together.
+- VobSub and ASS tracks have their own names, and VobSub is off by default like PGS. Old Polish, Czech, Slovak, Slovenian and Croatian subtitles are read with the right code page.
+- DTS:X to DD+ Atmos says before the encode when harletty is missing.
+- A test that failed no longer counts as done. "Changed" and Reset in Encoder details use your own defaults.
+- Crop is left, right, top, bottom everywhere, also in Compare sources.
+- Chapters with names in two languages keep both when they are edited.
+- The explanations of fields also open with the keyboard.
+
+**Safety**
+- film.json keeps the version before the last change in `film.json.bak`. The same film cannot be encoded twice at once.
+- Keys and tokens are no longer visible in the list of processes. A crash of the app is written to `%TEMP%\enkode\crash.log`.
+- Logs that only grow are cut, and frame indexes not used for half a year are removed.
+
 **Fewer windows**
 - A mux, an encode or a queue entry starts by itself when its check finds nothing to decide. The dialog stays for problems, warnings, a video that would be replaced and missing IDs.
 - The window after a mux is gone; the message says that the final passed the checks and opens the release page. Logs no longer open by themselves: **Show log** is in the job bar.

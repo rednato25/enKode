@@ -5,6 +5,8 @@ export interface ChapterRow {
   name: string;
   language?: string;
   languageIetf?: string;
+  /** The same name in other languages; kept as they are. */
+  otherNames?: { name: string; language?: string; languageIetf?: string }[];
   flagHidden?: string;
   flagEnabled?: string;
 }
@@ -193,7 +195,7 @@ export function parseChapterXml(xml: string): ChapterDraft {
     if (startNs === null) {
       throw new Error(`Chapter ${index + 1} has an invalid ChapterTimeStart: ${startRaw || "(empty)"}.`);
     }
-    const display = directChildren(atom, "ChapterDisplay")[0];
+    const [display, ...others] = directChildren(atom, "ChapterDisplay");
     return {
       key: rowUid ? `uid-${rowUid}` : nextChapterRowKey(),
       uid: rowUid || undefined,
@@ -201,6 +203,13 @@ export function parseChapterXml(xml: string): ChapterDraft {
       name: display ? childText(display, "ChapterString") ?? "" : "",
       language: display ? childText(display, "ChapterLanguage") : undefined,
       languageIetf: display ? childText(display, "ChapLanguageIETF") : undefined,
+      otherNames: others.length
+        ? others.map((item) => ({
+            name: childText(item, "ChapterString") ?? "",
+            language: childText(item, "ChapterLanguage"),
+            languageIetf: childText(item, "ChapLanguageIETF"),
+          }))
+        : undefined,
       flagHidden: optionalFlag(atom, "ChapterFlagHidden"),
       flagEnabled: optionalFlag(atom, "ChapterFlagEnabled"),
     };
@@ -261,11 +270,13 @@ export function serializeChapterXml(
     lines.push(`      <ChapterTimeStart>${formatChapterXmlTime(startNs)}</ChapterTimeStart>`);
     if (row.flagHidden !== undefined) lines.push(`      <ChapterFlagHidden>${row.flagHidden}</ChapterFlagHidden>`);
     if (row.flagEnabled !== undefined) lines.push(`      <ChapterFlagEnabled>${row.flagEnabled}</ChapterFlagEnabled>`);
-    lines.push("      <ChapterDisplay>");
-    lines.push(`        <ChapterString>${xmlEscape(row.name.trim())}</ChapterString>`);
-    if (row.language) lines.push(`        <ChapterLanguage>${xmlEscape(row.language)}</ChapterLanguage>`);
-    if (row.languageIetf) lines.push(`        <ChapLanguageIETF>${xmlEscape(row.languageIetf)}</ChapLanguageIETF>`);
-    lines.push("      </ChapterDisplay>");
+    for (const { name, language, languageIetf } of [row, ...(row.otherNames ?? [])]) {
+      lines.push("      <ChapterDisplay>");
+      lines.push(`        <ChapterString>${xmlEscape(name.trim())}</ChapterString>`);
+      if (language) lines.push(`        <ChapterLanguage>${xmlEscape(language)}</ChapterLanguage>`);
+      if (languageIetf) lines.push(`        <ChapLanguageIETF>${xmlEscape(languageIetf)}</ChapLanguageIETF>`);
+      lines.push("      </ChapterDisplay>");
+    }
     lines.push("    </ChapterAtom>");
   }
   lines.push("  </EditionEntry>", "</Chapters>", "");

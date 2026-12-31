@@ -22,7 +22,33 @@ use std::sync::Mutex;
 use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// The release build ends at once on a panic, so what happened has to be written first.
+fn log_panics() {
+    let before = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        use std::io::Write;
+        let seconds = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |time| time.as_secs());
+        let folder = std::env::temp_dir().join("enkode");
+        let _ = std::fs::create_dir_all(&folder);
+        if let Ok(mut file) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(folder.join("crash.log"))
+        {
+            let _ = writeln!(
+                file,
+                "{seconds} enKode {}: {info}",
+                env!("CARGO_PKG_VERSION")
+            );
+        }
+        before(info);
+    }));
+}
+
 pub fn run() {
+    log_panics();
     tauri::Builder::default()
         // Must be the first plugin: a second launch ends here, before anything
         // else of it starts.

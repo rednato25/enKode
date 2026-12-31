@@ -1,10 +1,13 @@
 import { useState } from "react";
 import type { Film } from "../../data/types";
+import { isBitrateFilm, normalizeCrfList, savedRate } from "../../lib/batch";
 import { MAX_QUICK_VARIANTS, quickVerdict, signed, usualVariants, type QuickRow } from "../../lib/quickCompare";
 import { formatThousands } from "../../lib/film-mapping/format";
 import { Button } from "../Button";
 import { Icon } from "../Icon";
-import { VariantEditor } from "./VariantEditor";
+import { Segmented } from "../Segmented";
+import { MAX_VARIANTS, VariantEditor } from "./VariantEditor";
+import type { TestMode } from "./TestRunBar";
 
 export interface QuickCompareActions {
   onRun: (variants: string[]) => void;
@@ -14,50 +17,76 @@ export interface QuickCompareActions {
   onMakeDefault: (row: QuickRow) => Promise<boolean>;
 }
 
-interface QuickComparePanelProps extends QuickCompareActions {
+interface OtherSettingsProps {
   film: Film;
+  /** The comparison at the same bitrate; missing in older engines. */
+  quick?: QuickCompareActions;
+  /** The CRFs of the test bar, for the tests at every CRF. */
+  crfList: string;
   disabled: boolean;
   blockedReason?: string;
   queueWorking: boolean;
+  onRunTests: (value: string, variants: string[], mode: TestMode) => void;
+  onQueueTests: (value: string, variants: string[], mode: TestMode) => void;
 }
 
-/** Other encoder settings at the same bitrate, on a minute of film. No CRF comes out of it. */
-export function QuickComparePanel({
+const HOW = {
+  same: "On about a minute of the hardest scenes, at the bitrate of the film settings. This says which settings look better.",
+  crf: "Next to the CRF tests, on the whole sample. This says what the settings cost at each CRF.",
+};
+
+/** The one place to try other encoder settings: at the same bitrate, or at every CRF of the tests. */
+export function OtherSettings({
   film,
+  quick,
+  crfList,
   disabled,
   blockedReason,
   queueWorking,
-  onRun,
-  onQueue,
-  onOpenVsView,
-  onUse,
-  onMakeDefault,
-}: QuickComparePanelProps) {
+  onRunTests,
+  onQueueTests,
+}: OtherSettingsProps) {
   const [variants, setVariants] = useState<string[]>([]);
+  const [how, setHow] = useState<keyof typeof HOW>(quick ? "same" : "crf");
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const result = film.quickCompare;
+  // Once there are tests, the CRF is what is chosen here; the line in the header is enough then.
+  const [open, setOpen] = useState(Boolean(result?.current && result.rows.length && !film.hasTests && !film.crfModel));
+  const bitrate = isBitrateFilm(film);
+  const value = bitrate ? savedRate(film) : normalizeCrfList(crfList);
+  const max = how === "same" ? MAX_QUICK_VARIANTS : MAX_VARIANTS;
   const waits = Boolean(blockedReason);
-  const ready = variants.length > 0 && !queueWorking && (waits || !disabled);
+  const tooMany = variants.length > max;
+  const ready = variants.length > 0 && !tooMany && !queueWorking && (waits || !disabled) && (how === "same" || Boolean(value));
   const add = (specs: readonly string[]) =>
     setVariants((current) => {
       const names = new Set(current.map((item) => item.split(":")[0]));
-      return [...current, ...specs.filter((item) => !names.has(item.split(":")[0]))].slice(0, MAX_QUICK_VARIANTS);
+      return [...current, ...specs.filter((item) => !names.has(item.split(":")[0]))].slice(0, max);
     });
-  const save = (work: Promise<boolean>) => {
+  const start = () => {
+    if (how === "same") (waits ? quick?.onQueue : quick?.onRun)?.(variants);
+    else if (value) (waits ? onQueueTests : onRunTests)(value, variants, bitrate ? "bitrate" : "crf");
+    setVariants([]);
+    setEditing(false);
+  };
+  const save = (work: Promise<boolean> | undefined) => {
+    if (!work) return;
     setSaving(true);
     void work.finally(() => setSaving(false));
   };
   const locked = disabled || saving;
   const codec = film.codec;
+  const best = result?.current ? result.rows.find((row) => quickVerdict(row.against).tone === "better") : undefined;
 
   return (
-    <section className="quickcompare" aria-labelledby="quick-compare-title">
-      <h3 id="quick-compare-title">Compare settings</h3>
-      <p className="note">
-        Settings side by side at the same bitrate, on about a minute of the hardest scenes. Choose them here first, then test the
-        CRF above.
-      </p>
+    <details className="card foldcard quickcompare" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>
+        <h2>Try other settings</h2>
+        <span className="note">
+          {best ? `${best.changes.join(", ")} looked better` : result?.current && result.rows.length ? `${result.rows.length} compared` : "AQ, psy, B-frames… before you choose the CRF"}
+        </span>
+      </summary>
       <div className="testbar">
         {variants.map((variant) => (
           <span className="variantchip" key={variant}>
@@ -73,7 +102,7 @@ export function QuickComparePanel({
         ))}
         <Button
           variant="ghost"
-          disabled={variants.length >= MAX_QUICK_VARIANTS}
+          disabled={variants.length >= max}
           title="Lower AQ, more psy, better B-frames: one change each."
           onClick={() => add(usualVariants(film))}
         >
@@ -82,28 +111,32 @@ export function QuickComparePanel({
         <Button variant="ghost" aria-expanded={editing} onClick={() => setEditing((current) => !current)}>
           Add your own
         </Button>
+      </div>
+      {editing ? (
+        <VariantEditor film={film} variants={variants} max={max} onAdd={(spec) => add([spec])} onClose={() => setEditing(false)} />
+      ) : null}
+      <div className="testbar">
+        {quick ? (
+          <Segmented
+            label="How to compare"
+            options={[
+              { value: "same", label: "At the same bitrate" },
+              { value: "crf", label: bitrate ? "With the tests" : "At every CRF below" },
+            ]}
+            value={how}
+            onChange={setHow}
+          />
+        ) : null}
         <Button
           variant={ready ? "primary" : "default"}
           disabled={!ready}
           title={waits ? `${blockedReason} The comparison runs when the queue reaches it.` : undefined}
-          onClick={() => {
-            (waits ? onQueue : onRun)(variants);
-            setVariants([]);
-            setEditing(false);
-          }}
+          onClick={start}
         >
           {queueWorking ? "Adding…" : waits ? "Queue comparison" : "Compare"}
         </Button>
       </div>
-      {editing ? (
-        <VariantEditor
-          film={film}
-          variants={variants}
-          max={MAX_QUICK_VARIANTS}
-          onAdd={(spec) => add([spec])}
-          onClose={() => setEditing(false)}
-        />
-      ) : null}
+      <p className="note">{tooMany ? `At most ${max} settings for the tests at every CRF. Remove some.` : HOW[how]}</p>
 
       {result?.rows.length ? (
         <>
@@ -152,7 +185,7 @@ export function QuickComparePanel({
                       <td>{signed(row.against.detail)}</td>
                       <td>{signed(row.against.bits, 0)}%</td>
                       <td className="quickuse">
-                        <Button size="sm" disabled={locked || !result.current} onClick={() => save(onUse(row))}>
+                        <Button size="sm" disabled={locked || !result.current} onClick={() => save(quick?.onUse(row))}>
                           Use for this film
                         </Button>
                         <Button
@@ -166,7 +199,7 @@ export function QuickComparePanel({
                                 ? "The defaults are for Transparent films."
                                 : `New ${codec} films start with these settings.`
                           }
-                          onClick={() => save(onMakeDefault(row))}
+                          onClick={() => save(quick?.onMakeDefault(row))}
                         >
                           Make default
                         </Button>
@@ -180,13 +213,13 @@ export function QuickComparePanel({
           <div className="testsfoot">
             <p className="note">Measured on {result.seconds} s of film. The numbers point at a difference; your eyes decide.</p>
             {result.vsview ? (
-              <Button size="sm" icon={<Icon name="external" size={14} />} onClick={onOpenVsView}>
+              <Button size="sm" icon={<Icon name="external" size={14} />} onClick={quick?.onOpenVsView}>
                 Compare in VSView
               </Button>
             ) : null}
           </div>
         </>
       ) : null}
-    </section>
+    </details>
   );
 }

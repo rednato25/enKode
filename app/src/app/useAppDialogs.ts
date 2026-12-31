@@ -13,7 +13,6 @@ export interface DialogState {
   batch: boolean;
   storage: boolean;
   tracker: boolean;
-  jobs: boolean;
   commands: boolean;
   shortcuts: boolean;
   /** Report a problem, about the job with this id or about none. */
@@ -21,7 +20,7 @@ export interface DialogState {
 }
 
 export type DialogName = keyof DialogState;
-type ToggleName = "sourceCompare" | "tracker" | "jobs" | "commands" | "shortcuts" | "storage";
+type ToggleName = "sourceCompare" | "tracker" | "commands" | "shortcuts" | "storage";
 
 export type DialogAction =
   | { type: "open"; name: ToggleName }
@@ -49,7 +48,6 @@ export const NO_DIALOGS: DialogState = {
   batch: false,
   storage: false,
   tracker: false,
-  jobs: false,
   commands: false,
   shortcuts: false,
   report: null,

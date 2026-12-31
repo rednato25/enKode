@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "../components/Button";
 import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/Icon";
@@ -53,6 +53,8 @@ interface QueueScreenProps {
   onShowFailureLog: (failure: QueueFailure) => void;
   onReport: (failure: QueueFailure) => void;
   onOpenFilm: (filmId: string) => void;
+  /** What the app itself started. */
+  history?: ReactNode;
 }
 
 function useMinute(): number {
@@ -86,6 +88,7 @@ export function QueueScreen({
   onReport,
   onShowFailureLog,
   onOpenFilm,
+  history,
 }: QueueScreenProps) {
   const now = useMinute();
   const listRef = useRef<HTMLOListElement>(null);
@@ -282,6 +285,7 @@ export function QueueScreen({
       </section>
 
       <QueueActivity log={queue?.logTail} />
+      {history}
 
       <details className="qdisclosure qhelp">
         <summary>How the queue works</summary>

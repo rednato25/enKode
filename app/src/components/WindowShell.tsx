@@ -18,9 +18,6 @@ interface WindowShellProps {
   queueFailed?: number;
   onTracker?: () => void;
   trackerOpen?: boolean;
-  onJobs?: () => void;
-  jobsOpen?: boolean;
-  jobsRunning?: boolean;
   onCommands?: () => void;
   titlebarInert?: boolean;
   engineBanner?: ReactNode;
@@ -51,9 +48,6 @@ export function WindowShell({
   queueFailed = 0,
   onTracker,
   trackerOpen = false,
-  onJobs,
-  jobsOpen = false,
-  jobsRunning = false,
   onCommands,
   titlebarInert = false,
   engineBanner,
@@ -87,9 +81,6 @@ export function WindowShell({
         queueFailed={queueFailed}
         onTracker={onTracker}
         trackerOpen={trackerOpen}
-        onJobs={onJobs}
-        jobsOpen={jobsOpen}
-        jobsRunning={jobsRunning}
         onCommands={onCommands}
         inert={titlebarInert}
         engine={engine}

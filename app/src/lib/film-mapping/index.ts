@@ -303,6 +303,7 @@ export function mapLiveFilm(
     videoConfig,
     sourceInfo,
     sourceKbps: filmState.source_kbps ?? null,
+    defaultTune: Object.fromEntries(Object.entries(filmState.default_tune ?? {}).map(([key, value]) => [key, String(value)])),
     audio,
     audioFiles: bundle.audioFiles,
     subs,

@@ -315,6 +315,28 @@
   color: var(--dim);
   vertical-align: -2px;
   cursor: help;
+  position: relative;
+}
+
+.fieldinfo:hover::after,
+.fieldinfo:focus-visible::after {
+  position: absolute;
+  z-index: 30;
+  bottom: calc(100% + 6px);
+  left: -8px;
+  width: max-content;
+  max-width: 280px;
+  padding: 7px 10px;
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+  background: var(--raised);
+  color: var(--text);
+  content: attr(data-info);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.4;
+  text-transform: none;
 }
 
 .fieldinfo:hover,

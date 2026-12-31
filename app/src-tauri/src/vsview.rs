@@ -497,9 +497,15 @@ mod tests {
             "load_content called: path=WindowsPath('D:/films/_work/Film/deinterlace/compare.vpy'), frame=None\n",
             "Upload complete: https://slow.pics/c/Deint123\n",
         );
-        for (raw, url, kind) in [(proof, "https://slow.pics/c/Reup123", Some("reupscaled")),
-                                 (deinterlace, "https://slow.pics/c/Deint123", Some("deinterlace")),
-                                 (compare, "https://slow.pics/c/Compare123", None)] {
+        for (raw, url, kind) in [
+            (proof, "https://slow.pics/c/Reup123", Some("reupscaled")),
+            (
+                deinterlace,
+                "https://slow.pics/c/Deint123",
+                Some("deinterlace"),
+            ),
+            (compare, "https://slow.pics/c/Compare123", None),
+        ] {
             let cached = VsviewCachedLog {
                 len: raw.len() as u64,
                 modified: 0,
@@ -519,7 +525,12 @@ mod tests {
     fn an_upload_belongs_to_the_film_of_the_loaded_script() {
         let known: Vec<(String, String)> = ["A", "B"]
             .iter()
-            .map(|film| (format!("D:\\w\\{film}"), format!("d:/w/{}", film.to_lowercase())))
+            .map(|film| {
+                (
+                    format!("D:\\w\\{film}"),
+                    format!("d:/w/{}", film.to_lowercase()),
+                )
+            })
             .collect();
         let raw = concat!(
             "load_content called: path=WindowsPath('D:/w/A/compare.vpy'), frame=None\n",
