@@ -22,7 +22,8 @@ from .config import (
 from .probe import (
     chapter_times, dv_info, extract_chapters_xml, join_release_name, odd_pixels, picture_class, probe_source, release_parts, write_qpfile,
 )
-from .audio import build_audio_entries, fill_delays, find_dual_mono, load_audio_defaults, name_tags_by_language
+from .audio import build_audio_entries, fill_delays, find_dual_mono, load_audio_defaults, name_tags_by_language, region_languages
+from .langs import language_base_code
 from .subs import cmd_subs_source
 from .vpy import is_uhd, resize_report, target_size, write_vpy
 from .edges import autocrop_probe, crop_scan
@@ -177,6 +178,11 @@ def cmd_new(a):
     audio_tier = tier if tier in ("compact", "transparent") else "transparent"
     original = getattr(a, "language", None) or ""
     audio, pi = build_audio_entries(aud, audio_tier, adef, original)
+    regions = region_languages(src)
+    for e in audio:
+        tag = regions.get(e["track"])
+        if tag and language_base_code(tag) == language_base_code(e["lang"]):
+            e["lang"] = tag
 
     inf["hdr10plus"] = bool(inf.get("hdr10")) and has_hdr10plus(src)
     if inf["hdr10plus"]:

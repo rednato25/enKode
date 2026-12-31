@@ -453,6 +453,7 @@ def main():
     vm.set_defaults(func=cmd_vmaf)
 
     wf = sub.add_parser("worst", parents=[common], help='open the worst VMAF frames from a test in VSView')
+    wf.add_argument("--final", action="store_true", help='the weakest places of the final, after film vmaf')
     wf.add_argument("--tag", default=None, help='variant from tests (default: the one with the lowest average VMAF)')
     wf.add_argument("--count", type=int, default=8, help='how many frames (default 8)')
     wf.set_defaults(func=cmd_worst)

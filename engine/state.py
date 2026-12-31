@@ -1,6 +1,8 @@
 """Film state and running jobs, for the CLI (next, state, jobs) and the app (--json)."""
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import re
@@ -17,9 +19,10 @@ from .config import (
     TIER_GROUP, film_dir, film_rc, film_tier, group_names, load_film, name_group, rc_str, read_film, tune_str,
 )
 from .encoder import stream_in_final, x265_stats
+from .encoder_defaults import new_film_tune
 from .compare import compare_config_for_state, compare_history_for_state
 from .probe import source_video_kbps
-from .quality import crf_for_ratio, sample_info
+from .quality import sample_info, saved_recommendation
 from .quick import quick_state
 from .mux import final_freshness, moved_final
 
@@ -98,7 +101,7 @@ def _engine_info():
                          "state_broken", "rate_set", "queue_retry", "queue_expect", "queue_json",
                          "suggest_names", "newbatch_plan", "newbatch_tags", "newbatch_language", "queue_tests_on_create", "copy_settings", "describe", "describe_meta",
                          "cleanup", "rename", "subs_check", "audio_layout", "tool_check", "test_sample", "test_progress", "queue_mux", "edge_ranges", "bitrate_plot",
-                         "quick_compare", "encoder_defaults", "history", "queue_space"],
+                         "quick_compare", "encoder_defaults", "history", "queue_space", "worst_final"],
             "python": sys.executable}
 
 
@@ -278,6 +281,12 @@ def track_kbps(cfg):
 _TRACK_KBPS = None
 
 
+def saved_tune(codec, tier):
+    """What a new film of this kind starts with, for "changed" and Reset in the app."""
+    with contextlib.redirect_stdout(io.StringIO()):     # a broken file is reported by its own command
+        return new_film_tune(codec, tier)
+
+
 def build_film_state(cfg, d):
     """Film state from the files in the folder (same logic as film next), as a dict."""
     v = cfg["video"]
@@ -285,7 +294,8 @@ def build_film_state(cfg, d):
     rcs = film_rc(cfg)
     name = cfg["name"]
     tdir = d / "tests"
-    logs = sorted(tdir.glob("crf_*.log")) if tdir.is_dir() else []
+    # a test that failed or still runs has a log too, but no result
+    logs = [p for p in sorted(tdir.glob("crf_*.log")) if x265_stats(p)] if tdir.is_dir() else []
     vids = [p for p in (d / "video_dv.hevc", d / "video.hevc", d / "video.264") if p.is_file()]
     held = None if vids else stream_in_final(cfg, d)     # film cleanup removed the stream, the final still has it
     final = d / (name + ".mkv")
@@ -337,15 +347,9 @@ def build_film_state(cfg, d):
         if running:
             nxt, nkey = ('(encode seems started at %s; wait for it or check the process)' % st.get("started")), "encode_running"
         elif rcs[0] == "crf":
-            pts = []
-            for lg in logs:
-                m = re.match(r"crf_([\d.]+)$", lg.stem)
-                stt = x265_stats(lg) if m else None
-                if stt and stt.get("b_qp"):
-                    pts.append((float(m.group(1)), stt["kbps"], stt["b_qp"]))
-            est = crf_for_ratio(pts, codec) if pts else None
-            hint = ('   (ratio 1.0 at ~%.1f from tests; choose via %s)' % (
-                est, "tests\\compare.bat" if paths.IS_WINDOWS else "film view tests/compare_files.vpy")) if est else ""
+            est = saved_recommendation(d)       # the one the app shows
+            hint = ('   (starting point of the tests: %s; compare via %s)' % (
+                num(est), "tests\\compare.bat" if paths.IS_WINDOWS else "film view tests/compare_files.vpy")) if est else ""
             nxt, nkey = "film encode --crf %s%s" % (num(v.get("crf") or 19), hint), "encode"
         else:
             nxt, nkey = "film encode   (2-pass %d kb/s)" % rcs[1], "encode"
@@ -377,6 +381,7 @@ def build_film_state(cfg, d):
                   "has_results": (tdir / "rezultate.txt").is_file(),
                   "at": tests_time(tdir), "sample": sample_info(tdir), "quick": quick_state(cfg, tdir)},
         "source_kbps": track_kbps(cfg),
+        "default_tune": saved_tune(codec, tier),
         "encode": {"running": running, "started": st.get("started"), "finished": st.get("finished"),
                    "stats": st.get("stats"), "video_ready": video_ready, "video_in_final": bool(held),
                    "error": st.get("error"), "final": final.is_file()},

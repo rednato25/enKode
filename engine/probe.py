@@ -186,7 +186,8 @@ def dv_info(src: Path, work: Path, seek: int = 600):
 
 
 # ---------------------------------------------------------------- release name
-EDITION_WORDS = [r"Extended\.(Cut|Edition)", "Extended", r"Directors\.Cut", r"Final\.Cut", r"Theatrical\.Cut",
+EDITION_WORDS = [r"(?:\d+th\.)?Anniversary\.Edition", r"Collectors\.Edition", r"Criterion(?:\.Collection)?", r"4K\.Remaster(?:ed)?", "Remastered",
+                 r"Open\.Matte", r"Extended\.(Cut|Edition)", "Extended", r"Directors\.Cut", r"Final\.Cut", r"Theatrical\.Cut",
                  "Theatrical", r"Ultimate\.(Cut|Edition)", r"Special\.Edition", "Uncut", "Unrated", "IMAX"]
 
 
@@ -205,7 +206,7 @@ VIDEO_EXTENSIONS = {"mkv", "mk3d", "mp4", "m4v", "m2ts", "mts", "ts", "avi", "mo
 COLLECTION_FOLDERS = {"torrents", "torrent", "downloads", "download", "sources", "source", "mine", "videos", "video",
                       "movies", "films", "series", "tv", "remux", "remuxes", "stream", "bdmv", "work", "webdl"}
 
-_TECH = re.compile(r"(?i)\.(2160p|1080p|1080i|720p|576p|576i|480p|480i|4K|UHD|Blu-?Ray|BDRemux|BDRip|REMUX|"
+_TECH = re.compile(r"(?i)\.(2160p|1080p|1080i|720p|576p|576i|480p|480i|4K(?!\.Remaster)|UHD|Blu-?Ray|BDRemux|BDRip|REMUX|"
                    r"WEB-?DL|WEBRip|HDTV|DVD\w*|AVC|HEVC|VC-1|MPEG-?2|x264|x265|H\.?26[45]|DTS|TrueHD|DDP?\d|"
                    r"AC3|FLAC|LPCM|AAC|HDR\w*|DV|DoVi)(\.|-|$)")
 _YEAR = re.compile(r"(?<=\.)(19\d\d|20\d\d)(?=\.|$)")
@@ -321,12 +322,14 @@ def release_parts(src_name: str, folder=None, series=False):
             year = y.group(1)
             title_part = head[:y.start()].strip(".")
             rest = head[y.end():].strip(".")
-    edition = ""
+    # all of them, in the order of the file name: "Remastered.Extended.Cut"; a longer one hides the word inside it
+    said, editions = "." + rest + ".", []
     for e in EDITION_WORDS:
-        em = re.search(r"(?i)\.(%s)\." % e, "." + rest + ".")
+        em = re.search(r"(?i)\.(%s)(?=\.)" % e, said)
         if em:
-            edition = em.group(1)
-            break
+            editions.append((em.start(), em.group(1)))
+            said = said[:em.start(1)] + "#" * len(em.group(1)) + said[em.end(1):]
+    edition = ".".join(word for _at, word in sorted(editions))
     # Episodes have their own identity after the series title/year. Without it every episode of a show with a
     # premiere year would propose the same name and collide.
     season = number = ""

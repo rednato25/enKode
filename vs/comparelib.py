@@ -34,25 +34,6 @@ BESTSOURCE = _tool_path_value("bestsource", _plugin("bestsource.dll", "libbestso
 FFMS2 = _tool_path_value("ffms2", _plugin("ffms2/ffms2.dll", "ffms2/libffms2.so"))
 PLACEBO = _tool_path_value("placebo", _plugin("libvs_placebo.dll", "libvs_placebo.so"))
 
-# Per-work-folder flags: <folder>\.compare_flags, written by colorcheck.py.
-# The environment variable takes priority, so a forgotten flag in the folder does not block another film.
-FLAGS: dict[str, str] = {}
-FLAGS_NAME = ".compare_flags"
-
-
-def load_flags(here: Path) -> dict[str, str]:
-    """COMPARE_TONEMAP and the rest of the flags from the work folder."""
-    FLAGS.clear()
-    f = Path(here) / FLAGS_NAME
-    if f.exists():
-        for line in f.read_text(encoding="utf-8", errors="ignore").splitlines():
-            line = line.strip()
-            if line and not line.startswith("#") and "=" in line:
-                k, v = line.split("=", 1)
-                FLAGS[k.strip()] = v.strip()
-    return FLAGS
-
-
 def _vs():
     import vapoursynth as vs
     return vs
@@ -64,14 +45,6 @@ def _core():
     if BESTSOURCE.exists() and not hasattr(core, "bs"):
         core.std.LoadPlugin(str(BESTSOURCE))
     return core
-
-
-def open_clip(path: Path, index_cache: bool = True):
-    """Open with BestSource, the same source filter the encode uses."""
-    core = _core()
-    if not hasattr(core, "bs"):
-        raise RuntimeError("BestSource is not available in VSView's VapourSynth; install vsview[recommended].")
-    return open_source(core, path)
 
 
 def open_source(core, path):
@@ -99,8 +72,8 @@ def _placebo():
 
 
 def tonemap_mode() -> str:
-    """The effective flag: environment -> .compare_flags -> auto."""
-    return (os.environ.get("COMPARE_TONEMAP") or FLAGS.get("COMPARE_TONEMAP") or "auto").lower()
+    """COMPARE_TONEMAP from the environment, else auto."""
+    return (os.environ.get("COMPARE_TONEMAP") or "auto").lower()
 
 
 # clip_kind, to_bt709 and tonemap use nothing else from this module: compare_tool.py copies them into compare.vpy.
@@ -204,8 +177,7 @@ def to_rgb(clip, reference=None):
     the source, the reference comes out with a red cast and desaturated, the encode stays normal, and
     the user sees "different colors" that do not exist in the files.
     COMPARE_TONEMAP=0 turns tonemap off completely; =force enforces it even on files
-    that are badly tagged (real HDR without transfer in the bitstream). It can also be written in
-    <work folder>\\.compare_flags, so it does not depend on the process that opens VSView.
+    that are badly tagged (real HDR without transfer in the bitstream).
     """
     vs = _vs()
     core = vs.core

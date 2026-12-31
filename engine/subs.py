@@ -144,9 +144,17 @@ def source_mkv_meta(src):
     return title, subs
 
 
+PICTURES = ("PGS", "VobSub")        # not text: left out unless the user wants them
+
+
+def sub_kind(m):
+    codec = str(m.get("codec") or "").lower()
+    return "PGS" if m.get("pgs") else "VobSub" if "vobsub" in codec else "ASS" if "substation" in codec or codec in ("ass", "ssa") else "subrip"
+
+
 def auto_src_subs(meta, include_pgs):
     """List of subs tracks (src_id) from the source: all text ones + PGS if include_pgs."""
-    sel = [m for m in meta if (not m["pgs"]) or include_pgs]
+    sel = [m for m in meta if sub_kind(m) not in PICTURES or include_pgs]
     text_pretty = {m["id"]: pretty_sub_name(m["lang"], m["name"]) for m in meta if not m["pgs"]}
     entries, used = [], set()
     for m in sel:
@@ -157,7 +165,7 @@ def auto_src_subs(meta, include_pgs):
             pn = pn + (" (PGS)" if m["pgs"] else " (2)")
         used.add(pn)
         fl = bool(m.get("forced")) or ("forced" in (m.get("name") or "").lower())
-        entries.append({"src_id": m["id"], "codec": "PGS" if m["pgs"] else "subrip",
+        entries.append({"src_id": m["id"], "codec": sub_kind(m),
                         "lang": m["lang"], "name": pn, "default": False, "forced": fl, "enabled": True})
     return entries, sel
 
@@ -173,7 +181,7 @@ def merge_src_subs(meta, include_pgs, old):
         o = old_src.get(m["id"])
         if o:
             e = dict(o)
-            e["codec"] = "PGS" if m["pgs"] else "subrip"
+            e["codec"] = sub_kind(m)
             auto_name = not o.get("name") or language_label_is_bare(o.get("lang"), o.get("name"))
             if auto_name:
                 e["lang"] = m["lang"]
@@ -187,17 +195,17 @@ def merge_src_subs(meta, include_pgs, old):
                 e.setdefault("lang", m["lang"])
             e.setdefault("default", False)
             e.setdefault("forced", bool(m.get("forced")) or ("forced" in (m.get("name") or "").lower()))
-            e.setdefault("enabled", not m["pgs"])
+            e.setdefault("enabled", sub_kind(m) not in PICTURES)
         else:
             pn = pretty_sub_name(m["lang"], m["name"])
             if pn in used or (m["pgs"] and pn in text_pretty.values()):
                 pn = pn + (" (PGS)" if m["pgs"] else " (2)")
             while pn in used:
                 pn = pn + (" (PGS)" if m["pgs"] else " (2)")
-            e = {"src_id": m["id"], "codec": "PGS" if m["pgs"] else "subrip", "lang": m["lang"],
+            e = {"src_id": m["id"], "codec": sub_kind(m), "lang": m["lang"],
                  "name": pn, "default": False,
                  "forced": bool(m.get("forced")) or ("forced" in (m.get("name") or "").lower()),
-                 "enabled": not m["pgs"]}
+                 "enabled": sub_kind(m) not in PICTURES}
         used.add(e.get("name", ""))
         out.append(e)
     return out

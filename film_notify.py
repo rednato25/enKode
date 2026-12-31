@@ -13,10 +13,13 @@ import argparse, ctypes, json, os, re, subprocess, sys, time, urllib.parse, urll
 from pathlib import Path
 
 from engine.config import fps_ratio, read_film
-from engine.core import LAST_ERROR, _read_json, final_check_reason
+from engine.core import LAST_ERROR, _read_json, final_check_reason, trim_log
 
 CFG_PATHS = [Path.home() / r"Documents\halloy-ntfy\config.json"]
 LOG = Path(__file__).with_name("film_notify.log")
+
+
+trim_log(LOG)
 
 
 def log(msg):

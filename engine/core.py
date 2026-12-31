@@ -262,56 +262,6 @@ def run_prog(label, cmd, check=True):
     return rc
 
 
-def run_prog_files(label, cmd, paths, total_bytes, check=True):
-    """Run a command with progress on one line: percent + size written + elapsed/remaining,
-    computed from the size of the output files (paths) against total_bytes."""
-    import tempfile
-    cmd = [str(c) for c in cmd]
-    t0 = time.time()
-    errf = tempfile.TemporaryFile()
-    p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=errf)
-
-    def cur():
-        tot = 0
-        for q in paths:
-            try:
-                tot += Path(q).stat().st_size
-            except Exception:
-                pass
-        return tot
-
-    n = 16
-    w = 104
-    try:
-        while p.poll() is None:
-            c = cur()
-            frac = min(1.0, c / total_bytes) if total_bytes else 0.0
-            k = int(frac * n)
-            bar = "#" * k + "-" * (n - k)
-            el = time.time() - t0
-            eta = el * (1 - frac) / frac if frac > 0.005 else 0
-            sys.stdout.write('\r %s [%s] %5.1f%%  written %s  elapsed %s  remaining %s   ' % (
-                label, bar, frac * 100, _fmt_size(c), _fmt_eta(el), _fmt_eta(eta)))
-            sys.stdout.flush()
-            time.sleep(0.5)
-    except KeyboardInterrupt:
-        p.kill()
-        sys.stdout.write("\n")
-        sys.stdout.flush()
-        die('interrupted from keyboard (partial file left behind; it is deleted automatically on the next film encode)')
-    rc = p.wait()
-    sys.stdout.write("\r" + " " * w + "\r")
-    sys.stdout.flush()
-    if rc != 0:
-        errf.seek(0)
-        msg = errf.read().decode("utf-8", "replace").strip()
-        if msg:
-            print(msg[-800:])
-        if check:
-            die('command failed (%d): %s' % (rc, " ".join(cmd[:3])))
-    errf.close()
-    return rc
-
 
 def _read_log_window(path, head_bytes=128 * 1024, tail_bytes=512 * 1024):
     """Head plus tail of a log: settings printed at the start (rc/CRF) and the
@@ -326,6 +276,16 @@ def _read_log_window(path, head_bytes=128 * 1024, tail_bytes=512 * 1024):
         handle.seek(start)
         tail = handle.read(size - start)
     return head.decode("utf-8", errors="replace") + "\n" + tail.decode("utf-8", errors="replace")
+
+
+def trim_log(path, limit=2 * 1024 * 1024, keep=512 * 1024):
+    """Keep the end of a log that only grows."""
+    path = Path(path)
+    try:
+        if path.stat().st_size > limit:
+            atomic_write_text(path, path.read_bytes()[-keep:].decode("utf-8", "replace").split("\n", 1)[-1], newline="")
+    except OSError:
+        pass
 
 
 def num(x) -> str:

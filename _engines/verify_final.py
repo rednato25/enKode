@@ -29,6 +29,7 @@ ENGINE_ROOT = Path(__file__).resolve().parent.parent
 if str(ENGINE_ROOT) not in sys.path:
     sys.path.insert(0, str(ENGINE_ROOT))
 
+from engine.core import atomic_write_text  # noqa: E402
 from engine import audio as audio_rules, config as film_config, hdr, langs, mux, paths  # noqa: E402
 
 
@@ -439,9 +440,7 @@ def read_json_file(path: Path) -> Any:
 
 def write_lines(path: Path, lines: Sequence[str]) -> None:
     """Write UTF-8 without BOM, using the platform newline like WriteAllLines."""
-    with open(path, "w", encoding="utf-8", newline="") as handle:
-        for line in lines:
-            handle.write(str(line) + os.linesep)
+    atomic_write_text(path, "".join(str(line) + os.linesep for line in lines), newline="")
 
 
 def is_logged_film(final_path: Path, work_root: Path) -> bool:
@@ -814,6 +813,8 @@ class Verifier:
             self.reporter.bad("name says REMUX, but it is an encode")
         if "hdr" in self.nlow:
             self._check_hdr_metadata()
+        elif not says_dv and ((self.film_config or {}).get("video") or {}).get("hdr"):
+            self.reporter.bad("an HDR film, the name does not say HDR")
 
         if self.group:
             if re.search(r"-" + re.escape(self.group.lower()) + r"$", self.base.lower()):

@@ -29,6 +29,7 @@ from .encoder import encode_rc, is_hdr, print_stats, without_zones, x265_stats
 from .probe import source_video_kbps
 from .hdr import _part, layer_files, pipe_source
 from .compare import refresh_compare_script
+from .indexing import index_path, prepare
 
 
 # ---------------------------------------------------------------- test
@@ -1306,15 +1307,57 @@ def cmd_vmaf(a):
     sc["final"] = final.name
     sc["final_sig"] = _file_sig(final)
     sc["at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    sc.pop("scores", None)
+    sc["worst"] = spread_worst(sc.pop("scores", None) or [], gap=int(2 * output_fps_float(cfg))) or sc["worst"]
     atomic_write_text(d / "final.vmaf.json", json.dumps(sc))
     print(metric_line(sc))
     print('saved: %s' % (d / "final.vmaf.json"))
 
 
+def spread_worst(scores, count=12, gap=48):
+    """[[frame, score]] of the weakest places, at least `gap` frames apart: twelve frames of one shot say one thing."""
+    out = []
+    for n in sorted(range(len(scores)), key=lambda i: scores[i]):
+        if all(abs(n - m) >= gap for m, _score in out):
+            out.append([n, round(scores[n], 1)])
+            if len(out) == count:
+                break
+    return out
+
+
+def _worst_of_final(cfg, d, count):
+    """The weakest places of the final next to the picture the encoder got."""
+    final, data = d / (cfg["name"] + ".mkv"), _read_json(d / "final.vmaf.json") or {}
+    if not final.is_file() or not data.get("worst"):
+        die("no VMAF of the final yet: run film vmaf first")
+    if data.get("final_sig") != _file_sig(final):
+        die("the VMAF was measured on an older final: run film vmaf again")
+    baked = _read_json(d / "encode.json").get("output") == "video_dv.hevc" and wants_bake(cfg)
+    if baked and not all(q.is_file() for q in layer_files(d)):
+        die("the FEL layer was deleted after the encode, so there is no baked picture to compare with")
+    ensure_vpy(cfg, d)
+    frames = [int(n) for n, _score in data["worst"][:count]]
+    source = (d / ("bake.vpy" if baked else "video.vpy")).read_text(encoding="utf-8").replace("clip.set_output()", "")
+    if paths.FFMS2.is_file() and paths.FFMSINDEX.is_file() and prepare(final):
+        encoded = ["if not hasattr(core, 'ffms2'):", "    core.std.LoadPlugin(%s, altsearchpath=True)" % _py_str(paths.FFMS2),
+                   "_final = core.ffms2.Source(%s, cachefile=%s)" % (_py_str(final), _py_str(index_path(final)))]
+    else:
+        encoded = ["if not hasattr(core, 'bs'):", "    core.std.LoadPlugin(%s, altsearchpath=True)" % _py_str(paths.BESTSOURCE),
+                   "_final = core.bs.VideoSource(%s)" % _py_str(final)]
+    script = "\n".join([source, "from vsview import set_output", *encoded, "_at = %r" % frames,
+                        "_pick = lambda c: core.std.Splice([c[n] for n in _at])",
+                        'set_output(_pick(clip), "source")', 'set_output(_pick(_final), "final")', ""])
+    out = d / "worst_final.vpy"
+    atomic_write_text(out, script)
+    print("weakest places of the final: %s" % ", ".join("%d (%.1f)" % (n, score) for n, score in data["worst"][:count]))
+    _vsview_open(out)
+
+
 def cmd_worst(a):
-    """Open the worst VMAF frames of a test variant in VSView."""
+    """Open the worst VMAF frames of a test variant, or of the final, in VSView."""
     cfg, d = load_film(a.dir)
+    if getattr(a, "final", False):
+        _worst_of_final(cfg, d, max(1, int(getattr(a, "count", 12) or 12)))
+        return
     tdir = d / "tests"
     vmafs = sorted(tdir.glob("*.vmaf.json")) if tdir.is_dir() else []
     if not vmafs:

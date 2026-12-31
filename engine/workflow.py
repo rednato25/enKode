@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 from . import paths
-from .core import _fmt_size, _read_json, _read_log_window, _spawn_kwargs, die
+from .core import _fmt_size, _read_json, _read_log_window, _spawn_kwargs, die, file_lock, LockTimeout
 from .audio import dee_problems, extra_dubs, layout_problems, main_track, name_audio_problem, tool_problems, tracker_problems
 from .indexing import prepare, sees_whole_film, uses_ffms2
 from .probe import chapter_times, odd_pixels, refresh_qpfile
@@ -18,7 +18,7 @@ from .langs import known_language_tag, language_base_code, language_name
 from .subs import source_mkv_meta, subtitle_is_english
 from .subsync import language_code_problems
 from .config import (
-    DEINTERLACE, MASTER_DISPLAY, TIER_GROUP, cll_mode, deinterlace, film_rc, film_tier, film_tune, fps_float, fps_ratio, group_fits, group_names, load_film,
+    film_dir, DEINTERLACE, MASTER_DISPLAY, TIER_GROUP, cll_mode, deinterlace, film_rc, film_tier, film_tune, fps_float, fps_ratio, group_fits, group_names, load_film,
     read_film, name_group, output_fps_float, rc_str, tune_str, update_film,
 )
 from .vpy import IndexProgress, bake_method, clip_info, ensure_vpy, is_uhd, script_hash, target_size, wants_bake
@@ -559,6 +559,18 @@ def _finish_bake(cfg, d, keep=False):
 
 
 def cmd_encode(a):
+    """One encode of a film at a time: a second one would write the same files."""
+    if a.limit:
+        _encode_film(a)
+        return
+    try:
+        with file_lock(film_dir(a.dir) / ".encode.lock", timeout=0.5):
+            _encode_film(a)
+    except LockTimeout:
+        die("this film is being encoded already")
+
+
+def _encode_film(a):
     """Encode the video, then audio and mux. A finished encode with the same settings is reused (--force: not;
     --reuse-only: or nothing happens). --limit only makes a test file and leaves the film as it is."""
     cfg, d = load_film(a.dir)

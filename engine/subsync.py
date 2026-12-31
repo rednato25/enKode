@@ -69,6 +69,20 @@ def _clock(seconds, like):
     return "%0*d:%02d:%02d%s%0*d" % (len(parts[0]) if len(parts) == 3 else 2, h, m, s, sep, digits, frac)
 
 
+# Bytes that are a letter in ISO-8859-2 and a symbol (or a letter the language does not have) in CP1250
+_LATIN2 = {"pol": b"\xa1\xa6\xac\xb1\xb6\xbc", "cze": b"\xa9\xae\xb9\xbb\xbe", "slo": b"\xa9\xae\xb9\xbb", "slv": b"\xa9\xae\xb9\xbe",
+           "hrv": b"\xa9\xae\xb9\xbe"}
+
+
+def _central_european(raw, base):
+    """CP1250 or ISO-8859-2, which put s, z and t with their marks in other places. CP1250 has letters and quotes at
+    0x80-0x9F, where the other one has nothing."""
+    if base not in _LATIN2 or re.search(rb"[\x80-\x9f]", raw):
+        return "cp1250"
+    marks = b"[" + re.escape(_LATIN2[base]) + b"]"
+    return "iso8859-2" if re.search(rb"[A-Za-z]" + marks + rb"|" + marks + rb"[a-z]", raw) else "cp1250"
+
+
 def decode(raw, lang=""):
     """(text, codec). UTF-8 or UTF-16 when it is that, else the old codepage of the language."""
     for bom, codec in ((b"\xef\xbb\xbf", "utf-8-sig"), (b"\xff\xfe", "utf-16"), (b"\xfe\xff", "utf-16")):
@@ -78,6 +92,8 @@ def decode(raw, lang=""):
         return raw.decode("utf-8"), "utf-8"
     except UnicodeDecodeError:
         codec = "big5" if normalize_lang(lang) == "zh-Hant" else CODEPAGES.get(language_base_code(lang), "cp1252")
+        if codec == "cp1250":
+            codec = _central_european(raw, language_base_code(lang))
         return raw.decode(codec), codec
 
 

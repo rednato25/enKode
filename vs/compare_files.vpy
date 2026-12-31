@@ -22,7 +22,7 @@ What this script does:
 
 In VSView: append outputs (each appears with its own name), then from the Comparison
 panel use Extract & Upload -- each output goes as a separate set to slow.pics.
-Colorizes and tonemaps through comparelib, with .compare_flags from the folder.
+Colorizes and tonemaps through comparelib.
 """
 
 import ctypes
@@ -306,7 +306,6 @@ def same_fps(items):
 
 
 def main():
-    cl.load_flags(HERE)
     files, crop_mode, label, font = read_list()
 
     # step 1: open each file and find out how much to crop

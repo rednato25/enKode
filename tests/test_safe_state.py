@@ -189,7 +189,7 @@ class Locks(TempDir):
                   contextlib.redirect_stdout(io.StringIO())):
                 func(ns)
             with self.subTest(command=func.__name__):
-                self.assertEqual((loads, held), ([True], [True]))
+                self.assertEqual((loads, sorted(set(held))), ([True], [True]))
 
 
 class StateList(TempDir):

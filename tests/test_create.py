@@ -55,6 +55,7 @@ class CreateCase(unittest.TestCase):
             (create, "cmd_subs_source", lambda ns: None),
             (create, "fill_delays", lambda cfg, d: False),
             (create, "find_dual_mono", lambda cfg, d: None),
+            (create, "region_languages", lambda src: {}),
             (create, "lower_priority", lambda: self.children.append("lowered")),
             (create.subprocess, "run", lambda cmd, **k: self.children.append(cmd) or SimpleNamespace(returncode=0)),
         ):

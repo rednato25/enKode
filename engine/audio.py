@@ -11,7 +11,7 @@ from pathlib import Path
 from . import paths
 from .core import ask, atomic_write_text, die, run, run_prog
 from .config import _set_bool, edits_film, load_film, save_film, update_film
-from .langs import language_base_code, language_name
+from .langs import language_base_code, language_name, normalize_lang
 from .langs_data import SUB_LANG_ALIASES
 from .probe import ffprobe_json, first_packet_pts as _first_packet_pts
 
@@ -106,6 +106,13 @@ def commentary_name(a):
 def mix_title_name(a):
     """Descriptive title of the source mix (e.g. 'Original Mono Mix'); empty when the title says nothing."""
     t = str(a_tags(a).get("title") or "").split(" / ")[0].strip()
+    # "DTS-HD MA 5.1 Surround" speaks of the source file and would be wrong on what is made of it
+    bare = re.sub(r"(?i)\b(?:dolby|digital|plus|dts(?:[-: ]?(?:hd|x|es))?|ma|hra?|master audio|true-?hd|atmos|(?:e-?)?ac-?3|dd[p+]?|flac|l?pcm|aac|opus|"
+                  r"\d\.\d(?:\.\d)?|\d+(?:\.\d+)?\s*(?:kbps|kb/s|khz|bit)|\d+-bit)(?![\w])\+?", " ", t)
+    if bare != t:
+        t = re.sub(r"\s+", " ", re.sub(r"[()\[\]@|,-]+(?=\s|$)|(?<=\s)[()\[\]@|,-]+", " ", bare)).strip(" -")
+        if t.lower() in ("surround", "stereo", "mono", ""):
+            return ""
     if t and len(t) <= 80 and re.search(r"mix|surround|stereo|mono|remix|downmix|original|upmix", t, re.I):
         return t
     return ""
@@ -270,6 +277,16 @@ def is_dual_mono(src, index, seconds):
             return False
         heard += 1
     return True if heard >= 3 else None
+
+
+def region_languages(src):
+    """{audio track: tag} where mkvmerge knows more than ffprobe says: "pt-BR", and not only "por"."""
+    try:
+        tracks = json.loads(run([paths.MKVMERGE, "-J", str(src)]).stdout or "{}").get("tracks") or []
+    except (OSError, ValueError):
+        return {}
+    tags = [str((t.get("properties") or {}).get("language_ietf") or "") for t in tracks if t.get("type") == "audio"]
+    return {i: normalize_lang(tag) for i, tag in enumerate(tags) if "-" in tag}
 
 
 def find_dual_mono(cfg, d):
@@ -742,8 +759,11 @@ TRUEHDD_NEEDED = (0, 8, 0)      # deew 5.9 and later stop with an older truehdd
 
 def tool_problems(cfg):
     """Atmos goes through a tool that is updated apart from deew: say it before the encode, not hours later."""
-    if not any(e.get("fmt") == "ddp-atmos" and e.get("engine") == "deew" and not e.get("done") and e.get("src") == "TrueHD Atmos"
-               for e in cfg.get("audio") or []):
+    sources = {e.get("src") for e in cfg.get("audio") or [] if e.get("fmt") == "ddp-atmos" and e.get("engine") == "deew" and not e.get("done")}
+    harletty = Path(paths.DEEW).with_name("harletty.exe" if paths.IS_WINDOWS else "harletty")
+    if "DTS:X" in sources and not harletty.is_file():
+        return ["DTS:X to DD+ Atmos needs harletty next to deew (%s). Without it choose DD+" % harletty]
+    if "TrueHD Atmos" not in sources:
         return []
     tool = Path(paths.DEEW).with_name("truehdd.exe" if paths.IS_WINDOWS else "truehdd")
     try:

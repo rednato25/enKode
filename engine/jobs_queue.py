@@ -24,7 +24,7 @@ from pathlib import Path
 
 from . import paths
 from .core import (
-    LockTimeout, _read_json, _retry_busy, _spawn_kwargs, atomic_write_text, die, file_lock, final_check_reason, lock_is_held, num,
+    LockTimeout, _read_json, _retry_busy, _spawn_kwargs, atomic_write_text, die, file_lock, final_check_reason, lock_is_held, num, trim_log,
 )
 from .config import film_lock, film_rc, film_tier, rc_str, read_film, save_film, strip_jsonc
 from .encoder import encode_can_resume
@@ -712,6 +712,7 @@ def _queue_run(a, args):
             handle = stack.enter_context(file_lock(runner_lock_path(), timeout=3))
         except LockTimeout:
             _queue_already_running(a, _runner_note().get("pid"), args)
+        trim_log(qlog)
 
         def note(raw=None):
             handle.seek(0)

@@ -6,6 +6,7 @@ import hashlib
 import os
 import re
 import subprocess
+import time
 from pathlib import Path
 
 from . import paths
@@ -57,6 +58,9 @@ def prepare(source, report=None):
         if p.returncode or not part.is_file():
             return False
         os.replace(part, index)
+        for old in index.parent.glob("*.ffindex"):      # of films that are long done; one is made again in minutes
+            if time.time() - old.stat().st_mtime > 180 * 86400:
+                old.unlink(missing_ok=True)
         return True
     except OSError:
         return False

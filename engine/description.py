@@ -537,7 +537,7 @@ def _dovi_source_note(cfg, d, info):
 def video_notes(cfg, d):
     """[(key, text)] for everything except size and audio."""
     v = cfg.get("video") or {}
-    notes = [("chapters", "Chapters included from source.")] if cfg.get("chapters", True) else []
+    notes = [("chapters", "Chapters included from source.")] if cfg.get("chapters", True) and (d / "chapters.xml").is_file() else []
     if (d / "qpfile.txt").is_file():
         notes.append(("qpfile", "Set IDR frames on chapters with QP file."))
     info = cfg.get("info") or {}

@@ -273,6 +273,7 @@ class DescribeCase(unittest.TestCase):
         cfg.update(fields)
         (d / "film.json").write_text(dump_film(cfg), encoding="utf-8")
         (d / "qpfile.txt").write_text("0 I\n", encoding="utf-8")
+        (d / "chapters.xml").write_text("<Chapters/>", encoding="utf-8")
         self.encode(d, kbps, percent)
         return d
 

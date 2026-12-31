@@ -421,7 +421,7 @@ class EncodeAgain(QueueCase):
 
     def kept(self, folder=None) -> dict:
         folder = folder or self.a
-        return {p.name: p.read_text(encoding="utf-8") for p in folder.iterdir() if p.name != "film.json" and p.is_file()}
+        return {p.name: p.read_text(encoding="utf-8") for p in folder.iterdir() if not p.name.startswith("film.json") and p.is_file()}
 
     def reason(self) -> str:
         return json.loads(self.side.read_text(encoding="utf-8"))[0]["reason"]

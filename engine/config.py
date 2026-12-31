@@ -287,9 +287,17 @@ def film_dir(dirarg):
     return d
 
 
+BACKUP = "film.json.bak"
+
+
 def read_film(d):
     """film.json of a folder. Raises on a missing or broken file; load_film is the version for commands."""
-    cfg = json.loads(strip_jsonc(read_text_shared(Path(d) / "film.json")))
+    try:
+        cfg = json.loads(strip_jsonc(read_text_shared(Path(d) / "film.json")))
+    except ValueError as exc:
+        if (Path(d) / BACKUP).is_file():
+            raise ValueError("%s. %s has the version before the last change: rename it to film.json to go back" % (exc, BACKUP)) from exc
+        raise
     if not isinstance(cfg, dict):
         raise ValueError("film.json is not a JSON object")
     return cfg
@@ -369,8 +377,16 @@ def film_lock(d, timeout=15.0):
 
 
 def save_film(cfg, d):
+    """Write film.json. The version before stays as film.json.bak, unless it was broken already."""
+    path, text = Path(d) / "film.json", dump_film(cfg)
     with film_lock(d):
-        atomic_write_text(Path(d) / "film.json", dump_film(cfg))
+        try:
+            before = read_text_shared(path)
+            if before != text and isinstance(json.loads(strip_jsonc(before)), dict):
+                atomic_write_text(path.with_name(BACKUP), before)
+        except (OSError, ValueError):
+            pass
+        atomic_write_text(path, text)
 
 
 def update_film(d, change):
