@@ -21,7 +21,7 @@ if str(ENGINE_DIR) not in sys.path:
     sys.path.insert(0, str(ENGINE_DIR))
 
 import verify_final as vf  # noqa: E402
-from engine import config, paths  # noqa: E402
+from engine import config, hdr, mux, paths  # noqa: E402
 
 
 FAKE_FFPROBE = "fake-ffprobe"
@@ -472,7 +472,7 @@ class FakeFlowTests(unittest.TestCase):
 
             self.assertEqual(code, 0, text)
             self.assertIn(
-                "ok    audio #1 ac3 (eng): 00:00:53 (6.7s under the film of 00:01:00 - that is the source)",
+                "ok    audio #1 ac3 (eng): 00:00:53 (6.7s under the film of 00:01:00)",
                 text,
             )
             self.assertNotIn("truncated or wrong", text)
@@ -486,7 +486,7 @@ class FakeFlowTests(unittest.TestCase):
             fake.track_streams = [dict(fake.track_streams[0], tags={"DURATION": "00:59:25.000", "language": "eng"}),
                                   dict(fake.track_streams[0], index=2, tags={"DURATION": "01:00:29.000", "language": "eng"}),
                                   dict(fake.track_streams[0], index=3, tags={"DURATION": "01:00:40.000", "language": "fre"})]
-            fake.audio = fake.audio * 3
+            fake.audio = fake.audio + [dict(fake.audio[0], disposition={"default": 0})] * 2
             for lengths, notes in ((None, ("", "")),
                                    ([3565.0, 3629.0, 3640.0], ("; the source track is equally short", "; the source track is equally long")),
                                    ([3600.0, 3600.0, 3600.0], ("; the source track lasts 01:00:00", "; the source track lasts 01:00:00"))):
@@ -707,6 +707,83 @@ class FakeFlowTests(unittest.TestCase):
             self.assertEqual(len(delete_calls), 1)
             self.assertEqual(delete_calls[0][2:], ["--delete-attachment", "7"])
 
+    def test_one_audio_track_has_to_be_default(self) -> None:
+        for flags in ((0,), (1, 1)):        # The Brute was released with none
+            with self.subTest(flags), tempfile.TemporaryDirectory() as tmp:
+                final, fake, _source = make_fixture(Path(tmp))
+                fake.audio = [dict(fake.audio[0], disposition={"default": x}) for x in flags]
+                code, text = self.run_cli(final, fake, "--no-prompt", stdin=io.StringIO(""))
+                self.assertEqual(code, 1, text)
+                self.assertIn(f"{sum(flags)} audio tracks are Default", text)
+
+    def test_audio_that_lost_seconds_is_not_called_the_source(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            final, fake, _source = make_fixture(Path(tmp))
+            fake.track_streams[0]["tags"]["DURATION"] = "00:00:53.300"
+            config.update_film(final.parent, lambda c: c.update(audio=[{"track": 0, "engine": "copy"}]))
+            with mock.patch.object(vf.audio_rules, "_source_track", return_value=({}, 60.0)):
+                text = self.run_cli(final, fake, "--no-prompt", stdin=io.StringIO(""))[1]
+            self.assertIn("WARNING audio #1 ac3 (eng) is 6.7 s shorter than the film; the source track lasts 00:01:00", text)
+
+    VIDEO, SOUND, TEXT = ({"type": k, "properties": v} for k, v in (
+        ("video", {"tag_number_of_frames": "1440"}),
+        ("audio", {"language": "fre", "default_track": True, "flag_commentary": False}),
+        ("subtitles", {"language": "eng", "language_ietf": "en-GB", "default_track": True, "forced_track": False})))
+
+    def plan(self, tracks, *, summary=None, static=None, l5=None, stale=False, **video):
+        """The verifier on a film muxed as planned: French sound, a commentary, English subtitles."""
+        with tempfile.TemporaryDirectory() as tmp:
+            final, fake, _source = make_fixture(Path(tmp))
+            d = final.parent
+            cfg = config.update_film(d, lambda c: c.update(
+                video=video, info={"video_seconds": 60.0, "fps": "24000/1001"},
+                audio=[{"track": 0, "engine": "copy", "lang": "fre", "default": False}, {"track": 1, "engine": "skip"},
+                       {"track": 2, "engine": "copy", "lang": "eng", "commentary": True}],
+                subs=[{"file": "a", "lang": "en-GB", "default": True}, {"file": "b", "lang": "fre", "enabled": False}]))
+            mux.write_mux_manifest(cfg, d)
+            (d / "encode.json").write_text(json.dumps({"rc": "crf", "crf": 20, "stats": {"frames": 1440}}), encoding="utf-8")
+            if stale:
+                config.update_film(d, lambda c: c.update(title="edited later"))
+            fake.mkv_tracks = tracks
+            if video:
+                fake.video["codec_name"] = "hevc"
+            if l5:
+                (d / "p81.rpu").write_bytes(b"rpu")
+            said = mock.Mock(stdout="  L5 offsets: %s" % l5, stderr="")
+            with mock.patch.object(hdr, "static_hdr", return_value=static), mock.patch.object(hdr, "dovi_summary", return_value=summary), \
+                    mock.patch.object(hdr, "run", return_value=said):
+                text = self.run_cli(final, fake, "--no-prompt", stdin=io.StringIO(""))[1]
+        return text.split("[plan]")[1].split("[log]")[0]
+
+    def test_a_final_as_planned(self) -> None:
+        comment = {"type": "audio", "properties": {"language": "eng", "default_track": False, "flag_commentary": True}}
+        good = [self.VIDEO, self.SOUND, comment, self.TEXT]
+        self.assertIn("OK    2 audio and 1 subtitle tracks", self.plan(good))
+        self.assertIn("skip", self.plan(good[:2], stale=True))
+
+        def other(at, **kw):
+            return [dict(t, properties=dict(t["properties"], **kw)) if i == at else t for i, t in enumerate(good)]
+        for tracks, want in ((good[:2] + good[3:], "1 audio tracks in the final, 2 planned"), (good[:3], "0 subtitle tracks in the final, 1 planned"),
+                             (other(1, language="ger"), "audio track 1 is ger, planned fre"), (other(1, default_track=False), "audio track 1 is not Default"),
+                             (other(2, flag_commentary=False), "audio track 2 is not Commentary"), (other(3, forced_track=True), "subtitle track 1 is Forced"),
+                             (other(0, tag_number_of_frames="1400"), "1400 video frames, the encode 1440")):
+            with self.subTest(want):
+                self.assertIn("ERROR " + want, self.plan(tracks).replace("the final has ", ""))
+
+    def test_hdr_and_dolby_vision_as_planned(self) -> None:
+        comment = {"type": "audio", "properties": {"language": "eng", "flag_commentary": True}}
+        tracks, video = [self.VIDEO, self.SOUND, comment, self.TEXT], {"hdr": True, "dv": True, "master_display": "G(1,2)", "max_cll": "572,63"}
+        static = {"transfer": "smpte2084", "master_display": "G(1,2)", "max_cll": "572,63"}
+        lines = ["Summary:", "  Frames: 1440", "  Profile: 8", "  L5 offsets: top=0..138, bottom=0..138, left=0, right=0"]
+        bars = "top=0..138, bottom=0..138, left=0, right=0"
+        self.assertNotIn("ERROR", self.plan(tracks, summary={"lines": lines}, static=static, l5=bars, **video))
+        for change, want in ((dict(static=dict(static, max_cll="")), "MaxCLL/MaxFALL is missing, planned 572,63"),
+                             (dict(static=dict(static, transfer="bt709")), "transfer of the stream is bt709"),
+                             (dict(summary={"lines": ["Frames: 1438", *lines[2:]]}), "metadata for 1438 frames, the video has 1440"),
+                             (dict(l5="top=0, bottom=0, left=0, right=0"), "active area is top=0..138")):
+            with self.subTest(want):
+                self.assertIn(want, self.plan(tracks, **dict(dict(summary={"lines": lines}, static=static, l5=bars), **change), **video))
+
     def test_missing_log_warns_but_does_not_write_plan_or_crash(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             final, fake, _source = make_fixture(Path(tmp))
@@ -738,7 +815,7 @@ class StandaloneTests(unittest.TestCase):
             (film_dir / "tests").mkdir(parents=True)
             final = film_dir / (base + ".mkv")
             subprocess.run([str(paths.FFMPEG), "-v", "error", "-f", "lavfi", "-i", "color=s=1920x1080:d=1", "-f", "lavfi", "-i",
-                            "anullsrc=cl=mono:d=1", "-t", "1", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac",
+                            "anullsrc=cl=mono:d=1", "-t", "1", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-disposition:a:0", "default",
                             str(final)], check=True)
             (film_dir / "tests" / "crf_points.json").write_text('{"points": [], "recommended": 18.6}', encoding="utf-8")
             csv = root / "work" / "_releases.csv"

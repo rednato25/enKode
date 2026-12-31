@@ -29,7 +29,7 @@ ENGINE_ROOT = Path(__file__).resolve().parent.parent
 if str(ENGINE_ROOT) not in sys.path:
     sys.path.insert(0, str(ENGINE_ROOT))
 
-from engine import audio as audio_rules, config as film_config, paths  # noqa: E402
+from engine import audio as audio_rules, config as film_config, hdr, langs, mux, paths  # noqa: E402
 
 
 CSV_HEADER = "film,tier,codec,audio,source,repack,crf,crf_rec,kbps,bqp,sursa_kbps,data"
@@ -620,6 +620,7 @@ class Verifier:
         self._check_audio()
         self._check_track_durations()
         self._check_subtitles_and_chapters()
+        self._check_plan()
         self._check_log()
         self._check_starved_and_stats()
         if not self.read_only:
@@ -904,8 +905,8 @@ class Verifier:
             if codec_low == "dts" and profile.lower() == "dts-hd ma":
                 self.reporter.warn("DTS-HD MA kept (multichannel lossless not allowed at 1080p)")
 
-        if defaults != 1:
-            self.reporter.warn(f"default tracks: {defaults} (normally exactly 1)")
+        if self.audio and defaults != 1:
+            self.reporter.bad(f"{defaults} audio tracks are Default, exactly one has to be; choose it on the Audio page and run mux")
         self.first_audio = audio_rules.main_track(self.audio)
 
     def _tier(self) -> str:
@@ -933,7 +934,7 @@ class Verifier:
         length = audio_rules._source_track(path, index)[1]
         if not length:
             return ""
-        if abs(length - seconds) <= 5:
+        if abs(length - seconds) <= 1:
             return f"; the source track is equally {'short' if seconds < self.vdur else 'long'}"
         return f"; the source track lasts {format_clock(length)}"
 
@@ -1010,9 +1011,11 @@ class Verifier:
                                 f"{film_shown} - padding/commentary, normal)"
                             )
                         elif diff < -1.5:
-                            print(
-                                f"  ok    {what}: {shown} ({-diff:.1f}s under the film of {film_shown} - that is the source)"
-                            )
+                            note = self._source_length_note(number, duration)
+                            if "the source track lasts" in note:
+                                self.reporter.warn(f"{what} is {-diff:.1f} s shorter than the film{note}")
+                            else:
+                                print(f"  ok    {what}: {shown} ({-diff:.1f}s under the film of {film_shown}{note})")
                         else:
                             self.reporter.ok(f"{what}: {shown}, same as the film")
                     elif duration < 0.8 * self.vdur:
@@ -1124,6 +1127,89 @@ class Verifier:
         print(f"[chapters] {count}")
         if count == 0:
             self.reporter.warn("no chapters")
+
+    def _check_plan(self) -> None:
+        """The final against film.json: every track with its flags, the frames, the length and the HDR metadata.
+
+        Only for a final that is up to date: after an edit of the film the differences are the edit."""
+        cfg, d = self.film_config, self.file.parent
+        manifest = read_json_file(d / "mux.json")
+        if not isinstance(cfg, Mapping) or not isinstance(manifest, Mapping) or manifest.get("final") != self.name:
+            return
+        print("[plan]")
+        if not mux.mux_is_current(cfg, d, manifest):
+            print("  skip: the film was changed after this mux")
+            return
+        payload, result = self._mkvmerge_json()
+        if payload is None:
+            self.reporter.bad(f"could not read the tracks (mkvmerge: {_short_detail(tool_problem(result))})")
+            return
+        before = self.reporter.errors
+        tracks: dict[str, list[Mapping[str, Any]]] = {"video": [], "audio": [], "subtitles": []}
+        for track in _ci_get(payload, "tracks") or []:
+            tracks.setdefault(str(track.get("type")), []).append(track.get("properties") or {})
+        left_out = manifest.get("missing_audio") or []
+        audio = [e for e in cfg.get("audio") or [] if e.get("engine") != "skip" and e.get("track") not in left_out]
+        main = mux.default_track(audio)
+        self._compare_tracks("audio", tracks["audio"], [
+            {"language": e.get("lang"), "default_track": e is main, "flag_commentary": bool(e.get("commentary"))} for e in audio])
+        self._compare_tracks("subtitle", tracks["subtitles"], [
+            {"language": s.get("lang"), "default_track": bool(s.get("default")), "forced_track": bool(s.get("forced"))}
+            for s in cfg.get("subs") or [] if s.get("enabled", True)])
+        encoded = _safe_int(_ci_get((read_json_file(d / "encode.json") or {}).get("stats") or {}, "frames"), 0)
+        muxed = _safe_int(tracks["video"][0].get("tag_number_of_frames"), 0) if tracks["video"] else 0
+        if encoded and muxed and encoded != muxed:
+            self.reporter.bad(f"the final has {muxed} video frames, the encode {encoded}")
+        length = _safe_float((cfg.get("info") or {}).get("video_seconds"))
+        if length and self.vdur and abs(length - self.vdur) > 1:
+            self.reporter.bad(f"the video lasts {self.vdur:.1f} s, that of the source {length:.1f} s: the sound would drift")
+        self._check_static_hdr(cfg.get("video") or {})
+        self._check_rpu(cfg, d, encoded)
+        if self.reporter.errors == before:
+            self.reporter.ok(f"{len(audio)} audio and {len(tracks['subtitles'])} subtitle tracks, frames, length and HDR as planned")
+
+    def _compare_tracks(self, what: str, found: list[Mapping[str, Any]], planned: list[dict[str, Any]]) -> None:
+        if len(found) != len(planned):
+            self.reporter.bad(f"{len(found)} {what} tracks in the final, {len(planned)} planned")
+            return
+        words = {"default_track": "Default", "forced_track": "Forced", "flag_commentary": "Commentary"}
+        for number, (track, plan) in enumerate(zip(found, planned), 1):
+            wanted = langs.language_base_code(plan.pop("language") or "") or "und"
+            said = langs.language_base_code(str(track.get("language_ietf") or track.get("language") or "")) or "und"
+            if wanted != said and wanted != "???":
+                self.reporter.bad(f"{what} track {number} is {said}, planned {wanted}")
+            for key, value in plan.items():
+                if bool(track.get(key)) != value:
+                    self.reporter.bad(f"{what} track {number} {'is not' if value else 'is'} {words[key]}, against the plan")
+
+    def _check_static_hdr(self, video: Mapping[str, Any]) -> None:
+        if not (video.get("hdr") or video.get("dv")) or self.codec_name != "hevc":
+            return
+        found = hdr.static_hdr(self.file)
+        if found["transfer"] != "smpte2084":
+            self.reporter.bad(f"an HDR film, but the transfer of the stream is {found['transfer'] or 'not set'}")
+        for key, name in (("master_display", "mastering display"), ("max_cll", "MaxCLL/MaxFALL")):
+            if video.get(key) and found[key] != video[key]:
+                self.reporter.bad(f"{name} is {found[key] or 'missing'}, planned {video[key]}")
+
+    def _check_rpu(self, cfg: Mapping[str, Any], d: Path, encoded: int) -> None:
+        if not (cfg.get("video") or {}).get("dv") or self.codec_name != "hevc":
+            return
+        summary = hdr.dovi_summary(cfg, d)      # kept for the description, which shows it
+        if not summary:
+            self.reporter.warn("could not read the Dolby Vision metadata of the final (dovi_tool)")
+            return
+        facts = {k.strip(): v.strip() for k, _, v in (line.partition(":") for line in summary["lines"])}
+        if facts.get("Profile") != "8":
+            self.reporter.bad(f"Dolby Vision profile {facts.get('Profile')} instead of 8")
+        if encoded and _safe_int(facts.get("Frames"), 0) != encoded:
+            self.reporter.bad(f"Dolby Vision metadata for {facts.get('Frames')} frames, the video has {encoded}")
+        rpu = d / "p81.rpu"
+        if rpu.is_file():
+            made = hdr.run([paths.DOVI, "info", "-i", str(rpu), "-s"])
+            line = re.search(r"L5 offsets:\s*(.+)", (made.stdout or "") + (made.stderr or ""))
+            if line and facts.get("L5 offsets") != line.group(1).strip():
+                self.reporter.bad(f"the Dolby Vision active area is {facts.get('L5 offsets')}, planned {line.group(1).strip()}")
 
     def _check_log(self) -> None:
         print("[log]")
