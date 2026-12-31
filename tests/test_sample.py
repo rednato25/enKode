@@ -64,6 +64,19 @@ class Scenes(SampleCase):
         self.assertEqual(script.count("sample_"), 30)
         self.assertNotIn("Splice", vpy.build_vpy(CFG))
 
+    def test_the_credits_stay_out(self) -> None:
+        self.make()
+        frames = [x["frame"] for x in json.loads((self.tdir / quality.SAMPLE_JSON).read_text(encoding="utf-8"))["items"]]
+        self.assertEqual((min(frames), max(frames) + 250), (1000, 93_000))
+
+    def test_the_source_tab_is_deinterlaced_like_the_tests(self) -> None:
+        self.assertNotIn("tivtc", vpy.build_sample_source(CFG, ["a.mkv"], 250, None))
+        for method, call in (("tivtc", "TDecimate"), ("qtgmc", "QTGMC")):
+            cfg = dict(CFG, video=dict(CFG["video"], filters={"deinterlace": {"method": method, "tff": True}}))
+            script = vpy.build_sample_source(cfg, ["a.mkv"], 250, None)
+            compile(script, "sample_source.vpy", "exec")
+            self.assertIn(call, script)
+
     def test_an_existing_sample_is_kept_unless_another_size_is_asked_for(self) -> None:
         self.make()
         key, cuts = quality.sample_info(self.tdir)["key"], len(self.cuts)

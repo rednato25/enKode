@@ -18,7 +18,7 @@ from . import paths
 from .core import (
     _fmt_size, _read_json, _read_log_window, _spawn_kwargs, atomic_write_text, die, num, progress_line,
 )
-from .config import MASTER_DISPLAY, X264_VBV, film_rc, film_tier, output_fps_float, tune_args, video_build_key
+from .config import MASTER_DISPLAY, X264_VBV, film_rc, film_tier, output_fps_float, same_build, tune_args, video_build_key
 from .vpy import script_edited, script_hash, wants_bake
 
 
@@ -50,6 +50,30 @@ def is_hdr(cfg):
     """PQ/BT.2020 output (HDR10, with or without Dolby Vision)."""
     v = cfg.get("video") or {}
     return bool(v.get("hdr") or v.get("dv"))
+
+
+def extra_args(extra):
+    """video.x265_extra as arguments. The encoder gets them without a shell, so quotes around a value come off here."""
+    out = []
+    for token in shlex.split((extra or "").strip(), posix=False):
+        flag, eq, value = token.partition("=") if token.startswith("-") else ("", "", token)
+        if len(value) > 1 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        out.append(flag + eq + value)
+    return out
+
+
+def without_zones(extra):
+    """x265_extra without --zones: its frame numbers are those of the film, not those of a test sample."""
+    out, skip = [], False
+    for arg in extra_args(extra):
+        if skip:
+            skip = False
+        elif arg == "--zones":
+            skip = True
+        elif not arg.startswith("--zones="):
+            out.append(arg)
+    return " ".join(out)
 
 
 def x265_block(cfg, crf, preset, qpfile=None, dv_rpu=None, rc=None, chromaloc=None):
@@ -84,10 +108,7 @@ def x265_block(cfg, crf, preset, qpfile=None, dv_rpu=None, rc=None, chromaloc=No
         a += ["--dolby-vision-profile", "8.1", "--dolby-vision-rpu", str(dv_rpu)]
     if qpfile:
         a += ["--qpfile", str(qpfile)]
-    extra = (v.get("x265_extra") or "").strip()
-    if extra:
-        a += shlex.split(extra, posix=False)
-    return a
+    return a + extra_args(v.get("x265_extra"))
 
 
 def x264_block(cfg, crf, preset, qpfile=None, rc=None):
@@ -98,9 +119,7 @@ def x264_block(cfg, crf, preset, qpfile=None, rc=None):
          "--vbv-bufsize", vbv_buf, "--min-keyint", "24", "--colormatrix", "bt709", "--colorprim", "bt709",
          "--transfer", "bt709"]
     a += tune_args(cfg)  # 🔁 aq, psy, ip/pb, bf/ref from film.json -> video.tune
-    extra = (cfg["video"].get("x265_extra") or "").strip()
-    if extra:
-        a += shlex.split(extra, posix=False)
+    a += extra_args(cfg["video"].get("x265_extra"))
     if qpfile:
         a += ["--qpfile", str(qpfile)]
     return a
@@ -461,7 +480,7 @@ def encode_can_resume(cfg, d, crf=None, bitrate=None, preset=None, no_bake=False
     stats = st.get("stats") or {}
     if not st.get("finished") or st.get("error") or st.get("limit") or not stats.get("frames"):
         return None
-    if not st.get("build_key") or st["build_key"] != video_build_key(cfg):
+    if not st.get("build_key") or not same_build(st["build_key"], cfg):
         return None
     try:
         rc = film_rc(cfg, crf=crf, bitrate=bitrate)
@@ -521,8 +540,7 @@ def x265_stats(log_path: Path):
     return d
 
 
-def print_stats(st, limited=False):
-    """limited: the CRF was chosen by the 75%-of-source limit, so a low ratio is expected."""
+def print_stats(st):
     if not st:
         print('   (log has no final x265 line)')
         return
@@ -530,14 +548,5 @@ def print_stats(st, limited=False):
     if st.get("avg_qp") is not None:
         line += ", Avg QP %.2f" % st["avg_qp"]
     if "b_qp" in st:
-        ratio = (st["kbps"] / 1000.0) / st["b_qp"]
-        line += ' | B QP %.2f -> ratio %.2f' % (st["b_qp"], ratio)
-        crf = st.get("rc") != "2pass"   # with 2-pass the bitrate is fixed: the ratio is only informative
-        if ratio < 0.9:
-            line += ' (%s)' % ('few bits: the limit of 75% of the source chose this CRF' if limited and crf else
-                               'too few bits' + (', lower CRF' if crf else '; normal for Compact'))
-        elif ratio > 1.1 and crf:
-            line += ' (plenty of bits; you can raise CRF if it looks the same in VSView)'
-        else:
-            line += " (ok)"
+        line += ' | B QP %.2f, ratio %.2f' % (st["b_qp"], (st["kbps"] / 1000.0) / st["b_qp"])
     print(line)

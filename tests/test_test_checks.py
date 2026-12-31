@@ -165,6 +165,15 @@ class TestChecks(unittest.TestCase):
             settings.cmd_set(types.SimpleNamespace(dir=str(self.d), set=["tune.aq-strength=0.95"], vpy=False))
         self.assertIsNone(self.points()["recommended"])
 
+    def test_zones_do_not_count_as_another_setting(self):
+        self.cfg["video"]["x265_extra"] = "--zones 0,3000,b=0.7 --subme 11"
+        self.write_test("crf_17")
+        saved = json.loads((self.tdir / "settings.json").read_text())
+        saved["crf_17"]["extra"] = "--subme 11"         # what the test was given
+        self.assertEqual(quality.test_settings_changes(saved["crf_17"], self.cfg), [])
+        saved["crf_17"]["extra"] = "--subme 10"
+        self.assertEqual(quality.test_settings_changes(saved["crf_17"], self.cfg), ["extra --subme 10 -> --subme 11"])
+
     def test_the_calibration_leaves_out_tests_at_another_frame_rate(self):
         settings_line = "x264 [INFO]: cabac=1 ref=4 bframes=8"
         for name, rate in (("tests/crf_17.log", "60000/1001"), ("tests/crf_18.log", "30000/1001"), ("x264.log", "30000/1001")):

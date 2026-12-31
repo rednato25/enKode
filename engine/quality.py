@@ -21,11 +21,11 @@ from .core import (
     _file_sig, _py_str, _read_json, _read_log_window, _spawn_kwargs, _vsview_open, atomic_write_text, die, num, run,
 )
 from .config import (
-    default_tune, film_rc, film_tier, film_tune, fps_float, load_film, mkv_fps, output_fps_float, rc_str, read_film,
+    default_tune, deinterlace, film_rc, film_tier, film_tune, fps_float, load_film, mkv_fps, output_fps_float, rc_str, read_film,
     tune_str,
 )
-from .vpy import bake_method, build_sample_source, build_vpy, clip_info, ensure_vpy, wants_bake
-from .encoder import encode_rc, is_hdr, print_stats, x265_stats
+from .vpy import bake_method, build_sample_source, build_vpy, clip_info, ensure_vpy, script_edited, wants_bake
+from .encoder import encode_rc, is_hdr, print_stats, without_zones, x265_stats
 from .probe import source_video_kbps
 from .hdr import _part, layer_files, pipe_source
 from .compare import refresh_compare_script
@@ -198,7 +198,8 @@ def make_sample(cfg, tdir: Path, chunks=None, length=None, skip_start=1000, skip
     fps = fps_float(cfg)
     if total <= 0:
         total = int(cfg["info"].get("duration") or 0) * fps or 100000
-    skip_end = min(skip_end, total // 10)   # short source (short film, selftest clip): otherwise 1 piece
+    # the credits are easy to compress and nobody judges them; a short source (selftest clip) keeps most of its length
+    skip_end = min(max(skip_end, total * 7 // 100), total // 10)
     end_f = max(skip_start + length, total - skip_end)
     specials = []
     if probe and chunks > 1:
@@ -428,7 +429,7 @@ def log_settings(text):
     x264 prints its whole option line; x265 only part of it, so there the settings saved by film test count too."""
     m = re.search(r"\bcabac=\d .*", text)
     if m:
-        skip = ("threads", "lookahead_threads", "sliced_threads", "crf", "rc")
+        skip = ("threads", "lookahead_threads", "sliced_threads", "crf", "rc", "zones")
         return tuple(sorted(x for x in m.group(0).split() if "=" in x and x.split("=")[0] not in skip))
     lines = []
     for key in ("Coding QT", "Residual QT", "ME / range", "Lookahead", "References", "AQ"):
@@ -474,7 +475,8 @@ def encoded_test_points(d, codec):
         mine = saved.get(path.stem)
         if ((mine or {}).get("sample") or None) != sample:
             continue        # measured on other scenes than the newest tests
-        if mine and any((mine.get(k) or None) != (encode.get(k) or None) for k in ("tune", "extra", "preset")):
+        if mine and (any((mine.get(k) or None) != (encode.get(k) or None) for k in ("tune", "preset"))
+                     or without_zones(mine.get("extra")) != without_zones(encode.get("extra"))):
             continue
         points.append((item[0], item[1]["kbps"], item[1]["b_qp"]))
     return points
@@ -587,15 +589,6 @@ def limit_note(choice, kbps_at, src_kbps):
             "(ratio 1.0) needs CRF %s, ~%.0f kb/s = %.0f%% of the source") % (
         num(choice["recommended"]), num(choice["ratio_crf"]), kbps_at(choice["ratio_crf"]),
         100 * kbps_at(choice["ratio_crf"]) / src_kbps)
-
-
-def encoded_at_limit(d, crf):
-    """Was this CRF chosen by the 75%-of-source limit of the film's tests?"""
-    j = _read_json(Path(d) / "tests" / "crf_points.json")
-    try:
-        return bool(j.get("limited")) and abs(float(crf) - float(j["recommended"])) < 0.25
-    except (KeyError, TypeError, ValueError):
-        return False
 
 
 def expected_crf(cfg, d):
@@ -782,8 +775,7 @@ def test_settings_changes(saved, cfg):
         if was != now:
             out.append("%s %s -> %s" % (key, _setting_text(was), _setting_text(now)))
     if "extra" in saved:
-        was = re.sub(r"\s+", " ", str(saved.get("extra") or "")).strip()
-        now = re.sub(r"\s+", " ", str(v.get("x265_extra") or "")).strip()
+        was, now = without_zones(str(saved.get("extra") or "")), without_zones(str(v.get("x265_extra") or ""))
         if was != now:
             out.append("extra %s -> %s" % (_setting_text(was), _setting_text(now)))
     if "preset" in saved:
@@ -932,14 +924,12 @@ def test_summary(cfg, d, show=True):
                     if ncrf >= 2 else 'single CRF + average slope %s; test 2 CRFs for accuracy' % codec))
             if cur is not None:
                 kb, bq, r = at(cur)
-                stare = ("OK" if r >= 0.98 else 'few bits: the limit of 75% of the source'
-                         if choice["limited"] and cur <= rec + 0.25 else 'too few bits, lower the CRF')
-                tinta.append('  currently in film.json: CRF %-5s -> for the full film ~%.0f kb/s, QP B ~%.1f, ratio ~%.2f (%s)' % (num(cur), kb, bq, r, stare))
+                tinta.append('  currently in film.json: CRF %-5s -> for the full film ~%.0f kb/s, QP B ~%.1f, ratio ~%.2f' % (num(cur), kb, bq, r))
                 if rec is not None and abs(cur - rec) >= 0.25:
                     tinta.append('  -> film encode --crf %s  (or change "crf" in film.json)' % num(rec))
             tinta.append("")
             tinta.append("AFTER ENCODE check the 'frame B: ... Avg QP:' line in <film>\\%s.log - it should come out close to the B QP of the CRF used." % codec)
-            tinta.append('ratio = kb/s / 1000 / QP B. Above ~1.0 = enough bits; below 1.0 = too few (lower CRF = more bits).')
+            tinta.append('ratio = kb/s / 1000 / QP B: a number to compare films by. The CRF above is where to start; the eye decides.')
     if (settings_stale or fps_stale or stale) and not pts:
         tinta = ["WHICH CRF TO USE:",
                  "  no current recommendation: the base tests were made with other settings, another picture or a different frame rate.",
@@ -1041,6 +1031,13 @@ def cmd_test(a, quick=None):
             print('variant %-10s %-44s | tune: %s' % (nm or "-", ", ".join(ch) if ch else '(as in film.json)', tune_str(vc)))
         print('(test overrides are not saved to film.json)')
 
+    if any("--zones" in (vc["video"].get("x265_extra") or "") for _, vc, _ in runs):
+        print("zones: left out of the tests, their frame numbers are those of the film")
+        for _, vc, _ in runs:
+            vc["video"]["x265_extra"] = without_zones(vc["video"].get("x265_extra"))
+    if script_edited(d / "video.vpy"):
+        print("WARNING: video.vpy was changed by hand. The encode uses it, the tests do not: put the lines in film.json -> "
+              "video.filters pre / post, so both have them")
     if quick:
         quick(a, cfg, d, runs)
         return
@@ -1236,10 +1233,11 @@ def _run_tests(a, cfg, d, tdir, codec, runs, asked, chunks, length, skip_start, 
                 "label: full", "crop: auto", ""]
         _cr = cfg["video"].get("crop") or [0, 0, 0, 0]
         _cx = (" | crop:%d,%d,%d,%d" % tuple(_cr)) if any(_cr) else ""
-        if baked:
+        made_source = sample_key and (baked or deinterlace(cfg))      # else the scenes are the source as they are
+        if made_source:
             (tdir / SAMPLE_SOURCE).write_text(build_sample_source(cfg, sample, sample_info(tdir)["length"], sample_layers(tdir, sample)),
                                               encoding="utf-8")
-        rows.append('%s | source%s' % (SAMPLE_SOURCE if baked else SAMPLE_JSON if sample_key else sample[0].name, _cx))
+        rows.append('%s | source%s' % (SAMPLE_SOURCE if made_source else SAMPLE_JSON if sample_key else sample[0].name, _cx))
         shown = made if a.smoke else list(tdir.glob("crf_*.mkv")) + list(tdir.glob("abr_*.mkv"))
         for p in sorted(shown, key=_crfkey):
             rows.append("%s | %s" % (p.name, p.stem.replace("_", " ")))

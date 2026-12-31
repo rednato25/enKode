@@ -22,13 +22,13 @@ from .config import (
 )
 from .vpy import IndexProgress, bake_method, clip_info, ensure_vpy, is_uhd, script_hash, target_size, wants_bake
 from .encoder import (
-    encode_can_resume, encode_rc, finish_encode, now_text, print_stats, write_encode_state, x265_stats,
+    encode_can_resume, encode_rc, extra_args, finish_encode, now_text, print_stats, write_encode_state, x265_stats,
 )
 from .hdr import (
     apply_level6, cll_from_label, ensure_rpu_p81, extract_layers, inject_rpu, layer_files, measure_cll, refresh_max_cll,
-    refresh_static_hdr, rpu_frames, static_hdr,
+    refresh_static_hdr, rpu_frames, save_video_fields, static_hdr,
 )
-from .quality import crf_kbps_at, encoded_at_limit
+from .quality import crf_kbps_at
 from .mux import trial_mux
 
 
@@ -347,9 +347,10 @@ def film_check(cfg, d, resume=None):
     extra = v.get("x265_extra") or ""
     zm = re.search(r"--zones[ =]+(\S+)", extra)
     if zm:
+        zones = next((x for x in extra_args(extra[zm.start():].replace("--zones=", "--zones ", 1))[1:2]), "")
         nfr = int(int(inf.get("frames") or 0) * fps_ratio(cfg))
         prev_end = -1
-        for z in zm.group(1).strip("\"'").split("/"):
+        for z in zones.split("/"):
             p = z.split(",")
             try:
                 z0, z1 = int(p[0]), int(p[1])
@@ -514,6 +515,10 @@ def cmd_encode(a):
 
     if not limit:
         refresh_static_hdr(cfg, d)
+        given = dict({"rc": "crf", "crf": float(a.crf)} if a.crf is not None and not bitrate else
+                     {"rc": "2pass", "bitrate": int(float(bitrate))} if bitrate else {}, **({"preset": a.preset} if a.preset else {}))
+        if given:       # saved, so a retry after a failed audio or mux finds the same encode again
+            save_video_fields(cfg, d, **given)
     rcs = film_rc(cfg, crf=a.crf, bitrate=bitrate)
     crf = rcs[1] if rcs[0] == "crf" else v.get("crf")
     preset = a.preset or v["preset"]
@@ -579,7 +584,7 @@ def cmd_encode(a):
     print('done: %s (%.2f GB)' % (out, out.stat().st_size / 1e9))
     if bake:
         _finish_bake(cfg, d, keep=a.keep)
-    print_stats(x265_stats(log), limited=rcs[0] == "crf" and encoded_at_limit(d, rcs[1]))
+    print_stats(x265_stats(log))
     _auto_after_encode(cfg, d, a)
 
 

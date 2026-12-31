@@ -190,9 +190,12 @@ def _scene_lines(cfg, scene_frames, els=None):
 
 
 def build_sample_source(cfg, src, scene_frames, els):
-    """The baked scenes of a test sample without crop and filters: the source tab of the test comparison."""
-    return "\n".join(["import vapoursynth as vs", "core = vs.core", "SRC = [%s]" % ", ".join(_py_str(p) for p in src)]
-                     + _scene_lines(cfg, scene_frames, els) + ["clip.set_output()", ""])
+    """The scenes of a test sample without crop and filters: the source tab of the test comparison.
+
+    Baked and deinterlaced like the encode: TIVTC drops one frame in five, so raw scenes would run away from it."""
+    lines = ["import os", "import sys", "import vapoursynth as vs", "core = vs.core", "SRC = [%s]" % ", ".join(_py_str(p) for p in src)]
+    lines += _scene_lines(cfg, scene_frames, els) + (source_lines(cfg, joined=True) if deinterlace(cfg) else [])
+    return "\n".join(lines + ["clip.set_output()", ""])
 
 
 def build_vpy(cfg, src=None, fmt=None, view=None, scene_frames=0, scene_starts=None, els=None):

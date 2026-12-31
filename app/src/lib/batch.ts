@@ -88,7 +88,7 @@ export function predictRate(film: Film, text: string): RatePrediction | null {
 export const recommendedCrf = (film: Film): number | null =>
   isBitrateFilm(film) ? null : (film.crfModel?.recommended ?? null);
 
-export const RATIO_HELP = "kb/s ÷ 1000 ÷ QP B. 1.0 and up means enough bits, below 1.0 too few.";
+export const RATIO_HELP = "kb/s ÷ 1000 ÷ QP B. A number to compare films by, not a verdict: grainy films come out lower, clean ones higher.";
 
 /** The tests recommend nothing because every measured CRF has more than enough bits. */
 export function ratioAlwaysAbove(film: Film): boolean {

@@ -189,9 +189,8 @@ describe("TestsScreen", () => {
     const { container } = render(tests(film));
     expect(container.querySelector("tr.rec, .testmark")).toBeNull();
     expect(screen.getByText("No recommendation: the ratio stays above 1.0 at every tested CRF.")).toBeTruthy();
-    const ratio = screen.getByText("1.0 or more = enough bits").parentElement!;
-    expect(ratio.title).toBe("kb/s ÷ 1000 ÷ QP B. 1.0 and up means enough bits, below 1.0 too few.");
-    expect(screen.getByRole("columnheader", { name: "Ratio" }).title).toBe(ratio.title);
+    expect(screen.getByRole("columnheader", { name: "Ratio" }).title).toContain("not a verdict");
+    expect(document.body.textContent).not.toMatch(/enough bits|few bits/);
   });
 
   it("does not claim a ratio above 1.0 when it is below", () => {
@@ -266,7 +265,7 @@ describe("TestsScreen", () => {
     expect(row.textContent).not.toContain("In use");
   });
 
-  it("offers both CRFs when the 75% limit leaves too few bits", async () => {
+  it("offers both CRFs when the 75% limit moved the starting point", async () => {
     const user = userEvent.setup();
     const film = tested(19);
     const points = { src_kbps: 20000, points: [[16, 17995, 18.39], [17, 15390, 19.43]], recommended: 17.1, ratio_crf: 15.9, limited: true };
@@ -278,7 +277,7 @@ describe("TestsScreen", () => {
       },
     );
     const view = render(tests(limited));
-    expect(screen.getByText(/^This source does not compress well\. CRF 17\.1 stays under 75% of the source, but gives too few bits/)).toBeTruthy();
+    expect(screen.getByText(/^This source does not compress well\. CRF 17\.1 stays under 75% of the source\. CRF 15\.9 keeps more/)).toBeTruthy();
     expect(screen.getByRole<HTMLInputElement>("radio", { name: /CRF 17\.1.*recommended/ }).checked).toBe(true);
     await user.click(screen.getByRole("radio", { name: /CRF 15\.9/ }));
     expect(screen.getByLabelText<HTMLInputElement>("CRF").value).toBe("15.9");
@@ -357,7 +356,6 @@ describe("EncodeScreen", () => {
     film.encodeResult = { ...film.encodeResult!, kbps: 15000, qpB: 20.0 };
     film.finalVmaf = { mean: 96.12, median: 97.0, p5: 89.75, min: 81.5, frames: 127609 };
     render(encode(film));
-    expect(screen.getByText(/Ratio 0\.75 is below 0\.90/)).toBeTruthy();
     expect(screen.getByText(/B-frame QP came out .* higher than predicted/)).toBeTruthy();
     expect(screen.getByText(/Bitrate came out \d+% lower than predicted/)).toBeTruthy();
     const vmaf = screen.getByText("Final VMAF").closest(".quality-vmaf")!.textContent;

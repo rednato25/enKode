@@ -224,20 +224,33 @@ def output_fps_float(cfg) -> float:
     return fps_float(cfg) * float(fps_ratio(cfg))
 
 
-def video_build_key(cfg):
-    """Hash of everything that affects the encoded video image/settings (not the process-only CLL fields)."""
+def video_build_key(cfg, version=2):
+    """Hash of everything that affects the encoded video image/settings (not the process-only CLL fields).
+
+    1 (up to 0.12) also held where a value came from, the rate that is not used and the folder of the source, so a crop
+    that was changed and put back, or a moved remux, asked for a new encode."""
     v = dict(cfg.get("video") or {})
     for key in ("cll_key", "measure_cll", "cll_mode", "rate_set"):
         v.pop(key, None)
+    source = str(cfg.get("source") or "")
+    if version > 1:
+        for key in ("crop_from", "max_cll_from", "indexer", "l1_cll", "l1_fall", "crf" if film_rc(cfg)[0] == "2pass" else "bitrate"):
+            v.pop(key, None)
+        source = re.split(r"[\\/]", source)[-1]
     info = cfg.get("info") or {}
     data = {
         "codec": cfg.get("codec", "x265"),
-        "source": cfg.get("source", ""),
+        "source": source,
         "video": v,
         "info": {k: info.get(k) for k in ("width", "height", "fps", "frames", "dv_profile", "dv_el", "hdr10plus")},
     }
     raw = json.dumps(data, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha1(raw.encode("utf-8")).hexdigest()
+
+
+def same_build(key, cfg):
+    """Was the encode with this build_key made with the settings the film has now? Keys of both versions are read."""
+    return bool(key) and key in (video_build_key(cfg), video_build_key(cfg, version=1))
 
 
 def cll_mode(cfg):

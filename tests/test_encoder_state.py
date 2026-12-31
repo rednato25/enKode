@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from engine import encoder  # noqa: E402
+from engine import config, encoder  # noqa: E402
 from engine.config import MASTER_DISPLAY, video_build_key  # noqa: E402
 
 P3_1000 = "G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1)"
@@ -31,6 +31,41 @@ def film(codec="x265", tier="transparent", **video):
 
 def value(args, flag):
     return args[args.index(flag) + 1]
+
+
+class ExtraFlags(unittest.TestCase):
+    def test_quotes_around_a_value_do_not_reach_the_encoder(self):
+        for text in ('--zones "0,100,b=0.7/200,300,q=12"', "--zones '0,100,b=0.7/200,300,q=12'", "--zones 0,100,b=0.7/200,300,q=12"):
+            self.assertEqual(encoder.extra_args(text), ["--zones", "0,100,b=0.7/200,300,q=12"])
+        self.assertEqual(encoder.extra_args('--zones="0,9,b=2" --no-sao'), ["--zones=0,9,b=2", "--no-sao"])
+        self.assertEqual(encoder.extra_args(None), [])
+        cfg = film(codec="x264", hdr=False, x265_extra='--zones "0,100,b=0.7"')
+        self.assertEqual(value(encoder.x264_block(cfg, 18, "slow"), "--zones"), "0,100,b=0.7")
+
+    def test_a_sample_gets_no_zones(self):
+        self.assertEqual(encoder.without_zones('--no-sao --zones "0,100,b=0.7" --subme 11'), "--no-sao --subme 11")
+        self.assertEqual(encoder.without_zones("--zones=0,100,b=0.7"), "")
+
+
+class BuildKey(unittest.TestCase):
+    def test_what_does_not_change_the_picture_does_not_ask_for_a_new_encode(self):
+        cfg = film(bitrate=11950, crop_from="auto", indexer="ffms2", max_cll_from="source")
+        key = video_build_key(cfg)
+        for change in (dict(crop_from="manual"), dict(bitrate=9000), dict(indexer=None), dict(max_cll_from="measured")):
+            with self.subTest(change):
+                self.assertTrue(config.same_build(key, dict(cfg, video=dict(cfg["video"], **change))))
+        self.assertTrue(config.same_build(key, dict(cfg, source="T:\\other\\src.mkv")))
+        for change in (dict(crop=[0, 0, 44, 44]), dict(crf=18.0), dict(max_cll="1,1"), dict(x265_extra="--subme 7")):
+            with self.subTest(change):
+                self.assertFalse(config.same_build(key, dict(cfg, video=dict(cfg["video"], **change))))
+        two = dict(cfg, video=dict(cfg["video"], rc="2pass"))
+        self.assertTrue(config.same_build(video_build_key(two), dict(two, video=dict(two["video"], crf=12.0))))
+        self.assertFalse(config.same_build(video_build_key(two), dict(two, video=dict(two["video"], bitrate=1))))
+
+    def test_an_encode_of_an_older_version_is_still_the_encode(self):
+        cfg = film(crop_from="auto")
+        self.assertTrue(config.same_build(video_build_key(cfg, version=1), cfg))
+        self.assertFalse(config.same_build(None, cfg))
 
 
 class X265Parameters(unittest.TestCase):

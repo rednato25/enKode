@@ -41,7 +41,6 @@ export function RatePanel({ film, films, value, onChange, onSubmit, disabled, ch
       facts.push({
         label: "Ratio",
         value: prediction.ratio.toFixed(2),
-        note: "1.0 or more = enough bits",
         title: RATIO_HELP,
       });
     }
@@ -88,11 +87,11 @@ export function RatePanel({ film, films, value, onChange, onSubmit, disabled, ch
         </label>
         {recommended !== null && typed !== recommended ? (
           <button type="button" className="linkbutton" disabled={disabled} onClick={() => onChange(String(recommended))}>
-            Tests recommend {recommended}
+            Starting point from the tests: {recommended}
           </button>
         ) : recommended !== null ? (
           <span className="note">
-            {model?.limited ? "Recommended by the tests, limited to 75% of the source" : "Recommended by the tests"}
+            {model?.limited ? "Starting point from the tests, under 75% of the source" : "Starting point from the tests"}
           </span>
         ) : null}
         <div className="spacer" />

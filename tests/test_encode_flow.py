@@ -334,6 +334,18 @@ class Check(Flow):
         self.assertIn("Forced and Default", text)
 
 
+    def test_a_rate_from_the_command_line_is_kept_for_the_retry(self):
+        self.film(crf=19.0)
+        self.assertEqual(self.encode(crf="17.4"), 0)
+        saved = config.read_film(self.d)
+        self.assertEqual((saved["video"]["crf"], saved["video"]["rc"]), (17.4, "crf"))
+        self.assertIsNotNone(encoder.encode_can_resume(saved, self.d))
+
+    def test_quoted_zones_are_checked_as_the_encoder_gets_them(self):
+        self.assertIn("start is after end", self.errors(self.film(x265_extra='--zones "9,2,b=0.7"')))
+        self.assertNotIn("zone", self.errors(self.film(x265_extra='--zones="0,2,b=0.7/3,5,b=0.8"')))
+
+
 class DiskSpace(Flow):
     HOUR = 3600 * 24000 // 1001
 

@@ -36,8 +36,6 @@ export function QualityReport({ film }: { film: Film }) {
       predicted: report.predictedRatio !== null ? `~${report.predictedRatio.toFixed(2)}` : "—",
     },
   ];
-  const ratioTone =
-    report.actualRatio === null ? "" : report.actualRatio < 0.9 ? " is-bad" : report.actualRatio > 1.1 ? " is-plenty" : " is-ok";
   const histogram = report.bframes?.buckets ?? [];
   const maxBucket = Math.max(...histogram, 1);
   return (
@@ -54,7 +52,7 @@ export function QualityReport({ film }: { film: Film }) {
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={row.label} className={row.label === "Ratio" ? ratioTone.trim() : undefined}>
+            <tr key={row.label}>
               <th scope="row">{row.label}</th>
               <td>{row.actual}</td>
               {hasPrediction ? <td>{row.predicted}</td> : null}

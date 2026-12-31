@@ -20,7 +20,7 @@ from . import paths
 from .core import _file_sig, _read_json, _retry_busy, ask, atomic_write_text, die, progress_line, run
 from .config import (
     TIER_GROUP, film_tier, fps_float, group_fits, group_names, load_film, mkv_fps, name_group, output_fps_float, save_film,
-    video_build_key,
+    same_build, video_build_key,
 )
 from .probe import extract_chapters_xml, probe_chapters_count, title_from_name
 from .subs import (
@@ -141,7 +141,7 @@ def final_freshness(cfg, d):
     current_video_key = video_build_key(cfg)
     video_stale = None
     if encoded_key:
-        video_stale = encoded_key != current_video_key
+        video_stale = not same_build(encoded_key, cfg)
     mux = _read_json(d / "mux.json")
     current_mux_key = mux_build_key(cfg, d)
     mux_stale = None

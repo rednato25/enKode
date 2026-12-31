@@ -275,21 +275,6 @@
   gap: 8px;
 }
 
-.qualityreport .resulttable tr.is-bad td:nth-child(2) {
-  color: var(--red);
-  font-weight: 600;
-}
-
-.qualityreport .resulttable tr.is-ok td:nth-child(2) {
-  color: var(--green);
-  font-weight: 600;
-}
-
-.qualityreport .resulttable tr.is-plenty td:nth-child(2) {
-  color: var(--amber);
-  font-weight: 600;
-}
-
 .quality-warning {
   padding: 7px 10px;
   border-left: 2px solid var(--amber);

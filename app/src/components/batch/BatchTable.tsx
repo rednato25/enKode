@@ -1,5 +1,5 @@
 import { useCallback, useState, type KeyboardEvent } from "react";
-import { queuePlaceLabel, type QueuePlace } from "../../lib/batch";
+import { queuePlaceLabel, RATIO_HELP, type QueuePlace } from "../../lib/batch";
 import { episodeLabels, type SeriesGroup } from "../../lib/series";
 import { BATCH_COLUMNS, BatchRow } from "./BatchRow";
 import type { BatchSelection } from "./useBatchSelection";
@@ -114,7 +114,7 @@ export function BatchTable({
             <th scope="col" className="num">CRF</th>
             <th scope="col" className="num" title="Predicted for the whole film">kb/s</th>
             <th scope="col" className="num" title="Share of the source video bitrate">Source</th>
-            <th scope="col" className="num" title="Mb/s per QP of the B-frames. About 1.0 is enough.">Ratio</th>
+            <th scope="col" className="num" title={RATIO_HELP}>Ratio</th>
             <th scope="col" className="num" title="Between measured CRFs only">VMAF</th>
             <th scope="col" className="num" title="VMAF of the worst 5% of frames">5% low</th>
             <th scope="col" className="num">Queue</th>

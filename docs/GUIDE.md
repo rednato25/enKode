@@ -40,7 +40,7 @@ Select the film, open the tab, change the value, then press **Save** (`Ctrl+S`).
 
 Changing one of these after the encode means the film has to be encoded again. **Encode** then says **Video settings changed after this encode**: encode it again, or put the settings back. Until then, audio and mux do not resume, so a finished video is never encoded over by accident.
 
-**When the source does not compress well.** The tests recommend a CRF that stays under 75% of the source bitrate. For some films, mostly grainy ones on a small disc, that gives too few bits. **Tests** then shows two choices with their bitrate, size, ratio and VMAF: the smaller one, and the CRF that gives enough bits. When the better one is almost as large as the source, keeping the remux may make more sense.
+**When the source does not compress well.** The tests start from a CRF that stays under 75% of the source bitrate. For some films, mostly grainy ones on a small disc, that costs picture. **Tests** then shows two choices with their bitrate, size, ratio and VMAF: the smaller one, and the CRF that keeps more of the picture. When the better one is almost as large as the source, keeping the remux may make more sense.
 
 **How tests measure.** A test encodes short scenes instead of the whole film: 30 scenes of 250 frames, about 5 minutes. 26 are spread evenly over the film; the others are its darkest, its brightest, the one with the most grain, and the flattest. Choose another size in **Tests → Sample**: more scenes predict the whole film better and take longer. Tests on different samples cannot be compared, so the old ones stop counting.
 

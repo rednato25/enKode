@@ -41,7 +41,7 @@ Clone this repository, choose **I have the tools already**, and fill in the fold
 
 1. **Create it.** Press `Ctrl+N` and drop the remux in the window. With a TMDb key (**Settings → API keys**), the title, year and IDs are filled in. Keep **Transparent** and **Queue tests**.
 2. **Check the picture.** On **Video**, press **Before/after crop** and make sure no black bars are left.
-3. **Choose the CRF.** When the film moves to **Needs you**, open **Tests** and press **Use CRF**. A ratio of about 1.00 is the target.
+3. **Choose the CRF.** When the film moves to **Needs you**, open **Tests** and press **Use CRF**. It is a starting point: compare in VSView.
 4. **Check the tracks.** Look through **Audio**, **Subtitles** and **Mux**: tracks, IDs and chapters. **Add / check → Check sync** tells you which subtitle files are out of time.
 5. **Encode.** This comes last because an encode goes on to audio and mux by itself. On **Encode**, start it or add it to the queue. The mux is tried on two seconds first, so a bad subtitle does not cost you hours.
 6. **Release.** On **Final**, read the checks, finish the description, and press **Copy BBCode**.
@@ -55,7 +55,7 @@ The large button on each film always shows the next step.
 | **CRF** | The quality setting. Lower means better quality and a larger file |
 | **Transparent** | Looks like the source. Uses CRF. Group `Clear` unless you [change it](docs/GUIDE.md#defaults-for-new-films) |
 | **Compact** | Smaller, at a fixed bitrate of 11,950 kb/s. Group `Small` unless you change it |
-| **Ratio** | Whether the film gets enough bits. About 1.00 is right; lower is too few |
+| **Ratio** | Bitrate against B-frame QP, to compare films by. Grainy films come out lower, clean ones higher |
 | **VMAF** | A picture quality score from 0 to 100. **5% low** is the score of the worst frames |
 | **Mux** | Putting video, audio, subtitles and chapters into one MKV |
 

@@ -31,6 +31,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Sequence
 
+from engine import indexing
+
 DEFAULT_FPS = (24000, 1001)
 VIDEO_EXTENSIONS = {".mkv", ".mp4", ".m2ts", ".ts", ".mov", ".webm"}
 
@@ -355,6 +357,23 @@ def ffms2_expected_frames(fps_text: str | None, duration: float) -> int:
     if not fps or duration <= 0:
         return 0
     return int(duration * fps[0] / fps[1])
+
+
+def counted_frames(path: Path, ffprobe: Path | None, by_length: int) -> int:
+    """How many video frames the file says it has (mkvmerge counts them), or 0. The length is only a guess: it is that of
+    the longest track."""
+    if ffprobe is None:
+        return 0
+    try:
+        proc = _run_process([str(ffprobe), "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=nb_frames:stream_tags",
+                             "-of", "json", str(path)], timeout=120)
+        stream = (json.loads(proc.stdout or "{}").get("streams") or [{}])[0]
+    except (CompareError, ValueError, AttributeError, IndexError):
+        return 0
+    tags = stream.get("tags") or {}
+    said = [stream.get("nb_frames"), *(v for k, v in tags.items() if k.upper().startswith("NUMBER_OF_FRAMES"))]
+    frames = next((int(x) for x in said if str(x or "").isdigit() and int(x)), 0)
+    return frames // 2 if by_length and frames > 1.5 * by_length else frames      # an interlaced file can count fields
 
 
 # --------------------------------------------------------------------- geometry
@@ -1230,13 +1249,21 @@ def bestsource_preindex_frames(vspy: Path, bestsource: Path, path: Path) -> tupl
 
 
 def _run_ffmsindex(ffmsindex: Path, path: Path, index: Path) -> None:
-    """Make the index. Its percentage goes straight to our output, where the app reads it; the caller checks the index."""
+    """Make the index. Its percentage goes straight to our output, where the app reads it; the caller checks the index.
+
+    The encode uses the same file, so it only appears when it is complete."""
 
     sys.stdout.flush()
+    part = index.with_suffix(".%d.part" % os.getpid())
     try:
-        subprocess.run([str(ffmsindex), "-f", str(path), str(index)], stderr=subprocess.STDOUT, timeout=7200, check=False)
+        index.parent.mkdir(parents=True, exist_ok=True)
+        done = subprocess.run([str(ffmsindex), "-f", str(path), str(part)], stderr=subprocess.STDOUT, timeout=7200, check=False)
+        if done.returncode == 0 and part.is_file():
+            os.replace(part, index)
     except (OSError, subprocess.TimeoutExpired) as exc:
         print(f"  ffmsindex: {exc}")
+    finally:
+        part.unlink(missing_ok=True)
 
 
 def prepare_sources(
@@ -1273,13 +1300,15 @@ def prepare_sources(
             if info.is_vpy:
                 continue
             path = info.path
-            index_path = Path(str(path) + ".ffindex")
+            index_path = indexing.index_path(path)
             try:
                 if index_path.exists() and index_path.stat().st_mtime < path.stat().st_mtime:
                     index_path.unlink()
             except OSError:
                 pass
-            expected = ffms2_expected_frames(info.fps_text, info.duration)
+            by_length = ffms2_expected_frames(info.fps_text, info.duration)
+            counted = counted_frames(path, tools.ffprobe, by_length)
+            expected = counted or by_length
             valid = False
             for _attempt in range(2):
                 if not index_path.is_file():
@@ -1292,7 +1321,7 @@ def prepare_sources(
                         index_path.unlink(missing_ok=True)
                     except OSError:
                         pass
-                elif expected <= 0 or abs(got - expected) <= max(1, expected * 0.01):
+                elif expected <= 0 or indexing.sees_whole_film(got, expected, counted > 0):
                     valid = True
                     echo(f"  FFMS2 index ok: {got} frames")
                     break
@@ -1622,7 +1651,7 @@ def build_compare_script(
         elif use_bestsource[index]:
             lines.append(f"c{index} = core.bs.VideoSource(str(Path({str(info.path)!r})))")
         else:
-            cache_file = str(info.path) + ".ffindex"
+            cache_file = str(indexing.index_path(info.path))
             lines.append(
                 f"c{index} = core.ffms2.Source(str(Path({str(info.path)!r})), threads=4, "
                 f"cachefile=str(Path({cache_file!r})))"

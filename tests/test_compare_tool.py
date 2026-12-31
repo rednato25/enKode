@@ -1020,18 +1020,20 @@ class SourcePreparationTests(unittest.TestCase):
             good = touch(root / "good.mkv")
             bad = touch(root / "bad.mkv")
             infos = [
-                make_info(str(good), duration=10.0, fps="24000/1001"),
+                make_info(str(good), duration=10.02, fps="24000/1001"),
                 make_info(str(bad), duration=10.0, fps="24000/1001"),
             ]
             tools = fake_tools(root)
             messages: list[str] = []
 
             def fake_probe(_vspy: Path, _ffms2: Path, path: Path, _index: Path) -> tuple[int, str]:
-                return (239, "") if path.name == "good.mkv" else (200, "")
+                return (238, "") if path.name == "good.mkv" else (236, "")
 
             with (
                 mock.patch.object(ct, "ffms_probe_frames", side_effect=fake_probe),
-                mock.patch.object(ct, "_run_ffmsindex", return_value=(True, "")) as run_index,
+                mock.patch.object(ct, "_run_ffmsindex") as run_index,
+                mock.patch.object(ct, "counted_frames", return_value=0),
+                mock.patch.object(ct.indexing, "index_path", side_effect=lambda p: root / (Path(p).name + ".ffindex")),
                 mock.patch.object(ct, "bestsource_preindex_frames", return_value=(239, "")),
             ):
                 use_bestsource = ct.prepare_sources(infos, tools, echo=messages.append)
@@ -1040,7 +1042,19 @@ class SourcePreparationTests(unittest.TestCase):
             # good: index once; bad: two failed attempts, each rebuilding the index.
             self.assertEqual(run_index.call_count, 3)
             self.assertTrue(any("using BestSource fallback: bad.mkv" in line for line in messages))
-            self.assertTrue(any("FFMS2 index mismatch (200 frames vs 239 expected)" in line for line in messages))
+            self.assertTrue(any("FFMS2 index mismatch (236 frames vs 239 expected)" in line for line in messages))
+
+    def test_the_count_of_the_file_comes_before_its_length(self) -> None:
+        """The same rule as the encode: a hundred lost frames of a film would shift every later screenshot."""
+        def said(tags, by_length):
+            done = subprocess.CompletedProcess([], 0, json.dumps({"streams": [{"tags": tags}]}), "")
+            with mock.patch.object(ct, "_run_process", return_value=done):
+                return ct.counted_frames(Path("a.mkv"), Path("ffprobe"), by_length)
+        self.assertEqual(said({"NUMBER_OF_FRAMES-eng": "170000"}, 171000), 170000)
+        self.assertEqual(said({"NUMBER_OF_FRAMES": "340000"}, 170000), 170000)
+        self.assertEqual(said({}, 170000), 0)
+        self.assertTrue(ct.indexing.sees_whole_film(170001, 170000, True))
+        self.assertFalse(ct.indexing.sees_whole_film(169900, 170000, True))
 
     def test_missing_bestsource_fallback_is_a_clear_error(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
