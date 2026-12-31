@@ -3,7 +3,6 @@ import { CommandPalette, type CommandPaletteItem } from "../components/CommandPa
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { JobHistoryDialog } from "../components/JobHistoryDialog";
 import { MuxPreflightDialog } from "../components/MuxPreflightDialog";
-import { MuxReceiptDialog } from "../components/MuxReceiptDialog";
 import { ReportDialog, type ReportJob } from "../components/ReportDialog";
 import { SourceCompareDialog } from "../components/SourceCompareDialog";
 import { ShortcutsDialog } from "../components/ShortcutsDialog";
@@ -198,13 +197,6 @@ export function AppDialogs({
           }}
           onConfirm={mux.confirmPreflight}
           onCancel={mux.cancelPreflight}
-        />
-      ) : null}
-      {withFilm && mux.receipt ? (
-        <MuxReceiptDialog
-          mode={mux.receipt.mode}
-          film={mux.receipt.film}
-          onClose={mux.closeReceipt}
         />
       ) : null}
       {leave.request ? (

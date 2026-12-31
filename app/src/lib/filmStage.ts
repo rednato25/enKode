@@ -1,3 +1,4 @@
+import { formatKbps } from "./units";
 import type { Film, PrepareKind } from "../data/types";
 import { encodeProgress, wholePercent } from "./queueEstimate";
 import { rateDoubt, type QueuePlace } from "./batch";
@@ -103,7 +104,7 @@ export function filmStage(film: Film, { place, failure, failedJob, rateKnown, pa
 }
 
 function encodeLabel(film: Film): string {
-  if (film.encodeRc === "2pass") return `Encode at ${(film.encodeBitrate ?? 0).toLocaleString("en-US")} kb/s`;
+  if (film.encodeRc === "2pass") return `Encode at ${formatKbps(film.encodeBitrate ?? 0)}`;
   return `Encode at CRF ${film.encodeCrf ?? "?"}`;
 }
 

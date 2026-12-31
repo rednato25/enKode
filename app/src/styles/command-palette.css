@@ -50,7 +50,7 @@
   background: rgba(0, 0, 0, 0.2);
   color: var(--muted);
   font-family: var(--mono);
-  font-size: 9.5px;
+  font-size: 11px;
 }
 
 .commandlist {
@@ -62,7 +62,7 @@
 .commandgroup {
   padding: 9px 10px 4px;
   color: var(--dim);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 650;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -111,7 +111,7 @@
   max-width: 45%;
   overflow: hidden;
   color: var(--dim);
-  font-size: 10.5px;
+  font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -134,5 +134,5 @@
   padding: 9px 15px;
   border-top: 1px solid var(--line);
   color: var(--dim);
-  font-size: 10.5px;
+  font-size: 11px;
 }

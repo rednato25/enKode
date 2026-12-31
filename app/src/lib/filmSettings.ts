@@ -1,7 +1,9 @@
 import type { Film } from "../data/types";
+import { predictRate, rateDoubt, savedRate } from "./batch";
+import { predictCrf } from "./crfModel";
 import { hdrSummary } from "./hdrInfo";
 import { planFields } from "./plan";
-import { formatDecimal, formatDuration, formatKbps } from "./units";
+import { formatDecimal, formatDuration, formatKbps, formatSize } from "./units";
 import { TUNE_KEYS, tuneApplicable } from "./videoForm";
 
 export interface FilmSetting {
@@ -9,6 +11,31 @@ export interface FilmSetting {
   value: string;
   /** What the plan said when the film was created, only where it differs. */
   planned?: string;
+  /** Where the value comes from, in a few words. */
+  why?: string;
+}
+
+const CROP_FROM: Record<string, string> = {
+  auto: "crop measured on the picture",
+  L5: "crop from the Dolby Vision metadata, not measured",
+  manual: "crop set by hand",
+  copy: "crop copied from another film",
+};
+
+/** "crop 240 left and right, 22 top, 24 bottom" */
+function cropText([left, right, top, bottom]: number[]): string {
+  const pair = (a: number, b: number, one: string, other: string) =>
+    a === b ? (a ? [`${a} ${one} and ${other}`] : []) : [a && `${a} ${one}`, b && `${b} ${other}`].filter(Boolean);
+  return `crop ${[...pair(left, right, "left", "right"), ...pair(top, bottom, "top", "bottom")].join(", ")}`;
+}
+
+/** Why this CRF, when the tests can say it. */
+function rateWhy(film: Film): string | undefined {
+  const model = film.crfModel;
+  if (film.encodeRc === "2pass" || !model || film.encodeCrf == null) return undefined;
+  const share = predictCrf(model, film.encodeCrf).pctOfSource;
+  const from = rateDoubt(film) ? "not chosen after the tests yet" : model.recommended === film.encodeCrf ? "the starting point of the tests" : "your choice after the tests";
+  return `${from}${share ? `, about ${Math.round(share)}% of the source` : ""}`;
 }
 
 /** "aq 3/0.8, psy 1.0:0.0, ip/pb 1.3/1.2, bf/ref 8/4", the way plan.txt writes it. */
@@ -79,23 +106,26 @@ export function filmSettings(film: Film): FilmSetting[] {
   const row = (label: string, value: string, plan = ""): FilmSetting =>
     plan && comparable(plan) !== comparable(value) ? { label, value, planned: plan } : { label, value };
 
-  const [left, right, top, bottom] = video.crop;
+  const [left, right] = video.crop;
   const cropped = video.crop.some((side) => side > 0);
   const size = `${video.width}×${video.height}`;
   const from = source?.width ? `${source.width}×${source.height}` : "";
-  const rows = [
-    row(
+  const expected = encodedRate(film) ? null : predictRate(film, savedRate(film))?.sizeMb;
+  const rows: FilmSetting[] = [
+    { ...row(
       "Picture",
       [
         from && from !== size ? `${from} to ${size}` : size,
-        cropped && `crop ${left}, ${right}, ${top}, ${bottom}`,
+        cropped && cropText(video.crop),
+        film.hasHdr ? "" : "SDR",
         source?.width && Math.abs(video.width - (source.width - left - right)) > 2 && video.resize,
       ]
         .filter(Boolean)
         .join(", "),
-    ),
+    ), why: cropped ? CROP_FROM[video.cropFrom ?? ""] : undefined },
     row("Length", [source?.seconds && formatDuration(source.seconds), source?.fps && fps(source.fps)].filter(Boolean).join(", ")),
-    row("Rate", rateText(film), film.encodeRc === "2pass" ? "" : planned.rate),
+    { ...row("Rate", rateText(film), film.encodeRc === "2pass" ? "" : planned.rate), why: rateWhy(film) },
+    row("Expected size", expected ? `${formatSize(expected)} of video` : ""),
     row("Encoder", `${film.codec} ${video.preset}`, planned.preset && `${film.codec} ${planned.preset}`),
     tuneRow(tuneText(film), planned.tune),
   ];

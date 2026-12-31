@@ -46,7 +46,7 @@
 
 .trackercount {
   color: var(--dim);
-  font-size: 10.5px;
+  font-size: 11px;
 }
 
 .trackerlinklist {
@@ -111,14 +111,14 @@
   overflow: hidden;
   color: #c5cedf;
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .trackerrowmeta {
   color: var(--dim);
-  font-size: 10.5px;
+  font-size: 11px;
 }
 
 .trackerempty {
@@ -157,7 +157,7 @@
   margin-top: 4px;
   color: var(--dim);
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: 11px;
   overflow-wrap: anywhere;
 }
 
@@ -186,7 +186,7 @@
 .trackerdates span,
 .trackermeta span {
   color: var(--dim);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -234,7 +234,7 @@
 
 .trackerdeschead label {
   color: var(--dim);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -242,7 +242,7 @@
 
 .trackersavestate {
   color: var(--dim);
-  font-size: 10.5px;
+  font-size: 11px;
 }
 
 .trackersavestate.error {
@@ -273,7 +273,7 @@
 
 .trackernote {
   color: var(--dim);
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.45;
 }
 

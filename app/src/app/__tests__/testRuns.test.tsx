@@ -67,6 +67,7 @@ describe("the sample", () => {
     const list = document.querySelector<HTMLInputElement>(".testlist input")!;
     await user.clear(list);
     await user.type(list, "18, 19");
+    await user.click(screen.getByRole("button", { name: /^Variants and sample/ }));
     await user.selectOptions(screen.getByLabelText("Sample"), "60");
     await user.click(screen.getByRole("button", { name: "Run tests" }));
     expect(actionFor("test")?.args).toEqual(["test", "18,19", "--chunks", "60", "--dir", ALPHA_DIR]);

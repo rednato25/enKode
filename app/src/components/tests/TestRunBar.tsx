@@ -66,7 +66,7 @@ export function TestRunBar({
         ) : (
           <TestListField value={list} autoSupported={autoSupported} onChange={setList} onSubmit={start} />
         )}
-        {sampleSupported ? (
+        {sampleSupported && (editing || sample) ? (
           <label className="testsample" htmlFor={sampleId}>
             <span>Sample</span>
             <select
@@ -94,7 +94,7 @@ export function TestRunBar({
           {queueWorking ? "Adding…" : waits ? "Queue tests" : "Run tests"}
         </Button>
         <Button variant="ghost" aria-expanded={editing} onClick={() => setEditing((current) => !current)}>
-          Add variant
+          {sampleSupported ? "Variants and sample" : "Add variant"}
         </Button>
         {variants.map((variant) => (
           <span className="variantchip" key={variant}>

@@ -179,12 +179,13 @@ pub async fn film_audio_defaults(
 
 /// Engine commands the UI may run and wait for. They finish in seconds; long
 /// work goes through `start_film_action`.
-const QUERY_COMMANDS: [&str; 11] = [
+const QUERY_COMMANDS: [&str; 12] = [
     "cleanup",
     "copy-settings",
     "describe",
     "history",
     "queue",
+    "queue-space",
     "set",
     "subs-brief",
     "subs-check",

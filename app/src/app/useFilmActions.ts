@@ -115,7 +115,7 @@ export function useFilmActions({
     const mux = (pgs: boolean | null) => {
       if (!dir) return;
       requestPreflight("mux", () => {
-        void startAction("Run mux", "final", muxArgs(dir, pgs), { log: true });
+        void startAction("Run mux", "final", muxArgs(dir, pgs));
       });
     };
 
@@ -123,7 +123,7 @@ export function useFilmActions({
       const command = film ? finalCommand(film, action, options) : null;
       if (!film || !command) return;
       if (action === "compare") void startCompare(film, command.args);
-      else void startAction(command.label, "final", command.args, { log: true });
+      else void startAction(command.label, "final", command.args);
     };
 
     const openFolderAt = (path: string | undefined) => {
@@ -145,26 +145,26 @@ export function useFilmActions({
 
       // Video
       saveVideo: (pairs: string[]) => save("Save video", (path) => setVideoArgs(path, pairs)),
-      runEdges: () => start("Detect dirty lines", "final", (path) => edgesArgs(path), { log: true }),
+      runEdges: () => start("Detect dirty lines", "final", (path) => edgesArgs(path)),
       clearEdges: () =>
-        start("Clear dirty lines", "final", (path) => edgesArgs(path, "--clear"), { log: true }),
+        start("Clear dirty lines", "final", (path) => edgesArgs(path, "--clear")),
       viewEdges: () => preview("View dirty lines", (path) => edgesArgs(path, "--view")),
       viewSource: () => preview("View source", sourceViewArgs),
       previewCrop: (crop: Crop, width: number, height: number, resize: string) =>
         preview("Before/after crop", (path) => cropPreviewArgs(path, crop, width, height, resize)),
       analyzeDeinterlace: () =>
-        start("Analyze source fields", "final", (path) => deinterlaceArgs(path, "analyze"), { log: true }),
+        start("Analyze source fields", "final", (path) => deinterlaceArgs(path, "analyze")),
       analyzeDeinterlaceThorough: () =>
-        start("Analyze source fields thoroughly", "final", (path) => deinterlaceArgs(path, "thorough"), { log: true }),
+        start("Analyze source fields thoroughly", "final", (path) => deinterlaceArgs(path, "thorough")),
       applyDeinterlace: () =>
-        start("Apply recommended deinterlace", "final", (path) => deinterlaceArgs(path, "apply"), { log: true }),
+        start("Apply recommended deinterlace", "final", (path) => deinterlaceArgs(path, "apply")),
       previewDeinterlace: () => preview("Deinterlace proof", (path) => ["deinterlace", "--preview", "--dir", path]),
 
       // Tests
       runTests: (value: string, variants: string[], mode: "crf" | "bitrate" = "crf", sample?: SampleRequest) =>
-        start("Run tests", "test", (path) => runTestsArgs(path, value, variants, mode, sample), { log: true }),
+        start("Run tests", "test", (path) => runTestsArgs(path, value, variants, mode, sample)),
       runQuickCompare: (variants: string[]) =>
-        start("Compare settings", "test", (path) => quickCompareArgs(path, variants), { log: true }),
+        start("Compare settings", "test", (path) => quickCompareArgs(path, variants)),
       openQuickCompare: () => openScript("tests", "quick", "compare_files.vpy"),
       /** The CRF stays: it is chosen from the tests of the new settings. */
       applyQuickSettings: (row: QuickRow) =>
@@ -211,7 +211,7 @@ export function useFilmActions({
       saveAudio: (pairs: string[]) => save("Save audio", (path) => setArgs(path, pairs)),
       addAudio: (files: string[]) =>
         files.length ? save("Add audio", (path) => addAudioArgs(path, files)) : Promise.resolve(true),
-      runAudio: () => start("Run audio", "final", audioArgs, { log: true }),
+      runAudio: () => start("Run audio", "final", audioArgs),
 
       // Subtitles
       saveSubtitles: (pairs: string[]) => save("Save subtitles", (path) => setArgs(path, pairs)),

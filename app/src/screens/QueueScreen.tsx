@@ -23,8 +23,9 @@ import {
 } from "../lib/queue";
 import { encodeProgress, estimateQueue } from "../lib/queueEstimate";
 import type { QueueFailure } from "../lib/queueFailures";
+import { queueSpaceText, type QueueSpace } from "../lib/queueSpace";
 import { filmLabel } from "../lib/series";
-import { formatClock } from "../lib/units";
+import { formatClock, formatKbps } from "../lib/units";
 import { moved, useRowDrag } from "../lib/useRowDrag";
 
 interface QueueScreenProps {
@@ -36,6 +37,8 @@ interface QueueScreenProps {
   engineReady: boolean;
   runnerActive: boolean;
   failures: QueueFailure[];
+  /** Per drive, for the whole queue. */
+  space?: QueueSpace[];
   canSettleFailures: boolean;
   stageOf: (film: Film) => FilmStage;
   /** Opens the check that comes before anything is queued. */
@@ -69,6 +72,7 @@ export function QueueScreen({
   engineReady,
   runnerActive,
   failures,
+  space = [],
   canSettleFailures,
   stageOf,
   onAdd,
@@ -153,7 +157,7 @@ export function QueueScreen({
     index,
     title: film ? `${filmLabel(film)}${film.year ? ` (${film.year})` : ""}` : (raw.split("\t")[0].split(/[\\/]/).pop() ?? raw),
     filmId: film?.id ?? null,
-    detail: test ? [formatQueueTestSpec(test), active && film ? testStep(film) : null].filter(Boolean).join(" · ") : mux ? QUEUE_MUX_LABEL : film?.encodeRc === "2pass" ? `Encode at ${(film.encodeBitrate ?? 0).toLocaleString("en-US")} kb/s` : `Encode at CRF ${film?.encodeCrf ?? "?"}`,
+    detail: test ? [formatQueueTestSpec(test), active && film ? testStep(film) : null].filter(Boolean).join(" · ") : mux ? QUEUE_MUX_LABEL : film?.encodeRc === "2pass" ? `Encode at ${formatKbps(film.encodeBitrate ?? 0)}` : `Encode at CRF ${film?.encodeCrf ?? "?"}`,
     detailTitle: test?.variants.length ? test.variants.join("; ") : undefined,
     running: active && film ? { label: phaseText(film), percent: encodeProgress(film)?.percent ?? null } : null,
     problem: error ? `${error}. Remove it and queue the tests again.` : film ? null : "This folder is not in the film list.",
@@ -184,6 +188,11 @@ export function QueueScreen({
             <Pill tone={plan.tone === "warn" ? "run" : plan.tone}>{plan.label}</Pill>
           </div>
           <div className="queuesummary">{summary}</div>
+          {space.map((drive) => (
+            <div key={drive.drive} className={drive.short ? "queuesummary queueshort" : "queuesummary"} role={drive.short ? "alert" : undefined}>
+              {queueSpaceText(drive, items)}
+            </div>
+          ))}
         </div>
         <div className="queueactions" ref={headRef}>
           <Button
@@ -258,7 +267,8 @@ export function QueueScreen({
               ))}
             </ol>
             <p className="note qestimatenote">
-              The running job is measured. Waiting jobs are estimates from finished encodes and tests with similar settings.
+              The running job is measured. Waiting jobs are estimates from finished encodes and tests with similar settings, with audio and
+              mux, and with the light levels of HDR films that are not measured yet.
             </p>
           </>
         ) : (

@@ -114,7 +114,7 @@ const audioName = (track: AudioTrackData) => {
 };
 const subtitleName = (track: SubtitleTrackData) => track.name || track.lang || track.file;
 
-/** What the final MKV will hold, for the check before and the receipt after. `encoded`: the video exists already. */
+/** What the final MKV will hold, for the check before it. `encoded`: the video exists already. */
 export function finalContents(film: Film, encoded = false): { label: string; value: string }[] {
   const audio = (film.audio ?? []).filter((track) => track.engine !== "skip").map(audioName);
   const subs = (film.subs ?? []).filter((track) => track.enabled).map(subtitleName);

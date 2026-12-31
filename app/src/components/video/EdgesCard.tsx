@@ -29,6 +29,8 @@ export function EdgesCard({
   const [asking, setAsking] = useState<{ action: "clear" | "detect"; lost: string } | null>(null);
   const lines = edgeLines(draft.edges).length;
   const ranges = draft.edgeRanges;
+  /** An empty box says nothing; it opens when there is something to write. */
+  const [writing, setWriting] = useState(false);
   const setRanges = (next: EdgeRangeDraft[]) => setDraft((current) => ({ ...current, edgeRanges: next }));
   // A changed part is the user's own: Detect keeps it.
   const change = (index: number, patch: Partial<EdgeRangeDraft>) =>
@@ -57,6 +59,7 @@ export function EdgesCard({
             .join(", ") || "none"}
         </span>
       </div>
+      {lines || writing ? (
       <textarea
         id="video-edges-text"
         className="inp codearea"
@@ -67,6 +70,7 @@ export function EdgesCard({
         spellCheck={false}
         aria-label="Dirty line fixes, one per line"
       />
+      ) : null}
       {ranges.map((range, index) => (
         // The rows have no identity but their place.
         <div className="edgerange" key={index} role="group" aria-label={`Part ${index + 1}`}>
@@ -115,6 +119,11 @@ export function EdgesCard({
         >
           Add part…
         </Button>
+        {lines || writing ? null : (
+          <Button size="sm" variant="ghost" title="Your own fixes for the whole film, one per line." onClick={() => setWriting(true)}>
+            Write by hand
+          </Button>
+        )}
         <Button
           size="sm"
           variant="ghost"

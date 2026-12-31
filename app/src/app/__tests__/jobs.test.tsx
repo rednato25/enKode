@@ -23,12 +23,10 @@ async function audioOnAlpha() {
   return { user, audio: actionFor("audio")! };
 }
 
-/** Change the CRF of the selected film and press Ctrl+S. */
-async function saveCrf(user: Awaited<ReturnType<typeof renderApp>>, value: string) {
+/** Change the preset of the selected film and press Ctrl+S. */
+async function savePreset(user: Awaited<ReturnType<typeof renderApp>>, value: string) {
   await user.click(tab("Video"));
-  const crf = screen.getByLabelText("CRF");
-  await user.clear(crf);
-  await user.type(crf, value);
+  await user.selectOptions(screen.getByLabelText("Preset"), value);
   await user.keyboard("{Control>}s{/Control}");
 }
 
@@ -36,8 +34,8 @@ describe("a form save beside a running job", () => {
   it("keeps the job of the other film on screen and reports its end", async () => {
     const { user, audio } = await audioOnAlpha();
     await user.click(sidebarFilm("Beta Film"));
-    await saveCrf(user, "21");
-    await waitFor(() => expect(actionFor("set")?.args).toContain("crf=21"));
+    await savePreset(user, "slower");
+    await waitFor(() => expect(actionFor("set")?.args).toContain("preset=slower"));
     expect(activity()?.textContent).toContain("Run audio");
 
     await finish(actionFor("set"), "0");
@@ -125,7 +123,7 @@ describe("unsaved edits and dialogs", () => {
   it("asks before a notification click leaves an editor", async () => {
     const user = await renderApp();
     await user.click(tab("Video"));
-    await user.type(screen.getByLabelText("CRF"), "1");
+    await user.selectOptions(screen.getByLabelText("Preset"), "slower");
     await backendEvent("notification-clicked", { filmId: BETA, filmTitle: "Beta Film", label: "Run mux", logPath: "", ok: true });
     expect(await dialog("Unsaved changes")).toBeTruthy();
     expect(document.querySelector("#window-context")?.textContent).toBe("Alpha Film (2001)");

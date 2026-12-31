@@ -9,6 +9,8 @@ export interface RunningAction {
   filmTitle: string;
   kind: ActionKind;
   label: string;
+  /** An encode that stops after the video. */
+  noMux?: boolean;
   pid: number;
   logPath: string;
   exitPath: string;

@@ -57,6 +57,7 @@ describe("IDs before an encode", () => {
   const openCheck = async () => {
     fake.films[0].state.encode.video_ready = false;
     fake.films[0].state.encode.final = false;
+    fake.preflight = { check: { code: 0, stdout: "WARNING: no chapters\n", stderr: "" }, diskFree: 1e12 };      // so the check stays on screen
     const user = await renderApp();
     await user.click(tab("Encode"));
     expect(activeTab()).toBe("Encode");

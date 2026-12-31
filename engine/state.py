@@ -98,7 +98,7 @@ def _engine_info():
                          "state_broken", "rate_set", "queue_retry", "queue_expect", "queue_json",
                          "suggest_names", "newbatch_plan", "newbatch_tags", "newbatch_language", "queue_tests_on_create", "copy_settings", "describe", "describe_meta",
                          "cleanup", "rename", "subs_check", "audio_layout", "tool_check", "test_sample", "test_progress", "queue_mux", "edge_ranges", "bitrate_plot",
-                         "quick_compare", "encoder_defaults", "history"],
+                         "quick_compare", "encoder_defaults", "history", "queue_space"],
             "python": sys.executable}
 
 

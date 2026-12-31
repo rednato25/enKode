@@ -24,6 +24,22 @@
 - An encoder no longer goes on alone after an error of the engine, and an interrupted encode is not shown as done.
 - A tracker file that cannot be read is never replaced by an empty one.
 
+**Fewer windows**
+- A mux, an encode or a queue entry starts by itself when its check finds nothing to decide. The dialog stays for problems, warnings, a video that would be replaced and missing IDs.
+- The window after a mux is gone; the message says that the final passed the checks and opens the release page. Logs no longer open by themselves: **Show log** is in the job bar.
+- The queue says when tests are done ("Choose the CRF"), when a comparison is done and when a film is ready, with a button that leads there.
+- **Mark uploaded** is next to **Copy BBCode**.
+
+**Queue**
+- The page says how much space the whole queue needs, and at which job the disk would be full.
+- Finish times count audio, mux and the measuring of light levels.
+- **Retry audio + mux** says that the video is kept, and that job goes next instead of last.
+
+**Clearer pages**
+- Overview says where the crop comes from, why the film has its CRF, and what size to expect. Batch shows the real numbers of finished films; a ~ marks a prediction.
+- The CRF is chosen on Tests, Encode and Batch, no longer on Video. The usual presets come first. The box for dirty lines appears when there is something in it, and the sample size is under **Variants and sample**.
+- The percentage of an encode is no longer repeated in the header and the steps, and the log has the full width while it runs. No text is smaller than 11 px.
+
 **Quality**
 - The ratio is a number to compare films by and no longer a verdict: no "too few bits", no "lower the CRF". The CRF of the tests is called a starting point, still under 75% of the source.
 - Tests leave out `--zones`, whose frame numbers are those of the film, and the last 7% with the credits. They say when `video.vpy` was changed by hand, because only the encode uses that.

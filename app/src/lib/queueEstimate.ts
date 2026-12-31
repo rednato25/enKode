@@ -1,5 +1,6 @@
 import type { Film } from "../data/types";
 import { estimateEncodeSeconds } from "./encodeEstimate";
+import { cllWillBeMeasured } from "./hdrInfo";
 import type { QueueTestSpec } from "./queue";
 import { DEFAULT_SCENES } from "./testSample";
 
@@ -68,8 +69,12 @@ export function secondsPerTest(log: string | null | undefined): number | null {
   return samples[Math.floor(samples.length / 2)];
 }
 
-/** Audio and mux of a running job, once its video is done. */
+/** Audio and mux, once the video is done. */
 const AFTER_VIDEO_SECONDS = 180;
+/** Measuring the light levels decodes the whole film once more: 16 to 26 frames a second were seen at 4K. */
+const MEASURE_FPS = 20;
+
+const measureSeconds = (film: Film) => (cllWillBeMeasured(film) ? (film.sourceInfo?.frames ?? 0) / MEASURE_FPS : 0);
 
 export interface QueueJob {
   film: Film | undefined;
@@ -96,10 +101,12 @@ function jobSeconds(job: QueueJob, films: readonly Film[], perTest: number | nul
   if (!film) return null;
   if (job.mux || (active && film.jobPhase !== "encode")) return AFTER_VIDEO_SECONDS;
   const live = active && !film.indexProgress ? encodeProgress(film) : null;
-  if (live?.remainingSeconds != null) return live.remainingSeconds;
+  if (live?.remainingSeconds != null) return live.remainingSeconds + AFTER_VIDEO_SECONDS;
   const whole = estimateEncodeSeconds(film, films);
   // Without a usable speed this is the first pass: half of the work.
-  return whole === null ? null : whole * (1 - (live?.percent ?? 0) / 200);
+  if (whole === null) return null;
+  // While it runs, the light levels are measured already: that comes before the encoder.
+  return whole * (1 - (live?.percent ?? 0) / 200) + AFTER_VIDEO_SECONDS + (live ? 0 : measureSeconds(film));
 }
 
 /** Finish times of the queue, in milliseconds. Each job starts when the one before ends. */

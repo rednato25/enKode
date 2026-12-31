@@ -34,7 +34,7 @@ from .toolcheck import cmd_tool_check
 from .settings import COPY_FIELDS, cmd_copy_settings, cmd_set, cmd_tune
 from .create import cmd_new, cmd_new_batch, cmd_suggest_names
 from .interlace import cmd_deinterlace
-from .workflow import cmd_check, cmd_encode
+from .workflow import cmd_check, cmd_encode, cmd_queue_space
 from .selftest import cmd_deploy, cmd_selftest
 
 
@@ -216,6 +216,10 @@ def main():
     au.add_argument("--dry", action="store_true")
     au.add_argument("--no-ask", action="store_true", help="don't ask for commentary track names (keep the title from source)")
     au.set_defaults(func=cmd_audio)
+
+    qs = sub.add_parser("queue-space", help='does the whole queue fit on the disk? Changes nothing')
+    qs.add_argument("--json", action="store_true")
+    qs.set_defaults(func=cmd_queue_space)
 
     hi = sub.add_parser("history", help='the recipes of verified releases (_work/_history), also of films whose folder is gone')
     hi.add_argument("name", nargs="?", help="print the whole recipe of this release")

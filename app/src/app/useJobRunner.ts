@@ -7,6 +7,7 @@ import {
   type RefObject,
   type SetStateAction,
 } from "react";
+import type { PushToast } from "../components/Toast";
 import type { Film } from "../data/types";
 import { loadTestLogs, saveTestLogs, type TestLogEntry } from "../lib/actionLogs";
 import { IS_DESKTOP, notifyJob, readActionExit, startFilmAction } from "../lib/bridge";
@@ -84,6 +85,9 @@ export interface ActionResult {
   cancelled: boolean;
 }
 
+/** Its success means a checked final MKV. */
+const writesFinal = (action: RunningAction) => action.label === "Run mux" || (action.label === "Start encode" && !action.noMux);
+
 export interface StartOptions {
   /** Open the live log. */
   log?: boolean;
@@ -110,8 +114,10 @@ interface JobRunnerOptions {
   paths: BridgeSettings;
   history: JobHistoryController;
   dialog: DialogActions;
-  pushToast: (message: string) => void;
+  pushToast: PushToast;
   refreshWorkspace: () => Promise<void>;
+  /** Opens the release page of a film. */
+  openRelease: (filmId: string) => void;
   /** Must keep its identity: a new one restarts the exit poll. */
   onSettled: (action: RunningAction, result: ActionResult) => void;
 }
@@ -128,6 +134,7 @@ export function useJobRunner({
   dialog,
   pushToast,
   refreshWorkspace,
+  openRelease,
   onSettled,
 }: JobRunnerOptions) {
   const { running, setRunning, takenLanes, setFailedAction, cancelledIds } = slots;
@@ -169,14 +176,18 @@ export function useJobRunner({
         recordFinish(action.id, outcome, exit);
         if (outcome === "failed") setFailedAction({ ...action, exitCode: exit });
       }
+      const released = ok && writesFinal(action);
       pushToast(
-        partial
+        released
+          ? `${action.filmTitle}: the final MKV is written and passed the checks.`
+          : partial
           ? `${action.label}: finished with some files failed. Check the log.`
           : review
             ? `${action.filmTitle}: the final MKV is written, but the checks found errors.`
           : outcome === "failed"
             ? `${action.label}: failed (code ${exit}).`
             : `${action.label}: ${outcome}.`,
+        released || review ? { label: "Open release page", run: () => openRelease(action.filmId) } : undefined,
       );
       if (paths.notifications && isJob) {
         const detail = partial
@@ -228,6 +239,7 @@ export function useJobRunner({
     cancelledIds,
     dialog,
     onSettled,
+    openRelease,
     paths.notifications,
     pushToast,
     recordFinish,
@@ -277,6 +289,7 @@ export function useJobRunner({
           filmTitle: target.filmTitle,
           kind,
           label,
+          noMux: args.includes("--no-mux"),
           pid: started.pid,
           logPath: started.logPath,
           exitPath: started.exitPath,

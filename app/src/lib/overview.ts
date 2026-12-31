@@ -153,7 +153,7 @@ export function subtitleNames(film: Film, limit = 8): string {
 
 /** "Source video 30 086 kb/s, expected ~17 176 kb/s (57% of the source video)" in parts; only the video tracks. */
 export function bitrateSummary(film: Film): { label: string; value: string }[] {
-  const source = film.crfModel?.srcKbps ?? film.tests?.bitrate?.sourceKbps;
+  const source = film.crfModel?.srcKbps ?? film.tests?.bitrate?.sourceKbps ?? film.sourceKbps;
   const done = film.encodeResult?.kbps ?? film.encodeKbps;
   const expected = done ? null : predictRate(film, savedRate(film))?.kbps;
   const kbps = done ?? expected;

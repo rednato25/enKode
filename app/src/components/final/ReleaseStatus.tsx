@@ -1,3 +1,4 @@
+import { formatKbps } from "../../lib/units";
 import { useEffect, useState } from "react";
 import type { Film } from "../../data/types";
 import { folderSizes } from "../../lib/bridge";
@@ -54,7 +55,7 @@ export function ReleaseStatus({ film, described }: { film: Film; described: Desc
       {film.hasFinal ? <span data-tone={verify.tone}>{verify.short}</span> : null}
       {size ? <span className="mono">{gigabytes(size)}</span> : null}
       {share ? <span>{share}% of source</span> : null}
-      {kbps ? <span className="mono">{Math.round(kbps).toLocaleString("en-US")} kb/s</span> : null}
+      {kbps ? <span className="mono">{formatKbps(kbps)}</span> : null}
     </div>
   );
 }

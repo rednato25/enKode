@@ -26,7 +26,9 @@ import { useNavigation, useNotificationClicks } from "./app/useNavigation";
 import { NewFilmDialogs } from "./app/NewFilmDialogs";
 import { useFilmCreation, useStartCreation } from "./app/useNewFilm";
 import { useQueueController } from "./app/useQueueController";
+import { useQueueDone } from "./app/useQueueDone";
 import { useQueueFailures } from "./app/useQueueFailures";
+import { useQueueSpace } from "./app/useQueueSpace";
 import { useSidebarModel } from "./app/useSidebarModel";
 import { useSourceCompare } from "./app/useSourceCompare";
 import { useTrayExit } from "./app/useTrayExit";
@@ -157,15 +159,15 @@ function App() {
     pushToast,
     openVsView,
   });
-  const { settleReceipt } = mux;
   const { settle: settleNewFilm } = creation;
   const handleActionSettled = useCallback(
     (action: RunningAction, result: ActionResult) => {
-      settleReceipt(action, result.ok);
       settleNewFilm(action, result);
     },
-    [settleNewFilm, settleReceipt],
+    [settleNewFilm],
   );
+  const { openFilmTab } = navigation;
+  const openRelease = useCallback((filmId: string) => openFilmTab(filmId, "final"), [openFilmTab]);
   const { startAction, testLogs } = useJobRunner({
     slots,
     busy,
@@ -177,6 +179,7 @@ function App() {
     dialog,
     pushToast,
     refreshWorkspace,
+    openRelease,
     onSettled: handleActionSettled,
   });
   const filmCompare = useFilmCompare({
@@ -229,6 +232,8 @@ function App() {
     running: Boolean(queue.runner),
     selectedPosition: queue.selectedPosition,
   });
+  useQueueDone({ queue: workspace.queue, films, notifications: paths.notifications, pushToast, openFilmTab });
+  const queueSpace = useQueueSpace(dialogs.queue, workspace.queue?.txt, paths, features.has("queue_space"));
   const failures = useQueueFailures({ queue: workspace.queue, films, features, paths, pushToast });
   const queueControl = useQueueController({
     view: queue,
@@ -419,7 +424,6 @@ function App() {
     dialogs.log !== null ||
     leave.request !== null ||
     Boolean(mux.preflight) ||
-    Boolean(mux.receipt) ||
     dialogs.tracker ||
     dialogs.storage ||
     dialogs.jobs ||
@@ -649,6 +653,7 @@ function App() {
               engineReady={engineUsable}
               runnerActive={Boolean(queue.runner)}
               failures={failures}
+              space={queueSpace}
               canSettleFailures={queueControl.canSettleFailures}
               stageOf={stageOf}
               onAdd={addToQueue}

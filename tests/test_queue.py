@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from engine import config, core, jobs_queue, paths, state
+from engine import config, core, jobs_queue, paths, state, workflow
 
 USER_NOTE = "# my own note: check the crop first"
 SKIPPED = r"# E:\films\Skipped.for.now"
@@ -519,6 +519,41 @@ class Json(QueueCase):
 
     def test_features_are_advertised(self) -> None:
         self.assertLessEqual({"queue_retry", "queue_expect", "queue_json"}, set(state._engine_info()["features"]))
+
+
+class RetryOrder(QueueCase):
+    def test_audio_and_mux_go_next_an_encode_goes_last(self) -> None:
+        for video, running, want in ((True, False, ["b", "a", "c"]), (True, True, ["a", "b", "c"]), (False, False, ["a", "c", "b"])):
+            with self.subTest(video=video, running=running):
+                self.write(self.a, self.c, "# FAILED %s" % self.b)
+                with (mock.patch.object(jobs_queue, "encode_can_resume", lambda cfg, d: {"stage": "done"} if video else None),
+                      mock.patch.object(jobs_queue, "_queue_runner", lambda: (1 if running else None, None, None))):
+                    self.queue("retry", self.b.name, no_start=True)
+                names = {str(self.a): "a", str(self.b): "b", str(self.c): "c"}
+                self.assertEqual([names[x] for x in jobs_queue._queue_read()], want)
+
+
+class WholeQueueSpace(QueueCase):
+    GB = 2 ** 30
+
+    def rows(self, free):
+        plans = {self.a.name: (30 * self.GB, 25 * self.GB), self.b.name: (30 * self.GB, 25 * self.GB), self.c.name: (30 * self.GB, 25 * self.GB)}
+        with (mock.patch.object(workflow, "space_plan", lambda cfg, d, **k: plans[Path(d).name]),
+              mock.patch.object(workflow.shutil, "disk_usage", return_value=SimpleNamespace(free=free * self.GB))):
+            return workflow.queue_space()
+
+    def test_what_films_leave_behind_adds_up(self) -> None:
+        self.write(self.a, self.b, self.c)
+        row = self.rows(200)[0]
+        self.assertEqual((row["needed"], row["short"]), (80 * self.GB, None))       # 25 + 25 stay, the last one needs 30
+        self.assertEqual(self.rows(60)[0]["short"], str(self.c))
+        self.assertEqual(self.rows(10)[0]["short"], str(self.a))
+
+    def test_an_entry_nobody_can_read_and_an_empty_queue(self) -> None:
+        self.write(self.work / "gone", self.a)
+        self.assertEqual(self.rows(200)[0]["needed"], 30 * self.GB)
+        self.write()
+        self.assertEqual(self.rows(200), [])
 
 
 if __name__ == "__main__":

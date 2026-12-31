@@ -1,5 +1,5 @@
 import type { Film } from "../../data/types";
-import { resolveQueueFilm } from "../../lib/queue";
+import { parseQueueTestSpec, resolveQueueFilm } from "../../lib/queue";
 import type { QueueFailure } from "../../lib/queueFailures";
 import { filmLabel } from "../../lib/series";
 import { Button } from "../Button";
@@ -41,6 +41,8 @@ export function QueueFailures({
         {failures.map((failure) => {
           const film = resolveQueueFilm(failure.raw, films);
           const title = film ? filmLabel(film) : failure.folder;
+          // A failed test says nothing about the video; anything else goes on after a finished one.
+          const videoDone = Boolean(film?.videoReady) && !parseQueueTestSpec(failure.raw).spec;
           return (
             <li className="qfail" key={failure.raw}>
               <div className="qmeta">
@@ -75,8 +77,8 @@ export function QueueFailures({
                 >
                   Dismiss
                 </Button>
-                <Button size="sm" disabled={busy || !canSettle} title={blocked} onClick={() => onRetry(failure)}>
-                  Retry
+                <Button size="sm" disabled={busy || !canSettle} title={blocked ?? (videoDone ? "The encoded video is kept. This job goes next." : undefined)} onClick={() => onRetry(failure)}>
+                  {videoDone ? "Retry audio + mux" : "Retry"}
                 </Button>
               </div>
             </li>

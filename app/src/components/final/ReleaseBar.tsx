@@ -5,12 +5,13 @@ import { Button } from "../Button";
 import { Icon } from "../Icon";
 
 /** Stays on top of the page: the state of the final, whether the description is saved, and Copy. */
-export function ReleaseBar({ description, children }: { description: DescriptionController; children: ReactNode }) {
+export function ReleaseBar({ description, children, after }: { description: DescriptionController; children: ReactNode; after?: ReactNode }) {
   return (
     <div className="relbar">
       {children}
       <span className="spacer" />
       <CopyDescription description={description} />
+      {after}
     </div>
   );
 }

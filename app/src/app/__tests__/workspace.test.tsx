@@ -28,22 +28,22 @@ describe("a failed read", () => {
   it("keeps the films and the open editor, says so, and recovers by itself", async () => {
     const user = await renderApp();
     await user.click(tab("Video"));
-    const crf = screen.getByLabelText<HTMLInputElement>("CRF");
-    await user.clear(crf);
-    await user.type(crf, "21");
+    const left = screen.getByLabelText<HTMLInputElement>("Left");
+    await user.clear(left);
+    await user.type(left, "21");
 
     fake.stateError = new Error("film.py is busy");
     fake.jobs = [engineJob({ dir: BETA_DIR, folder: BETA })];
     await advance(9000);
     expect(sidebarFilm("Alpha Film")).toBeTruthy();
-    expect(screen.getByLabelText<HTMLInputElement>("CRF")).toBe(crf);
-    expect(crf.value).toBe("21");
+    expect(screen.getByLabelText<HTMLInputElement>("Left")).toBe(left);
+    expect(left.value).toBe("21");
     expect(screen.getByText(/The film list may be out of date/).textContent).toBeTruthy();
 
     fake.stateError = null;
     await advance(9000);
     expect(screen.queryByText(/The film list may be out of date/)).toBeNull();
-    expect(crf.value).toBe("21");
+    expect(left.value).toBe("21");
   });
 
   it("keeps a film whose folder cannot be read for a moment", async () => {

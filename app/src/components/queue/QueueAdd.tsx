@@ -1,3 +1,4 @@
+import { formatKbps } from "../../lib/units";
 import { useId, useMemo, useState } from "react";
 import type { Film } from "../../data/types";
 import { cx } from "../../lib/cx";
@@ -16,7 +17,7 @@ interface QueueAddProps {
 
 const rateOf = (film: Film) =>
   film.encodeRc === "2pass"
-    ? `${(film.encodeBitrate ?? 0).toLocaleString("en-US")} kb/s`
+    ? formatKbps(film.encodeBitrate ?? 0)
     : film.encodeCrf === null || film.encodeCrf === undefined
       ? "no CRF"
       : `CRF ${film.encodeCrf}`;

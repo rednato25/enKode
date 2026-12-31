@@ -70,7 +70,7 @@ export function TestsTable({ film, rows, disabled, chosen, onUseCrf, onUseSettin
                   {rowName(row)}
                   {row.mark ? (
                     <span className="testmark">
-                      {row.mark === "recommended" ? "recommended" : "nearest to the recommendation"}
+                      {row.mark === "recommended" ? "starting point" : "nearest to the starting point"}
                     </span>
                   ) : null}
                   {row.settingsChanged?.length ? (

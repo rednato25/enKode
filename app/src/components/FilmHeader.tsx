@@ -59,7 +59,8 @@ function CopyRelease({ text }: { text: string }) {
 
 export const FilmHeader = memo(function FilmHeader({ film, stage, next, onNext, onFolder, onRename, renameDisabled }: FilmHeaderProps) {
   const [renaming, setRenaming] = useState(false);
-  const status = stage.label || "Finished";
+  // The number runs in the sidebar and on Encode; here it would only be a third one.
+  const status = (stage.label || "Finished").replace(/,?\s*\d+(?:\.\d+)?%$/, "");
   const release = film.release ?? film.id;
   return (
     <header className="filmhead">

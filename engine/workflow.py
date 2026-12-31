@@ -1,6 +1,7 @@
 """The encode step of a film: check and encode (with the audio/mux chain after it)."""
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -18,7 +19,7 @@ from .subs import source_mkv_meta, subtitle_is_english
 from .subsync import language_code_problems
 from .config import (
     DEINTERLACE, MASTER_DISPLAY, TIER_GROUP, cll_mode, deinterlace, film_rc, film_tier, film_tune, fps_float, fps_ratio, group_fits, group_names, load_film,
-    name_group, output_fps_float, rc_str, tune_str, update_film,
+    read_film, name_group, output_fps_float, rc_str, tune_str, update_film,
 )
 from .vpy import IndexProgress, bake_method, clip_info, ensure_vpy, is_uhd, script_hash, target_size, wants_bake
 from .encoder import (
@@ -30,6 +31,7 @@ from .hdr import (
 )
 from .quality import crf_kbps_at
 from .mux import trial_mux
+from .jobs_queue import QueueFile, _queue_dir, _queue_label, _queue_parse
 
 
 AUDIO_BYTES_EXT = {".flac", ".mka", ".eac3", ".ac3", ".aac", ".m4a", ".ec3", ".dts", ".thd", ".wav", ".mp4"}
@@ -80,7 +82,12 @@ def start_notify(d):
 
 # ---------------------------------------------------------------- disk space
 def space_needed(cfg, d, resume=None, rcs=None, bake=None):
-    """Bytes this film still has to write for encode + audio + mux, at the moment the disk is fullest.
+    """Bytes this film still has to write for encode + audio + mux, at the moment the disk is fullest."""
+    return space_plan(cfg, d, resume, rcs, bake)[0]
+
+
+def space_plan(cfg, d, resume=None, rcs=None, bake=None):
+    """(space_needed, what stays on the disk when the film is done): the video, the audio and the final, until a clean-up.
 
     Files that already exist are not counted again. Estimates: the bitrate for 2-pass, the test curve for CRF,
     else a share of the source."""
@@ -112,7 +119,7 @@ def space_needed(cfg, d, resume=None, rcs=None, bake=None):
     final = video + audio_all
     size = lambda q: q.stat().st_size if q.is_file() else 0
     if resume and resume["stage"] == "done":
-        return int(audio_new + max(final, video if inf.get("hdr10plus") else 0))
+        return int(audio_new + max(final, video if inf.get("hdr10plus") else 0)), int(audio_new + final)
     if resume:
         encode = video                                     # out.hevc is there, video_dv.hevc is not
     elif bake:
@@ -121,7 +128,45 @@ def space_needed(cfg, d, resume=None, rcs=None, bake=None):
     else:
         encode = video - size(d / ("video.264" if cfg.get("codec") == "x264" else "video.hevc"))
     after = video + audio_new + max(final, video if inf.get("hdr10plus") else 0)
-    return int(max(encode, after))
+    return int(max(encode, after)), int(video + audio_new + final)
+
+
+TESTS_BYTES = 2 ** 30       # a sample and its encodes
+
+
+def queue_space():
+    """Does the whole queue fit? One row per drive: {drive, free, needed, short}; short is the first entry that does not."""
+    drives = {}
+    for raw in QueueFile.read().items():
+        path, spec, error = _queue_parse(raw)
+        if error:
+            continue
+        d = _queue_dir(raw)
+        try:
+            cfg = read_film(d)
+            mux_only = (spec or {}).get("mode") == "mux"
+            peak, kept = (TESTS_BYTES, TESTS_BYTES) if spec and not mux_only else space_plan(cfg, d, resume=encode_can_resume(cfg, d))
+            drive = os.path.splitdrive(d)[0] or str(d.anchor)
+            row = drives.setdefault(drive, {"drive": drive, "free": shutil.disk_usage(d).free, "needed": 0, "short": None, "kept": 0})
+        except (OSError, KeyError, TypeError, ValueError, ZeroDivisionError):
+            continue        # the check of the film itself says what is wrong with it
+        row["needed"] = max(row["needed"], row["kept"] + peak)
+        if row["short"] is None and row["needed"] + 500 * 2 ** 20 > row["free"]:
+            row["short"] = raw
+        row["kept"] += kept
+    return [{k: v for k, v in row.items() if k != "kept"} for row in drives.values()]
+
+
+def cmd_queue_space(a):
+    rows = queue_space()
+    if a.json:
+        print(json.dumps(rows, ensure_ascii=False))
+        return
+    for r in rows:
+        print("%s needs about %.0f GB, %.0f GB free%s" % (r["drive"], r["needed"] / 2 ** 30, r["free"] / 2 ** 30,
+                                                       ": full at %s" % _queue_label(r["short"]) if r["short"] else ""))
+    if not rows:
+        print("the queue is empty")
 
 
 def space_error(cfg, d, **kw):

@@ -178,6 +178,12 @@
   overflow-wrap: anywhere;
 }
 
+.settingwhy {
+  display: block;
+  color: var(--dim);
+  font-size: 11.5px;
+}
+
 .settingplanned {
   margin-left: 8px;
   color: var(--dim);

@@ -95,7 +95,7 @@
   background: rgba(0, 0, 0, 0.2);
   color: var(--muted);
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.5;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
@@ -105,7 +105,7 @@
 .engineinfo-row code {
   color: var(--muted);
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: 11px;
   overflow-wrap: anywhere;
 }
 
@@ -125,7 +125,7 @@
 
 .audio-default-conversion-label {
   color: var(--dim);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 650;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -165,7 +165,7 @@
 .audio-defaults-table th small {
   margin-left: 4px;
   color: var(--dim);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 500;
   letter-spacing: 0;
   text-transform: none;
@@ -368,7 +368,7 @@
   font-family: var(--mono);
   overflow-wrap: anywhere;
   min-width: 0;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .depfootnote {
@@ -390,7 +390,7 @@
 .depgrouphead h4 {
   margin: 0;
   color: var(--dim);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 650;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -399,7 +399,7 @@
 .depgrouphead .note {
   flex: 1 1 100%;
   margin: 0;
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.4;
 }
 
@@ -449,7 +449,7 @@
 
 .depactions .btn.sm {
   padding: 4px 8px;
-  font-size: 10.5px;
+  font-size: 11px;
 }
 
 .depshead-actions {
@@ -462,7 +462,7 @@
 .depupdatestate {
   margin-top: 4px;
   color: var(--dim);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
@@ -482,7 +482,7 @@
 
 .depnotice {
   margin-top: 5px;
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
@@ -510,7 +510,7 @@
 
 .depdetails .deppurpose {
   margin: 0;
-  font-size: 10.5px;
+  font-size: 11px;
 }
 
 .depdetails .deppaths {
@@ -522,13 +522,13 @@
   gap: 6px;
   align-items: baseline;
   min-width: 0;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--dim);
 }
 
 .depdetails .deppathline > span {
   flex: 0 0 26px;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -538,7 +538,7 @@
   min-width: 0;
   color: var(--muted);
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
   overflow-wrap: anywhere;
 }
 
@@ -555,7 +555,7 @@
 
 .depoverride > label {
   color: var(--dim);
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -571,17 +571,17 @@
   flex: 1 1 auto;
   min-width: 0;
   padding: 5px 7px;
-  font-size: 10.5px;
+  font-size: 11px;
 }
 
 .depoverride-row .btn.sm {
   padding: 4px 8px;
-  font-size: 10.5px;
+  font-size: 11px;
 }
 
 .depnote {
   color: var(--dim);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
@@ -589,7 +589,7 @@
 .depnote code {
   color: var(--muted);
   font-family: var(--mono);
-  font-size: 9.5px;
+  font-size: 11px;
 }
 
 .settings-inline .btn {

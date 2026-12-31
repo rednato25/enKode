@@ -514,10 +514,24 @@ def _queue_remove(a, args):
             q.pop(position)
 
 
+def _video_is_done(raw):
+    """Would this entry go straight to audio and mux?"""
+    _path, spec, error = _queue_parse(raw)
+    if error or spec and spec.get("mode") != "mux":
+        return False
+    try:
+        d = _queue_dir(raw)
+        return bool(encode_can_resume(read_film(d), d))
+    except (OSError, ValueError, KeyError):
+        return False
+
+
 def _queue_failed_action(a, args, retry):
-    """retry: failed entries go back to the end of the queue. dismiss: only the failure marker goes away."""
+    """retry: failed entries go back to the end of the queue, or next when only audio and mux are left: that takes
+    minutes. dismiss: only the failure marker goes away."""
     if not args and not a.all:
         die('use: film queue %s <folder> or --all' % ("retry" if retry else "dismiss"))
+    running = bool(_queue_runner()[0]) if retry else False
     with queue_edit() as q:
         chosen = []
         for raw in dict.fromkeys(q.failed()):
@@ -527,7 +541,9 @@ def _queue_failed_action(a, args, retry):
             die('no failed entry for %s' % ", ".join(args))
         for raw in chosen:
             q.drop_failed(raw)
-            if retry:
+            if retry and _video_is_done(raw):
+                q.insert(min(len(q.items()), 1 if running else 0) + 1, raw)     # the first entry is the one that runs
+            elif retry:
                 q.append(raw)
     for raw in chosen:
         print('queue: %s %s' % ('back in the queue:' if retry else 'failure dismissed:', _queue_label(raw)))

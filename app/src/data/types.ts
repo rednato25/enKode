@@ -113,6 +113,8 @@ export interface VideoConfig {
   dither: string;
   measure_cll: boolean;
   cll_mode: "full" | "source" | "off";
+  /** Who chose the crop: "auto", "L5", "manual" or "copy". */
+  cropFrom?: string;
   x265_extra: string;
   /** QTGMC/TIVTC setting saved in video.filters.deinterlace. */
   deinterlace: import("../lib/deinterlace").DeinterlaceSetting | null;
@@ -263,6 +265,8 @@ export interface Film {
   sourcePath?: string;
   videoConfig?: VideoConfig;
   sourceInfo?: SourceInfo;
+  /** Bitrate of the source video, when the engine knows it. */
+  sourceKbps?: number | null;
   audio?: AudioTrackData[];
   subs?: SubtitleTrackData[];
   subtitleFiles?: string[];

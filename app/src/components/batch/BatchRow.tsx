@@ -1,6 +1,7 @@
 import { memo } from "react";
 import type { Film } from "../../data/types";
 import {
+  actualRate,
   batchStage,
   isBitrateFilm,
   parseRate,
@@ -69,7 +70,9 @@ export const BatchRow = memo(function BatchRow({
   const editable = rateEditable(film);
   const invalid = editable && parseRate(film, text) === null;
   const doubt = editable && draft === undefined ? rateDoubt(film) : null;
-  const prediction = predictRate(film, text);
+  // A finished film shows what came out, until another rate is typed.
+  const actual = draft === undefined ? actualRate(film) : null;
+  const prediction = actual ?? predictRate(film, text);
   const recommended = recommendedCrf(film);
   const stage = batchStage(film);
   // One tab stop per table: the controls of the current row.
@@ -148,7 +151,9 @@ export const BatchRow = memo(function BatchRow({
             savedLabel(film)
           )}
         </td>
-        <td className="num">{prediction ? formatThousands(prediction.kbps) : NONE}</td>
+        <td className="num" title={actual ? "Of the finished encode" : prediction ? "Predicted by the tests" : undefined}>
+          {prediction ? `${actual ? "" : "~"}${formatThousands(prediction.kbps)}` : NONE}
+        </td>
         <td
           className="num"
           data-tone={(prediction?.pctOfSource ?? 0) > SOURCE_SHARE_LIMIT ? "warn" : undefined}

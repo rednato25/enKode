@@ -161,7 +161,7 @@ describe("TestsScreen", () => {
     const { container } = render(tests(tested(19)));
     const marked = container.querySelectorAll("tr.rec");
     expect(marked).toHaveLength(1);
-    expect(marked[0].textContent).toMatch(/^CRF 16nearest to the recommendation/);
+    expect(marked[0].textContent).toMatch(/^CRF 16nearest to the starting point/);
     expect(screen.queryByText(/^No recommendation/)).toBeNull();
   });
 

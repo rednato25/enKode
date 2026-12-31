@@ -2,7 +2,6 @@ import type { Film } from "../../data/types";
 import {
   isValidNewFilmBitrate,
   isValidNewFilmCrf,
-  PRESETS,
   type AfterCreate,
   type Codec,
   type NewFilmSettings,
@@ -11,6 +10,7 @@ import {
 } from "../../lib/newFilm";
 import { filmLabel } from "../../lib/series";
 import { Field } from "../Field";
+import { PresetSelect } from "../PresetSelect";
 import { Segmented } from "../Segmented";
 import { TestListField } from "../TestListField";
 
@@ -66,16 +66,7 @@ export function NewFilmSettingsForm({
         />
       </Field>
       <Field label="Preset" htmlFor="nf-preset">
-        <select
-          id="nf-preset"
-          className="inp"
-          value={settings.preset}
-          onChange={(event) => onChange({ preset: event.target.value })}
-        >
-          {PRESETS.map((preset) => (
-            <option key={preset}>{preset}</option>
-          ))}
-        </select>
+        <PresetSelect id="nf-preset" value={settings.preset} onChange={(preset) => onChange({ preset })} />
       </Field>
 
       <Field label="After creating" className="nf-after">

@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import type { MuxPreflightMode } from "../components/MuxPreflightDialog";
+import { idsState } from "../components/tags/IdsLine";
 import type { Film } from "../data/types";
 import {
   IS_DESKTOP,
@@ -8,9 +9,9 @@ import {
   type CommandResult,
 } from "../lib/bridge";
 import { errorText } from "../lib/errors";
+import { preflightReport } from "../lib/preflight";
 import { previewEncodeCrf } from "../lib/queue";
 import type { BridgeSettings } from "../lib/settings";
-import type { RunningAction } from "./types";
 
 interface MuxPreflightState {
   mode: MuxPreflightMode;
@@ -26,17 +27,6 @@ interface MuxPreflightState {
   /** Runs when the user confirms; also identifies the request. */
   pending: () => void;
 }
-
-interface MuxReceiptState {
-  mode: Exclude<MuxPreflightMode, "queue" | "queueMux">;
-  film: Film;
-}
-
-/** The action whose success each kind of receipt waits for. */
-const RECEIPT_LABEL: Record<MuxReceiptState["mode"], string> = {
-  mux: "Run mux",
-  encode: "Start encode",
-};
 
 export interface MuxPreflightRequest {
   film?: Film;
@@ -56,11 +46,14 @@ export type RequestMuxPreflight = (
 
 export type MuxPreflightController = ReturnType<typeof useMuxPreflight>;
 
-/** The manifest check before a mux, and the receipt after it. */
+/**
+ * The check before a mux, an encode or a queue entry. When it finds nothing to decide, the action starts by itself:
+ * the dialog stays only for problems, warnings, a file that is replaced and missing IDs.
+ */
 export function useMuxPreflight(paths: BridgeSettings, selectedFilm: Film | undefined) {
   const [preflight, setPreflight] = useState<MuxPreflightState | null>(null);
-  const [receipt, setReceipt] = useState<MuxReceiptState | null>(null);
-  const pendingReceipt = useRef<MuxReceiptState | null>(null);
+  /** The request on screen; null once it was confirmed or cancelled. */
+  const waiting = useRef<(() => void) | null>(null);
 
   const requestPreflight = useCallback<RequestMuxPreflight>(
     (mode, pending, request = {}) => {
@@ -80,6 +73,7 @@ export function useMuxPreflight(paths: BridgeSettings, selectedFilm: Film | unde
             ? { ...current, ...result, loading: false }
             : current,
         );
+      waiting.current = pending;
       setPreflight({
         mode,
         resume: Boolean(request.resume),
@@ -103,7 +97,17 @@ export function useMuxPreflight(paths: BridgeSettings, selectedFilm: Film | unde
                 hasFinal: bundle.rootFiles.includes(film.finalName ?? ""),
               }
             : film;
-          finish({ film: withPreview(freshFilm), check: info.check, diskFree: info.diskFree });
+          if (waiting.current !== pending) return;
+          const shown = withPreview(freshFilm);
+          const scope = { resume: Boolean(request.resume), noMux: Boolean(request.noMux) };
+          const { problems, warnings } = preflightReport(shown, mode, info.check, scope);
+          if (!problems.length && !warnings.length && (scope.noMux || !idsState(shown).missing)) {
+            waiting.current = null;
+            setPreflight(null);
+            pending();
+            return;
+          }
+          finish({ film: shown, check: info.check, diskFree: info.diskFree });
         })
         .catch((caught: unknown) => {
           finish({ check: null, diskFree: null, error: errorText(caught) });
@@ -112,36 +116,22 @@ export function useMuxPreflight(paths: BridgeSettings, selectedFilm: Film | unde
     [paths.filmPy, paths.python, selectedFilm],
   );
 
-  const cancelPreflight = useCallback(() => setPreflight(null), []);
+  const cancelPreflight = useCallback(() => {
+    waiting.current = null;
+    setPreflight(null);
+  }, []);
 
   const confirmPreflight = useCallback(() => {
     if (!preflight) return;
-    const { mode, film, noMux } = preflight;
-    // Without a mux there is no final MKV to show.
-    if (mode !== "queue" && mode !== "queueMux" && !noMux) pendingReceipt.current = { mode, film };
+    waiting.current = null;
     setPreflight(null);
     preflight.pending();
   }, [preflight]);
 
-  /** Show the receipt once the confirmed mux or encode has succeeded. */
-  const settleReceipt = useCallback((action: RunningAction, ok: boolean) => {
-    if (action.label !== RECEIPT_LABEL.mux && action.label !== RECEIPT_LABEL.encode) return;
-    const pending = pendingReceipt.current;
-    pendingReceipt.current = null;
-    if (ok && pending?.film.id === action.filmId && action.label === RECEIPT_LABEL[pending.mode]) {
-      setReceipt(pending);
-    }
-  }, []);
-
-  const closeReceipt = useCallback(() => setReceipt(null), []);
-
   return {
     preflight,
-    receipt,
     requestPreflight,
     cancelPreflight,
     confirmPreflight,
-    settleReceipt,
-    closeReceipt,
   };
 }

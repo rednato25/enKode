@@ -4,6 +4,7 @@ import { ChecksSection } from "../components/final/ChecksSection";
 import { CompareSection } from "../components/final/CompareSection";
 import { MoreSection } from "../components/final/MoreSection";
 import { ReleaseBar } from "../components/final/ReleaseBar";
+import { UploadedMark } from "../components/final/UploadedMark";
 import { ReleaseFacts } from "../components/final/ReleaseFacts";
 import { ReleaseStatus } from "../components/final/ReleaseStatus";
 import { ToolsSection } from "../components/final/ToolsSection";
@@ -36,7 +37,7 @@ interface FinalScreenProps {
   busy: boolean;
   blockedReason?: string;
   compareRunning?: boolean;
-  paths: Pick<BridgeSettings, "python" | "filmPy">;
+  paths: Pick<BridgeSettings, "python" | "filmPy" | "workDir">;
   engineFeatures: readonly string[];
   onRun: (action: FinalActionKey, options?: FinalRunOptions) => void;
   onUpdateCompare?: (extras: string[], baked: boolean) => Promise<{ ok: boolean; error?: string }>;
@@ -98,7 +99,7 @@ export function FinalScreen({
   const locks = { film, busy, blockedReason, onRun };
   return (
     <div className="release" ref={bodyRef}>
-      <ReleaseBar description={description}>
+      <ReleaseBar description={description} after={<UploadedMark film={film} workDir={paths.workDir} />}>
         <ReleaseStatus film={film} described={description.state.result} />
       </ReleaseBar>
       <Section id="description" title="Description">

@@ -105,6 +105,7 @@ export function mapLiveFilm(
     x265_extra: rawVideo.x265_extra ?? "",
     deinterlace: parseDeinterlace(rawVideo.filters?.deinterlace),
     interlaceScan: parseInterlaceScan(config.interlace_scan),
+    cropFrom: rawVideo.crop_from,
     cropScan: Array.isArray(config.crop_scan?.crop)
       ? { crop: config.crop_scan.crop, notes: (config.crop_scan.notes ?? []).map(String) }
       : null,
@@ -301,6 +302,7 @@ export function mapLiveFilm(
     sourcePath: config.source,
     videoConfig,
     sourceInfo,
+    sourceKbps: filmState.source_kbps ?? null,
     audio,
     audioFiles: bundle.audioFiles,
     subs,

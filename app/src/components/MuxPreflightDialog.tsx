@@ -112,7 +112,7 @@ export function MuxPreflightDialog({
             </div>
           ))}
           {loading ? (
-            <span className="note">Checking the film…</span>
+            <span className="note">Checking the film… It starts by itself when nothing needs a look.</span>
           ) : problems.length || warnings.length ? null : (
             <span className="preflightok">
               <Icon name="check" size={13} strokeWidth={2.4} />

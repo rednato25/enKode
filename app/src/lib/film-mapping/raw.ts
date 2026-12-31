@@ -4,6 +4,7 @@ export type JobPhase = "encode" | "test" | "audio" | "mux" | "cll" | "queue";
 
 export interface RawVideo {
   crop?: number[];
+  crop_from?: string;
   width?: number | null;
   height?: number | null;
   resize?: string;

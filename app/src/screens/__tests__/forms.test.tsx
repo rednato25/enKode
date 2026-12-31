@@ -372,13 +372,11 @@ describe("VideoScreen", () => {
     const onSave = save();
     const user = userEvent.setup();
     const view = render(video(testFilm(hdr({}), state), onSave));
-    const crf = screen.getByLabelText("CRF");
-    await user.clear(crf);
-    await user.type(crf, "18.2");
+    await user.selectOptions(screen.getByLabelText("Preset"), "slower");
     view.rerender(video(testFilm(hdr({ max_cll: "770,204", max_cll_from: "measured" }), state), onSave));
     expect(screen.getByLabelText<HTMLInputElement>(/Max CLL/).value).toBe("770,204");
     await user.click(button("Save"));
-    expect(onSave).toHaveBeenCalledWith(["crf=18.2"]);
+    expect(onSave).toHaveBeenCalledWith(["preset=slower"]);
   });
 
   it("suggests raising B-frames from the last encode without changing the setting", () => {

@@ -35,7 +35,7 @@ function encodeSteps(
     );
   }
   steps.push(
-    step(state.codec, encoded ? "encoded" : running && !preparing ? `${percent.toFixed(1)}%` : percent ? `stopped at ${percent.toFixed(0)}%` : "waiting", encoded, running && !preparing),
+    step(state.codec, encoded ? "encoded" : running && !preparing ? "running" : percent ? `stopped at ${percent.toFixed(0)}%` : "waiting", encoded, running && !preparing),
   );
   const muxed = Boolean(state.checklist.mux);
   if (state.dv) steps.push(step("Dolby Vision", "profile 8.1", muxed || encoded));

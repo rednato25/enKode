@@ -85,6 +85,22 @@ export function predictRate(film: Film, text: string): RatePrediction | null {
   };
 }
 
+/** The numbers of the finished encode, null while there is none. */
+export function actualRate(film: Film): RatePrediction | null {
+  const result = film.encodeResult;
+  if (!result?.kbps || film.encode?.running) return null;
+  const source = film.crfModel?.srcKbps ?? film.sourceKbps;
+  const seconds = film.sourceInfo?.seconds;
+  return {
+    kbps: result.kbps,
+    sizeMb: seconds ? videoSizeMb(result.kbps, seconds) : null,
+    pctOfSource: source ? (result.kbps / source) * 100 : null,
+    ratio: result.qpB ? result.kbps / 1000 / result.qpB : null,
+    vmaf: film.finalVmaf?.mean ?? null,
+    low5: film.finalVmaf?.p5 ?? null,
+  };
+}
+
 export const recommendedCrf = (film: Film): number | null =>
   isBitrateFilm(film) ? null : (film.crfModel?.recommended ?? null);
 

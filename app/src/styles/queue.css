@@ -31,6 +31,10 @@
   line-height: 1.25;
 }
 
+.queuesummary.queueshort {
+  color: var(--red);
+}
+
 .queuesummary {
   margin-top: 3px;
   color: var(--muted);

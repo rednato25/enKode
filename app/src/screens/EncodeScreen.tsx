@@ -308,7 +308,7 @@ export function EncodeScreen({
         )}
       </section>
 
-      <div className="encodestart-grid">
+      <div className={running ? undefined : "encodestart-grid"}>
         <section className="card encodelog">
           <div className="encodestart-head">
             <h2>Log</h2>
@@ -318,10 +318,13 @@ export function EncodeScreen({
           </div>
           {lines.length ? <LogTail lines={lines} /> : <div className="note">No log lines yet.</div>}
         </section>
-        <section className="card">
-          <h2>Settings</h2>
-          <SettingsList film={film} />
-        </section>
+        {/* While it runs, Overview has them and the log gets the room. */}
+        {running ? null : (
+          <section className="card">
+            <h2>Settings</h2>
+            <SettingsList film={film} />
+          </section>
+        )}
       </div>
     </div>
   );

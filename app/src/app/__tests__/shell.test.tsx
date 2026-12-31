@@ -40,7 +40,8 @@ describe("failed queue entries", () => {
     await openQueue(user);
     const failed = screen.getByRole("region", { name: "Failed jobs" });
     expect(failed.textContent).toContain(REASON);
-    await user.click(within(failed).getByRole("button", { name: "Retry" }));
+    // Beta has a finished video, so only audio and mux are left.
+    await user.click(within(failed).getByRole("button", { name: "Retry audio + mux" }));
     await waitFor(() => expect(fake.queries).toContainEqual(["queue", "retry", BETA_DIR, "--no-start"]));
   });
 

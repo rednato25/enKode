@@ -1,34 +1,16 @@
-import { PRESETS } from "../../lib/videoForm";
 import { Field } from "../Field";
-import { Segmented } from "../Segmented";
+import { PresetSelect } from "../PresetSelect";
 import type { VideoCardProps } from "./types";
 
+/** The preset, and the bitrate of a 2-pass film. The CRF is chosen where its result is shown: Tests, Encode and Batch. */
 export function RateCard({ draft, setDraft }: VideoCardProps) {
   const set = (patch: Partial<typeof draft>) => setDraft((current) => ({ ...current, ...patch }));
+  const crf = draft.rc === "crf";
   return (
     <section className="card videocard">
       <h2>Rate &amp; preset</h2>
       <div className="form videoform-tight">
-        <Field label="Rate control">
-          <Segmented
-            options={["CRF", "2-pass"]}
-            value={draft.rc === "crf" ? "CRF" : "2-pass"}
-            onChange={(value) => set({ rc: value === "CRF" ? "crf" : "2pass" })}
-            label="Rate control"
-          />
-        </Field>
-        {draft.rc === "crf" ? (
-          <Field label="CRF" htmlFor="video-crf">
-            <input
-              id="video-crf"
-              className="inp"
-              value={draft.crf}
-              inputMode="decimal"
-              onChange={(event) => set({ crf: event.target.value })}
-              spellCheck={false}
-            />
-          </Field>
-        ) : (
+        {crf ? null : (
           <Field label="Bitrate (kb/s)" htmlFor="video-bitrate">
             <input
               id="video-bitrate"
@@ -40,19 +22,14 @@ export function RateCard({ draft, setDraft }: VideoCardProps) {
             />
           </Field>
         )}
-        <Field label="Preset" htmlFor="video-preset" className="span2">
-          <select
-            id="video-preset"
-            className="inp"
-            value={draft.preset}
-            onChange={(event) => set({ preset: event.target.value })}
-          >
-            {PRESETS.map((preset) => (
-              <option key={preset}>{preset}</option>
-            ))}
-          </select>
+        <Field label="Preset" htmlFor="video-preset" className={crf ? "span2" : undefined}>
+          <PresetSelect id="video-preset" value={draft.preset} onChange={(preset) => set({ preset })} />
         </Field>
       </div>
+      <p className="cropnote">{crf ? `CRF ${draft.crf || "not set"}. It is chosen on Tests, next to what it gives.` : "2-pass always gives this bitrate."}</p>
+      <button type="button" className="linkbutton" onClick={() => set({ rc: crf ? "2pass" : "crf" })}>
+        {crf ? "Use a fixed bitrate (2-pass) instead of a CRF" : "Use a CRF instead of a fixed bitrate"}
+      </button>
     </section>
   );
 }

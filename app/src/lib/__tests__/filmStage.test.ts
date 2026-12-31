@@ -30,7 +30,7 @@ describe("nextStep", () => {
     ["engine that does not record the choice", tested, { rateKnown: false }, "Encode at CRF 15.9"],
     ["already queued", tested, { ...known, place: { encode: 4 } }, "Queued #4"],
     ["running", { ...tested, jobPhase: "encode" }, known, "View encode"],
-    ["2-pass", { encodeRc: "2pass", encodeBitrate: 11950 }, known, "Encode at 11,950 kb/s"],
+    ["2-pass", { encodeRc: "2pass", encodeBitrate: 11950 }, known, "Encode at 11 950 kb/s"],
     ["interrupted encode", { encode: { interrupted: true } as Film["encode"] }, known, "Start encode again"],
     ["audio is next, but the video is outdated", { nextKey: "audio", nextTab: "audio", videoReady: true, finalFreshness: { video_stale: true } as Film["finalFreshness"] }, known, "Check the encode"],
     ["IDs are typed on Mux", { nextKey: "tags", nextTab: "mux" }, known, "Add IDs"],
@@ -104,8 +104,15 @@ describe("estimateQueue", () => {
       { film: next, test: { mode: "crf" as const, value: "17,18", variants: [] }, active: false },
     ];
     const { rows, finishAt } = estimateQueue({ jobs, films: [done, next], log: LOG, now });
-    expect(rows.map((row) => row.seconds)).toEqual([3600, 1080]);
-    expect(finishAt).toBe(now + 4680 * 1000);
+    expect(rows.map((row) => row.seconds)).toEqual([3780, 1080]);        // with audio and mux
+    expect(finishAt).toBe(now + 4860 * 1000);
+  });
+
+  it("counts the light levels that still have to be measured", () => {
+    const hdr = film({ ...next, id: "hdr", hasHdr: true, videoConfig: { ...video, cll_mode: "full", max_cll_from: "rpu_10s" } as Film["videoConfig"] });
+    const seconds = (item: Film) => estimateQueue({ jobs: [{ film: item, test: undefined, active: false }], films: [done, item], log: LOG, now }).rows[0].seconds;
+    expect(seconds(hdr)).toBe(3780 + 36_000 / 20);
+    expect(seconds({ ...hdr, videoConfig: { ...hdr.videoConfig!, max_cll_from: "measured" } })).toBe(3780);
   });
 
   it("gives no time at all after a job without an estimate", () => {
@@ -114,7 +121,7 @@ describe("estimateQueue", () => {
       { film: next, test: undefined, active: false },
     ];
     const { rows, finishAt } = estimateQueue({ jobs, films: [done, next], log: LOG, now });
-    expect(rows).toEqual([{ seconds: null, finishAt: null }, { seconds: 3600, finishAt: null }]);
+    expect(rows).toEqual([{ seconds: null, finishAt: null }, { seconds: 3780, finishAt: null }]);
     expect(finishAt).toBeNull();
   });
 });

@@ -337,7 +337,7 @@
   background: rgba(127, 157, 255, 0.055);
   color: var(--muted);
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -605,7 +605,7 @@
 
 .field label {
   color: var(--dim);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.09em;
   text-transform: uppercase;

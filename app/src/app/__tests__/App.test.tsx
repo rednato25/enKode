@@ -99,9 +99,7 @@ describe("unsaved changes", () => {
     finishQuickCommands();
     const user = await renderApp();
     await user.click(tab("Video"));
-    const crf = screen.getByLabelText("CRF");
-    await user.clear(crf);
-    await user.type(crf, "21");
+    await user.selectOptions(screen.getByLabelText("Preset"), "slower");
     return user;
   }
 
@@ -128,13 +126,13 @@ describe("unsaved changes", () => {
     await user.click(tab("Audio"));
     await user.click(within(await dialog("Unsaved changes")).getByRole("button", { name: "Save and continue" }));
     await waitFor(() => expect(activeTab()).toBe("Audio"));
-    expect(actionFor("set")?.args).toEqual(["set", "--vpy", "--dir", ALPHA_DIR, "crf=21"]);
+    expect(actionFor("set")?.args).toEqual(["set", "--vpy", "--dir", ALPHA_DIR, "preset=slower"]);
   });
 
   it("Ctrl+S saves the active editor", async () => {
     const user = await dirtyVideo();
     await user.keyboard("{Control>}s{/Control}");
-    await waitFor(() => expect(actionFor("set")?.args).toContain("crf=21"));
+    await waitFor(() => expect(actionFor("set")?.args).toContain("preset=slower"));
     expect(toasts()).toContain("Save video: started.");
   });
 });
@@ -152,7 +150,8 @@ describe("jobs", () => {
     });
     expect((await activeJobBar()).textContent).toContain("Run audio");
     expect(jobBar()?.textContent).toMatch(/0:0\d/);
-    expect(await dialog("Run audio: Alpha Film")).toBeTruthy();
+    // The log is one click away in the job bar and does not cover the work.
+    expect(screen.queryByRole("dialog")).toBeNull();
 
     await finish(action, "0");
     expect(jobBar()).toBeNull();
@@ -239,17 +238,25 @@ describe("jobs", () => {
 });
 
 describe("mux and encode", () => {
-  it("runs mux after the preflight and shows the receipt", async () => {
+  /** Something the user has to look at before a mux or an encode. */
+  const withWarning = () => {
+    fake.preflight = { check: { code: 0, stdout: "WARNING: no chapters\n", stderr: "" }, diskFree: 1e12 };
+  };
+
+  it("runs a mux with nothing to look at right away, and leads to the release page", async () => {
     const user = await renderApp();
     await runCommand(user, "Run mux");
-    const preflight = await dialog("Run mux?");
-    await user.click(within(preflight).getByRole("button", { name: "Run mux" }));
-    expect(actionFor("mux")?.args).toEqual(["mux", "--no-ask", "--dir", ALPHA_DIR]);
+    await waitFor(() => expect(actionFor("mux")?.args).toEqual(["mux", "--no-ask", "--dir", ALPHA_DIR]));
+    expect(screen.queryByRole("dialog")).toBeNull();
     await finish(actionFor("mux"), "0");
-    expect(await dialog("Mux complete")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(toasts()).toContain("Alpha Film: the final MKV is written and passed the checks.");
+    await user.click(screen.getByRole("button", { name: "Open release page" }));
+    expect(activeTab()).toBe("Final");
   });
 
-  it("cancelling the preflight starts nothing", async () => {
+  it("asks when the check found something; cancelling starts nothing", async () => {
+    withWarning();
     const user = await renderApp();
     await runCommand(user, "Run mux");
     const preflight = await dialog("Run mux?");
@@ -276,7 +283,7 @@ describe("mux and encode", () => {
     await user.click(tab("Encode"));
     expect(document.querySelector(".releasefacts")?.textContent).toContain("CRF 18");
     await user.click(screen.getByRole("button", { name: "Resume audio + mux" }));
-    await user.click(within(await dialog("Resume audio + mux?")).getByRole("button", { name: "Resume" }));
+    await waitFor(() => expect(actionFor("encode")).toBeTruthy());
     expect(actionFor("encode")?.args).toEqual(["encode", "--dir", ALPHA_DIR, "--crf", "18", "--reuse-only"]);
   });
 
@@ -332,12 +339,13 @@ describe("mux and encode", () => {
     expect(actionFor("encode")).toBeUndefined();
     await user.click(within(ask).getByRole("button", { name: "Encode again" }));
     expect(actionFor("encode")?.args).toEqual(["encode", "--dir", ALPHA_DIR, "--crf", "20", "--no-mux", "--force"]);
-    // No final MKV was written, so there is no receipt that says so.
+    // No final MKV was written, so nothing says so.
     await finish(actionFor("encode"), "0");
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Open release page" })).toBeNull();
   });
 
   it("starts an encode at the chosen CRF after the preflight", async () => {
+    withWarning();
     fake.films[0].state.encode.video_ready = false;
     const user = await renderApp();
     const crf = screen.getByLabelText("CRF");
@@ -361,12 +369,11 @@ describe("queue", () => {
 
     await user.click(screen.getByRole("button", { name: "Add films" }));
     await user.click(screen.getByRole("checkbox", { name: /Beta Film/ }));
-    await user.click(screen.getByRole("button", { name: "Check and add" }));
     fake.onStart = (action) => {
       if (action.args[1] === "add") fake.queue = { ...fake.queue, txt: `${BETA_DIR}\n` };
     };
-    const preflight = await dialog("Add to queue?");
-    await user.click(within(preflight).getByRole("button", { name: "Add to queue" }));
+    await user.click(screen.getByRole("button", { name: "Check and add" }));
+    await waitFor(() => expect(actionFor("queue", "add")).toBeTruthy());
     expect(actionFor("queue", "add")).toMatchObject({
       args: ["queue", "add", BETA_DIR, "--no-start"],
       cwd: WORK_DIR,
@@ -377,6 +384,31 @@ describe("queue", () => {
 
     await user.click(await screen.findByRole("button", { name: /^Remove Beta Film/ }));
     await waitFor(() => expect(actionFor("queue", "remove")?.args).toEqual(["queue", "remove", "1"]));
+  });
+
+  it("says when tests are done and leads to them, but not what was done before", async () => {
+    const entry = `${BETA_DIR}\ttest ${JSON.stringify({ mode: "crf", value: "auto", variants: [] })}`;
+    const old = "[2026-12-30 10:00:00]   Alpha: DONE in 3.0 min";
+    fake.queue = { txt: `${entry}\n`, logTail: old, paused: true };
+    const user = await renderApp();
+    expect(fake.notifications).toEqual([]);
+    fake.queue = { txt: "", logTail: `${old}\n[2026-12-30 10:20:00]   ${BETA}: DONE in 20.0 min`, paused: false };
+    await advance(20_000);
+    await waitFor(() => expect(toasts()).toContain("Beta Film: tests done. Choose the CRF."));
+    expect(fake.notifications).toMatchObject([{ title: "Beta Film: tests done", body: "Choose the CRF.", ok: true }]);
+    await user.click(screen.getByRole("button", { name: "Open tests" }));
+    expect(document.querySelector("#window-context")?.textContent).toBe("Beta Film (2002)");
+    expect(activeTab()).toBe("Tests");
+  });
+
+  it("says where the disk gets full", async () => {
+    fake.engineFeatures = [...REQUIRED_FEATURES, "queue_space"];
+    fake.queue = { txt: `${ALPHA_DIR}\n${BETA_DIR}\n`, logTail: null, paused: true };
+    const GB = 1024 ** 3;
+    fake.answer = (args) => (args[0] === "queue-space" ? [{ drive: "E:", free: 60 * GB, needed: 95 * GB, short: BETA_DIR }] : undefined);
+    const user = await renderApp();
+    await user.click(screen.getByRole("button", { name: /queue/i, pressed: false }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Needs about 95.0 GB on E:, 60.0 GB free: full at job 2. Free some space in Storage first.");
   });
 
   it("starts a leftover queue once at launch", async () => {
@@ -588,7 +620,7 @@ describe("exit", () => {
   it("asks about unsaved changes before it exits", async () => {
     const user = await renderApp();
     await user.click(tab("Video"));
-    await user.type(screen.getByLabelText("CRF"), "1");
+    await user.selectOptions(screen.getByLabelText("Preset"), "slower");
     await backendEvent("tray-exit-requested");
     await user.click(within(await dialog("Unsaved changes")).getByRole("button", { name: "Discard and close" }));
     await waitFor(() => expect(fake.quits).toBe(1));
