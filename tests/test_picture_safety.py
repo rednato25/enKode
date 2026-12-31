@@ -181,6 +181,8 @@ class Sources(unittest.TestCase):
         self.assertIsNone(workflow.length_problem(cfg, round(7200 * 24000 / 1001) + 20))
         self.assertIn("drift", workflow.length_problem(cfg, round(7200 * 24000 / 1001) + 400))
         self.assertIsNone(workflow.length_problem({"video": {}, "info": {"fps": "24/1"}}, 100))
+        # a clip cut out of a film can carry the frame count of the whole film: that says nothing about its rate
+        self.assertIsNone(workflow.length_problem({"video": {}, "info": {"fps": "24000/1001", "video_seconds": 75.8}}, 144198))
 
 
 class StoppedEncoder(unittest.TestCase):

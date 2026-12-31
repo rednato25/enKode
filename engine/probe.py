@@ -70,6 +70,8 @@ def probe_source(src: Path):
         nf = next((tags[k] for k in tags if k.startswith("NUMBER_OF_FRAMES")), "")
         frames = int(nf) if nf.isdigit() else 0
     seconds = float((j.get("format") or {}).get("duration") or 0)
+    if seconds and frames and not v.get("nb_frames") and not 1 / 3 < frames / float(fps) / seconds < 3:
+        frames = 0              # a piece cut out of a film still carries the count of the whole film
     counted = frames > 0        # by whoever wrote the file; else it is worked out from the length below
     if interlaced and seconds and frames > 1.5 * seconds * fps:     # the tag can count fields too
         frames //= 2

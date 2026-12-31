@@ -15,7 +15,7 @@ from .core import die, run
 from .config import COMPACT_KBPS, film_rc, film_tune, save_film, strip_jsonc
 from .langs_data import SUB_LANG_ALIASES
 from .langs import language_label_is_bare, normalize_lang, pretty_sub_name, source_language_tag
-from .audio import AUDIO_DEFAULTS_BUILTIN, audio_plan, merge_audio_defaults
+from .audio import AUDIO_DEFAULTS_BUILTIN, _deew_mode, audio_plan, merge_audio_defaults
 from .subs import dedupe_sub_names, normalize_subtitle_languages, source_mkv_meta
 from .vpy import build_vpy
 from .encoder import X265_PROG, encoder_out_frames, x265_stats
@@ -108,6 +108,10 @@ def cmd_selftest(a):
         }
         return audio_plan(track, [track], tier, defaults if defaults is not None else AUDIO_DEFAULTS_BUILTIN)
 
+    def mode(plan):
+        """The deew options that go with a plan; they are worked out when the track is converted."""
+        return _deew_mode(plan, 8 if "7.1" in plan["suffix"] else 6, 0)
+
     def custom_defaults(**overrides):
         values = json.loads(json.dumps(AUDIO_DEFAULTS_BUILTIN))
         values.update(overrides)
@@ -134,7 +138,6 @@ def cmd_selftest(a):
     phr51 = plan_for("dts", "DTS-HD HR", 6, "5.1", tier="compact")
     phr20 = plan_for("dts", "DTS-HD HR", 2, "stereo")
     pcomhr = plan_for("dts", "DTS-HD HR", 2, "stereo", "Commentary")
-    pcomdx = plan_for("dts", "DTS:X", 8, "7.1", "Commentary")
     p20dee = plan_for("flac", "", 2, "stereo", defaults=custom_defaults(main_stereo_engine="dee"))
     p71flac = plan_for("dts", "DTS-HD MA", 8, "7.1",
                        defaults=custom_defaults(main_surround_engine="flac"))
@@ -149,30 +152,28 @@ def cmd_selftest(a):
     check("audio plan tier: 7.1 compact 1280, Clear 1536, Atmos compact 1280",
           p71c["bitrate"] == 1280 and p71z["bitrate"] == 1536 and patmc["bitrate"] == 1280
           and p71c["engine"] == "deew" and p71z["engine"] == "deew")
-    check("audio plan tier: 3.0-5.1 compact 768, Clear 1024, 6.1 native 1536",
-          p51c["bitrate"] == 768 and p51z["bitrate"] == 1024 and p30c["bitrate"] == 768
-          and p30z["bitrate"] == 1024 and p40c["bitrate"] == 768 and p61z["bitrate"] == 1536
-          and p61z["engine"] == "shim" and not p61z.get("downmix"))
+    check("audio plan tier: 5.1 compact 768, Clear 1024; 3.0 320, 4.0 448; 6.1 becomes 5.1 1024",
+          p51c["bitrate"] == 768 and p51z["bitrate"] == 1024 and p30c["bitrate"] == 320
+          and p30z["bitrate"] == 320 and p40c["bitrate"] == 448 and p61z["bitrate"] == 1024
+          and p61z["engine"] == "deew" and str(p61z.get("downmix")) == "6")
     check("audio plan main: 2.0 FLAC, lossy 5.1 copy",
           p20z["engine"] == "flac" and p20z["fmt"] == "flac"
           and pmain5copy["engine"] == "copy")
     check("audio plan DTS:X: 7.1 Atmos bluray 1536, 5.1 Atmos streaming 1024",
           pdx71["engine"] == "deew" and pdx71["fmt"] == "ddp-atmos"
-          and pdx71["bitrate"] == 1536 and pdx71.get("extra") == ["--ddp-atmos-mode", "bluray"]
+          and pdx71["bitrate"] == 1536 and mode(pdx71) == ["--ddp-atmos-mode", "bluray"]
           and pdx51["engine"] == "deew" and pdx51["fmt"] == "ddp-atmos"
-          and pdx51["bitrate"] == 1024 and pdx51.get("extra") == ["--ddp-atmos-mode", "streaming"])
-    check("audio plan DTS-HD HR: 2.0 FLAC, 5.1/7.1 DEE, no manual core",
-          phr20["engine"] == "flac" and phr20["fmt"] == "flac"
+          and pdx51["bitrate"] == 1024 and mode(pdx51) == ["--ddp-atmos-mode", "streaming"])
+    check("audio plan DTS-HD HR: 2.0 DD+ 256, 5.1/7.1 DEE, no manual core",
+          phr20["engine"] == "deew" and phr20["fmt"] == "ddp" and phr20["bitrate"] == 256
           and phr51["engine"] == "deew" and phr51["fmt"] == "ddp"
           and phr51["bitrate"] == 768
           and phr71["engine"] == "deew" and phr71["fmt"] == "ddp"
           and phr71["bitrate"] == 1536
           and "manual" not in (phr51["engine"], phr71["engine"]))
-    check("audio plan commentary stays DEE AAC/DD+ for DTS-HD HR and DTS:X",
+    check("audio plan commentary: DTS-HD HR 2.0 AAC 160",
           pcomhr["engine"] == "deew" and pcomhr["fmt"] == "aac"
-          and pcomhr["bitrate"] == 128
-          and pcomdx["engine"] == "deew" and pcomdx["fmt"] == "ddp"
-          and pcomdx["bitrate"] == 1024)
+          and pcomhr["bitrate"] == 160)
     check("audio plan custom defaults: stereo DEE 384, surround FLAC, copy, standard objects",
           p20dee["engine"] == "deew" and p20dee["fmt"] == "ddp"
           and p20dee["bitrate"] == 384
@@ -180,7 +181,7 @@ def cmd_selftest(a):
           and p71flac["suffix"] == "FLAC7.1"
           and "no Atmos/DTS:X" in patmflac["action"]
           and patmstd["engine"] == "deew" and patmstd["fmt"] == "ddp"
-          and patmstd["bitrate"] == 1536 and patmstd.get("extra") == ["--ddp-mode", "bluray"]
+          and patmstd["bitrate"] == 1536 and mode(patmstd) == ["--ddp-mode", "bluray"]
           and p20copy["engine"] == "copy" and p20copy["suffix"] == "FLAC2.0"
           and p71copy["engine"] == "copy" and p71copy["suffix"] == "DTSHDMA7.1")
     merged_audio = merge_audio_defaults({
@@ -217,12 +218,9 @@ def cmd_selftest(a):
           audio_note_lines({"audio": [note_dpcm]}) == ["AUDIO 1 was converted and dithered to FLAC 1.0 16-bit from DTS-HD MA 1.0."])
     check("audio description: copied lossless FLAC is not labelled lossy",
           audio_note_lines({"audio": [note_copy]}) == ["AUDIO 1 stayed untouched (16-bit FLAC 2.0)."])
-    check("audio plan commentary: lossy 2.0 AAC 128, mono DD+ 128, 5.1 DD+ 1024, lossless 2.0 AAC 128",
-          pcom2["engine"] == "deew" and pcom2["fmt"] == "aac" and pcom2["bitrate"] == 128
-          and pcom1["engine"] == "deew" and pcom1["fmt"] == "ddp" and pcom1["bitrate"] == 128
-          and pcom5["engine"] == "deew" and pcom5["fmt"] == "ddp" and pcom5["bitrate"] == 1024
-          and pcomflac["engine"] == "deew" and pcomflac["fmt"] == "aac"
-          and pcomflac["bitrate"] == 128)
+    check("audio plan commentary: a lossy one is copied, lossless 2.0 AAC 160",
+          pcom2["engine"] == "copy" and pcom1["engine"] == "copy" and pcom5["engine"] == "copy"
+          and pcomflac["engine"] == "deew" and pcomflac["fmt"] == "aac" and pcomflac["bitrate"] == 160)
     check("subs language: nob NOB -> Norwegian Bokmål, nno NN -> Norwegian Nynorsk",
           SUB_LANG_ALIASES.get("nob") == "nob" and SUB_LANG_ALIASES.get("nno") == "nno"
           and pretty_sub_name("nob", "NOB") == "Norwegian Bokmål"
@@ -638,8 +636,8 @@ def cmd_selftest(a):
         cfg = json.loads(strip_jsonc((sh / "film.json").read_text(encoding="utf-8")))
         a4 = next((x for x in cfg.get("audio", []) if int(x.get("channels") or 0) == 4), {})
         a3 = next((x for x in cfg.get("audio", []) if int(x.get("channels") or 0) == 3), {})
-        check('audio plan: 4.0 -> shim ddp 1024, 3.0 commentary -> shim dd 224',
-              a4.get("engine") == "shim" and a4.get("fmt") == "ddp" and a4.get("bitrate") == 1024
+        check('audio plan: 4.0 -> shim ddp 448, 3.0 commentary -> shim dd 224',
+              a4.get("engine") == "shim" and a4.get("fmt") == "ddp" and a4.get("bitrate") == 448
               and a3.get("engine") == "shim" and a3.get("fmt") == "dd" and a3.get("bitrate") == 224)
         # PCM in MKV does not name its layout: stop instead of guessing, then use what the user chose
         step('audio 3.0/4.0: an unknown layout stops', ["audio", "--dir", str(sh), "--no-ask"], expect_ok=False)

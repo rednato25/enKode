@@ -195,6 +195,8 @@ def length_problem(cfg, frames):
     made = frames / fps_float(cfg)
     if abs(made - float(said)) <= 3:        # a late start and rounding stay below this
         return None
+    if not 1 / 3 < made / float(said) < 3:  # the count of another file; the frames are measured before the encode
+        return None
     return ("the video track of the source lasts %.1f s, but its %d frames at %.3f fps last %.1f s: the frame rate varies or is "
             "wrong, and the sound would drift. Use a source with a constant frame rate" % (
                 float(said), frames, fps_float(cfg), made))
