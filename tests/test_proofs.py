@@ -120,6 +120,7 @@ class SlowPicsUpload(unittest.TestCase):
         self.collections = []
         self.images = []
         self.answers = []           # status codes for the next images; 200 when empty
+        self.limits = []            # answers of the next new collections instead of one: (body, headers)
         self.token = "xsrf-test-token"
         owner = self
 
@@ -147,6 +148,8 @@ class SlowPicsUpload(unittest.TestCase):
                 owner.seen.append(("POST", self.path, self.headers.get("Cookie", ""), raw))
                 if self.headers.get("X-XSRF-TOKEN") != owner.token:
                     self.reply(419, b"no csrf")
+                elif self.path == "/upload/comparison" and owner.limits:
+                    self.reply(429, *owner.limits.pop(0))
                 elif self.path == "/upload/comparison":
                     owner.collections.append(parse.parse_qs(raw.decode("utf-8")))
                     n = len(owner.collections)
@@ -219,6 +222,21 @@ class SlowPicsUpload(unittest.TestCase):
         self.assertEqual(len(self.collections), 2)
         self.assertEqual(self.links()["proofs"]["bitrate"]["key"], "SeCoNd22")
         self.assertEqual(self.collections[0]["browserId"], self.collections[1]["browserId"])
+
+    def test_the_limit_of_one_collection_a_minute_is_waited_for(self):
+        """Plots and Bitrate are two collections, so the second was always refused."""
+        self.limits = [(b'{"message":"Please wait for 1 minute before the next upload."}', {"Retry-After": "45"}), (b"<html></html>", {})]
+        self.assertEqual(self.upload(), [])
+        self.assertEqual([c.args[0] for c in proofs.time.sleep.call_args_list], [46, 61])
+        self.assertEqual(len(self.collections), 1)
+        self.assertEqual(self.links()["proofs"]["bitrate"]["key"], "AbCdEfGh")
+
+    def test_a_limit_that_stays_is_said_without_the_page(self):
+        page = b"<!DOCTYPE html><html><head><title>Your request cannot be processed</title><style>html {}</style></head></html>"
+        self.limits = [(page, {})] * 3
+        errors = self.upload()
+        self.assertEqual(errors, ["Film.1990.1080p.BluRay.x264-GRP Bitrate: slow.pics HTTP 429: Your request cannot be processed"])
+        self.assertNotIn("proofs", self.links())
 
     def test_a_failed_image_is_sent_again(self):
         self.answers = [503, 200, 200]

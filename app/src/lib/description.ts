@@ -166,8 +166,10 @@ export interface DescribeResult {
   text: string;
   /** The layout with everything filled in but the rows of the form; an older engine does not send it. */
   frame?: string;
-  /** Links the engine adds below the comparisons: plots, bitrate and other proofs. */
+  /** Links an engine before 0.13.5 adds below the comparisons. Now plots, bitrate and other proofs are rows there. */
   proofs?: string[];
+  /** The same links as BBCode, for a text that is edited by hand. */
+  proof_links?: string[];
   current: string | null;
   edited_by_hand: boolean;
   stale: boolean;

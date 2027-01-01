@@ -24,9 +24,11 @@ export function PlotUpload({ session, state }: { session: DescriptionSession; st
   return (
     <div className="dbanner" role={state.uploadError ? "alert" : undefined}>
       <span>
-        {state.uploadError ? "Plots not uploaded" : "Plots of this encode are not on slow.pics"}
+        {state.uploading ? "Uploading plots" : state.uploadError ? "Plots not uploaded" : "Plots of this encode are not on slow.pics"}
         <small>
-          {state.uploadError ??
+          {state.uploading
+            ? `${names}. ${waiting.length > 1 ? `slow.pics takes one page a minute, so this takes about ${waiting.length === 2 ? "a minute" : `${waiting.length - 1} minutes`}.` : "slow.pics takes one page a minute, so it can take that long after another upload."}`
+            : state.uploadError ??
             `${names}. ${waiting.some((item) => item.started) ? "An upload was stopped; it goes on from there. " : ""}${state.mode === "form" ? "Copy BBCode uploads them and adds their links." : ""}`}
         </small>
       </span>

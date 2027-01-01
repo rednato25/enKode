@@ -1308,6 +1308,37 @@ class Proofs(DescribeCase):
                          [("https://slow.pics/c/plots1", "HDR plots"),
                           ("https://slow.pics/c/bitrate1", "Bitrate comparison")])
 
+    def test_a_proof_link_is_a_row_that_can_be_renamed_moved_and_hidden(self):
+        d = self.film()
+        self.plot_pair(d, "plots")
+        self.plot_pair(d, "bitrate")
+        self.store_proof(d, "plots", "https://slow.pics/c/plots1")
+        self.store_proof(d, "bitrate", "https://slow.pics/c/bitrate1")
+        shown = self.show(d)
+        rows = shown["model"]["comps"]
+        self.assertEqual([r["id"] for r in rows][-2:], ["proof-plots", "proof-bitrate"])
+        self.assertEqual(shown["proofs"], [])           # the app would add them a second time
+        self.assertEqual(len(shown["proof_links"]), 2)
+        self.assertFalse([w for w in shown["warnings"] if str(w.get("id")).startswith("proof-")])
+        mine = [dict(rows[-2], title="Dolby Vision plots"), *rows[:-2], dict(rows[-1], hidden=True)]
+        self.save(d, {"comps": mine})
+        text = self.show(d)["text"]
+        self.assertLess(text.index("[url=https://slow.pics/c/plots1]Dolby Vision plots[/url]"), text.index("/c/aaaa"))
+        self.assertNotIn("bitrate1", text)
+        # a new upload changes the link and not the title
+        self.store_proof(d, "plots", "https://slow.pics/c/plots2")
+        self.assertIn("[url=https://slow.pics/c/plots2]Dolby Vision plots[/url]", self.show(d)["text"])
+
+    def test_reading_the_text_keeps_the_proof_rows(self):
+        d = self.film()
+        self.plot_pair(d, "bitrate")
+        self.store_proof(d, "bitrate", "https://slow.pics/c/bitrate1")
+        self.run_cli("descriere", "--dir", d)
+        for title in ("Bitrate comparison", "Bitrate of both"):
+            (d / "descriere.txt").write_text(self.text(d).replace("Bitrate comparison", title), encoding="utf-8")
+            found = self.show(d, "--import")["model"]["comps"]
+            self.assertEqual([(r["id"], r["title"], r["hidden"]) for r in found if "bitrate1" in r["url"]], [("proof-bitrate", title, False)])
+
     def test_a_changed_plot_hides_the_old_link_until_it_is_uploaded_again(self):
         d = self.film()
         self.plot_pair(d, "bitrate")

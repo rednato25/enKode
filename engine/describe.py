@@ -30,7 +30,7 @@ from .core import atomic_write_text, die
 from .config import film_dir, load_film, name_group, read_film, update_film
 from .hdr import hdr_plots
 from .charts import bitrate_plots
-from .proofs import plots_to_upload, proof_lines, upload_proofs
+from .proofs import plots_to_upload, proof_lines, proof_rows, upload_proofs
 from .compare import (
     _RELEASE, _name_key, compare_config_for_state, compare_history_for_state, compare_items, is_own_release,
     release_credit, release_group, release_name,
@@ -250,7 +250,7 @@ def film_comparisons(cfg, d):
 
 
 def auto_comps(release):
-    """A row per comparison, the plain one first. comp-N is the Nth captured link, also after the rows move."""
+    """A row per comparison, the plain one first, then the proofs. comp-N is the Nth captured link, also after the rows move."""
     rows = []
     for film in release.films:
         found = [("comp-%d" % n, title, url) for n, (title, url) in enumerate(film_comparisons(film.cfg, film.d), 1)]
@@ -258,7 +258,11 @@ def auto_comps(release):
             if release.series:
                 row_id, title = "e%02d-%s" % (film.episode, row_id), "%s Episode %d" % (title, film.episode)
             rows.append({"id": row_id, "origin": "auto", "auto": {"title": title, "url": url}})
-    return rows
+    return rows + [{"id": row_id, "origin": "auto", "auto": {"title": title, "url": url}} for row_id, title, url in proof_rows(release)]
+
+
+def is_proof_row(row_id):
+    return bool(re.match(r"(?:e\d+-)?proof-", str(row_id)))
 
 
 def auto_notes(release):
@@ -409,8 +413,7 @@ def build_text(release, model):
     head, logs, dovi = text_parts(release, model)
     sources, comps, notes = shown(model)
     grouped = {section: [r["text"] for r in notes if r.get("section") == section] for section in NOTE_SECTIONS}
-    return render_description(load_template(), head, sources, comps, grouped, logs, dovi=dovi,
-                              extra_comps=proof_lines(release))
+    return render_description(load_template(), head, sources, comps, grouped, logs, dovi=dovi)
 
 
 # ---------------------------------------------------------------- current text against the film
@@ -515,6 +518,8 @@ def description_warnings(release, model):
             warn("link_duplicate", "%s has the same link as %s" % (row["title"], urls[row["url"].rstrip("/")]), "comps", row["id"])
         else:
             urls[row["url"].rstrip("/")] = row["title"]
+        if is_proof_row(row["id"]):
+            continue
         words = re.split(r"\s+vs\.?\s+", re.sub(r"(?i)\s+Episode \d+$", "", row["title"]), flags=re.I)
         unknown = [w for w in words if w and w.casefold() not in _TITLE_WORDS | labels]
         if unknown and any(found is not None for found in lists):
@@ -913,12 +918,14 @@ def import_payload(release, text):
     # comparisons: by link, by title, then by position
     autos = {r["id"]: r for r in model["comps"]}
     matched, dropped = {}, False
+    # a proof of plots that were replaced since is not taken over
+    parsed["comps"] += [row for row in parsed["proofs"] if any(a["url"] == row["url"] for i, a in autos.items() if is_proof_row(i))]
     for test in (lambda a, r: a["url"] and a["url"] == r["url"], lambda a, r: a["title"] == r["title"]):
         for n, row in enumerate(parsed["comps"]):
             hit = next((i for i, a in autos.items() if n not in matched and i not in matched.values() and test(a, row)), None)
             if hit:
                 matched[n] = hit
-    ids = list(autos)
+    ids = [i for i in autos if not is_proof_row(i)]
     for n in range(len(parsed["comps"])):
         if n not in matched and n < len(ids) and ids[n] not in matched.values():
             matched[n] = ids[n]
@@ -933,7 +940,7 @@ def import_payload(release, text):
         elif given.get("url"):
             comps.append(given)
     if not dropped:
-        comps += [{"id": i, "hidden": True} for i in autos if i not in matched.values()]
+        comps += [{"id": i, "hidden": True} for i in ids if i not in matched.values()]
 
     # notes: generated ones by their wording, the rest are the user's
     autos = {r["key"]: r for r in model["notes"]}
@@ -1000,7 +1007,8 @@ def describe_json(release, report=None):
                    "final": f.facts["final"], "source_online": f.facts["source_online"],
                    "log": bool(f.facts["log"])} for f in release.films],
         "model": model, "text": text, "current": release.main.text,
-        "frame": description_frame(load_template(), *text_parts(release, model)), "proofs": proof_lines(release),
+        "frame": description_frame(load_template(), *text_parts(release, model)), "proofs": [],
+        "proof_links": proof_lines(release),      # rows of the model; before 0.13.5 the app added `proofs` below them
         "edited_by_hand": edited_by_hand(release, text), "stale": bool(changes), "changes": changes,
         "warnings": description_warnings(release, model), "memory": description_memory(release),
         "plots_to_upload": [dict({"dir": str(f.d)}, **x) for f in release.films for x in plots_to_upload(f.cfg, f.d)],

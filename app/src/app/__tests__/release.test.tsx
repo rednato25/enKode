@@ -271,6 +271,20 @@ describe("Upload plots", () => {
     expect(screen.getByRole("complementary", { name: "Description preview" }).textContent).toContain("Bitrate comparison");
   });
 
+  it("says how long two plots take, for slow.pics takes one a minute", async () => {
+    engine = { ...engine, plots_to_upload: [...waiting, { ...waiting[0], kind: "plots", label: "Plots" }] } as DescribeResult;
+    const answer = fake.answer;
+    let finish = () => {};
+    const user = await openFinal();
+    await settle();
+    fake.answer = (args) =>
+      args.includes("--upload-plots") ? new Promise((resolve) => { finish = () => resolve(answer?.(args)); }) : answer?.(args);
+    await user.click(screen.getByRole("button", { name: "Upload plots" }));
+    expect(await screen.findByText(/this takes about a minute/)).toBeTruthy();
+    finish();
+    await waitFor(() => expect(screen.queryByText(/this takes about a minute/)).toBeNull());
+  });
+
   it("Copy BBCode uploads them first, so that their links are in what is copied", async () => {
     const user = await openFinal();
     await settle();

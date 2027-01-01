@@ -406,7 +406,7 @@ export class DescriptionSession {
       const result = await this.describe(["--upload-plots"]);
       this.take(result);
       const failed = (result as UploadAnswer).proof_upload_errors ?? [];
-      const missing = (result.proofs ?? []).filter((line) => !this.state.text.includes(line));
+      const missing = (result.proof_links ?? result.proofs ?? []).filter((line) => !this.state.text.includes(line));
       this.set({ uploadError: failed.join(" ") || null, linksToAdd: this.state.mode === "text" ? missing : [] });
     } catch (caught) {
       this.set({ uploadError: errorText(caught, "Could not upload the plots.").replace(/^ERROR:\s*/, "") });

@@ -40,6 +40,8 @@ HEADERS = {
 }
 
 IMAGE_TRIES = 3
+CREATE_TRIES = 3
+LIMIT_WAIT = 60         # slow.pics takes one new collection a minute
 UPLOAD_WAIT = 2.0       # seconds to wait for another upload of the same film
 
 # title on the slow.pics page, source image, encode image
@@ -59,11 +61,12 @@ PROOF_TITLE = re.compile(
 
 
 class ProofUploadError(RuntimeError):
-    """An upload that failed; again: the same request can work in a moment."""
+    """An upload that failed; again: the same request can work in a moment. wait: the seconds slow.pics asks for when it
+    refused the request because of its limit, so nothing was made by it."""
 
-    def __init__(self, message, again=False):
+    def __init__(self, message, again=False, wait=0):
         super().__init__(message)
-        self.again = again
+        self.again, self.wait = again, wait
 
 
 def is_proof_title(title):
@@ -140,8 +143,8 @@ def proof_links_for(cfg, d, groups=None):
     return out
 
 
-def proof_lines(release):
-    """The generated proof links under COMPS: after the comparisons, Deinterlace, Reupscaled, Plots, Bitrate."""
+def proof_rows(release):
+    """[(row id, title, url)] of the proofs, for under the comparisons: Deinterlace, Reupscaled, Plots, Bitrate."""
     films = []
     for film in release.films:
         try:
@@ -171,8 +174,13 @@ def proof_lines(release):
                 label = "Deinterlace %s vs raw" % method
             else:
                 label = {"plots": "HDR plots", "bitrate": "Bitrate comparison"}[kind]
-            out.append("[url=%s]%s%s[/url]" % (url, label, episode))
+            out.append((("e%02d-" % film.episode if episode else "") + "proof-" + kind, label + episode, url))
     return out
+
+
+def proof_lines(release):
+    """The proof links as BBCode, with the titles they get on their own."""
+    return ["[url=%s]%s[/url]" % (url, title) for _row_id, title, url in proof_rows(release)]
 
 
 def _cookie(jar, name):
@@ -196,7 +204,21 @@ def _error_text(exc):
         exc.close()
     except Exception:
         pass
-    return "slow.pics HTTP %s%s" % (getattr(exc, "code", "?"), (": " + text[:300]) if text else "")
+    try:
+        text = str(json.loads(text).get("message") or "")
+    except (ValueError, AttributeError):        # a page: its title says it
+        title = re.search(r"(?is)<title[^>]*>(.*?)</title>", text)
+        text = title.group(1) if title else re.sub(r"(?s)<[^>]*>", " ", text)
+    text = " ".join(text.split())[:200]
+    return "slow.pics HTTP %s%s" % (getattr(exc, "code", "?"), (": " + text) if text else "")
+
+
+def _limit_wait(exc):
+    """Seconds to wait after a 429, 0 for any other answer."""
+    if exc.code != 429:
+        return 0
+    asked = str(exc.headers.get("Retry-After") or "")
+    return min(max(int(asked), 1), 2 * LIMIT_WAIT) if asked.isdigit() else LIMIT_WAIT
 
 
 def _multipart(fields, filename, data):
@@ -231,7 +253,7 @@ class SlowPics:
         except error.HTTPError as exc:
             if data is not None and exc.code == 400 and exc.headers.get("X-Error-Message") == "IMAGE_IS_COMPLETE":
                 return b""
-            raise ProofUploadError(_error_text(exc), again=exc.code in (408, 429) or exc.code >= 500) from exc
+            raise ProofUploadError(_error_text(exc), again=exc.code in (408, 429) or exc.code >= 500, wait=_limit_wait(exc)) from exc
         except (error.URLError, http.client.HTTPException, OSError) as exc:
             raise ProofUploadError("slow.pics: %s" % exc, again=True) from exc
 
@@ -247,7 +269,7 @@ class SlowPics:
 
     def create(self, kind, groups, name):
         """Announce the images of one group -> {key, collection, images: [[source id, encode id]], done: [id]}.
-        Not repeated on a failure: when only the answer was lost, slow.pics has the collection already."""
+        Repeated only after its limit of one a minute: when just the answer was lost, slow.pics has the collection already."""
         payload = {
             "collectionName": ("%s - %s" % (name, LABELS[kind]))[:255],
             "optimizeImages": "true", "desiredFileType": "image/png",
@@ -263,9 +285,17 @@ class SlowPics:
             for i, image in enumerate((source, encode)):
                 payload["comparisons[%d].images[%d].name" % (j, i)] = ("Source", "Encode")[i]
                 payload["comparisons[%d].images[%d].hashSum" % (j, i)] = hashlib.sha256(image.read_bytes()).hexdigest()
+        data = parse.urlencode(payload).encode("utf-8")
+        for left in range(CREATE_TRIES - 1, -1, -1):
+            try:
+                raw = self._post("/upload/comparison", data, "application/x-www-form-urlencoded")
+                break
+            except ProofUploadError as exc:
+                if not left or not exc.wait:
+                    raise
+                time.sleep(exc.wait + 1)
         try:
-            answer = json.loads(self._post("/upload/comparison", parse.urlencode(payload).encode("utf-8"),
-                                           "application/x-www-form-urlencoded"))
+            answer = json.loads(raw)
         except (ValueError, TypeError) as exc:
             raise ProofUploadError("slow.pics returned no valid upload answer: %s" % exc) from exc
         key, collection = str(answer.get("key") or ""), str(answer.get("collectionUuid") or "")
@@ -285,7 +315,7 @@ class SlowPics:
             except ProofUploadError as exc:
                 if not left or not exc.again:
                     raise
-                time.sleep(2 * (IMAGE_TRIES - left))
+                time.sleep(max(exc.wait, 2 * (IMAGE_TRIES - left)))
 
 
 def plots_to_upload(cfg, d):
