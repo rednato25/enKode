@@ -1717,7 +1717,8 @@ def build_compare_script(
         else:
             cache_file = str(indexing.index_path(info.path))
             lines.append(
-                f"c{index} = core.ffms2.Source(str(Path({str(info.path)!r})), threads=4, "
+                # a jump in a 1080p file takes half the time with more threads; for 2160p they change nothing but the memory
+                f"c{index} = core.ffms2.Source(str(Path({str(info.path)!r})), threads={4 if info.width > 1920 else 12}, "
                 f"cachefile=str(Path({cache_file!r})))"
             )
 

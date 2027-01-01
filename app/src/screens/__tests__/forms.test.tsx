@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Film } from "../../data/types";
 import { DependenciesPanel } from "../../components/DependenciesPanel";
 import { CompareSection } from "../../components/final/CompareSection";
+import { ToastProvider } from "../../components/Toast";
 import { fake } from "../../test/fakeBridge";
 import { fakeTauri } from "../../test/fakeTauri";
 import { testFilm } from "../../test/testFilm";
@@ -420,6 +421,26 @@ describe("Final comparisons", () => {
     );
     await userEvent.setup().click(button(name));
     expect(onPreview).toHaveBeenCalledTimes(1);
+  });
+
+  it("copies frames that are B-frames in every tab, as the list VSView takes", async () => {
+    const user = userEvent.setup();
+    const write = vi.spyOn(navigator.clipboard, "writeText");
+    fake.answer = (args) => (args[0] === "compare-frames" ? { frames: [100, 2500], files: 3, left_out: ["PAL: it has another frame rate"] } : undefined);
+    const film = { ...testFilm(), hasFinal: true, compare: { baked: false, extra: [], labels: true } };
+    render(
+      <ToastProvider>
+        <CompareSection film={film} busy={false} compareRunning={false} onRun={none} framePaths={{ python: "python", filmPy: "film.py" }} />
+      </ToastProvider>,
+    );
+    const count = screen.getByLabelText("How many frames");
+    await user.clear(count);
+    expect(button("Copy B-frames").disabled).toBe(true);
+    await user.type(count, "20");
+    await user.click(button("Copy B-frames"));
+    await waitFor(() => expect(write).toHaveBeenCalledWith("[100, 2500]"));
+    expect(fake.queries[fake.queries.length - 1].slice(0, 4)).toEqual(["compare-frames", "--count", "20", "--json"]);
+    expect(await screen.findByText(/Not checked: PAL: it has another frame rate/)).toBeTruthy();
   });
 
   it("never reads the enhancement layer because of a tick, and writes the script at once when it is there", async () => {

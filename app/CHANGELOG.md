@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.4 (2027-01-01)
+
+- **Copy B-frames** on Final picks frames that are B-frames in every tab of the comparison, in about a second. VSView looks for them by decoding all files again and again, about 3 seconds for each frame with six files. Paste the list there under **Add multiple frames**.
+- 1080p files of a comparison jump to a frame faster.
+
 ## 0.13.3 (2027-01-01)
 
 - The baked source of a FEL film opens at any frame in about a second in VSView. Every jump decoded its enhancement layer from the first frame, which took 20 minutes late in a film. The layer is prepared once, with the first comparison; the picture is the same.

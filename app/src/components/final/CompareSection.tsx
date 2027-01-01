@@ -10,9 +10,11 @@ import {
   type UpdateCompare,
 } from "../../lib/compareUpdate";
 import { openExternal } from "../../lib/openExternal";
+import type { BridgeSettings } from "../../lib/settings";
 import type { FinalActionKey, FinalRunOptions } from "../../screens/FinalScreen";
 import { Button } from "../Button";
 import { CompareFiles } from "./CompareFiles";
+import { CopyFrames } from "./CopyFrames";
 
 interface CompareSectionProps {
   film: Film;
@@ -23,6 +25,8 @@ interface CompareSectionProps {
   onUpdateCompare?: UpdateCompare;
   /** The engine can measure where the other files lie. */
   canAlign?: boolean;
+  /** Set when the engine can pick frames for VSView. */
+  framePaths?: Pick<BridgeSettings, "python" | "filmPy">;
   onPreviewDeinterlace?: () => void;
 }
 
@@ -47,6 +51,7 @@ export function CompareSection({
   onRun,
   onUpdateCompare,
   canAlign = false,
+  framePaths,
   onPreviewDeinterlace,
 }: CompareSectionProps) {
   const [draft, setDraft] = useState(() => drafts.get(film.id) ?? compareEditorDraft(film.compare));
@@ -186,6 +191,7 @@ export function CompareSection({
         >
           Compare in VSView
         </Button>
+        {framePaths && film.hasFinal && film.compare ? <CopyFrames film={film} paths={framePaths} disabled={reason ?? undefined} /> : null}
         {canReupscale ? (
           <Button
             variant="ghost"
