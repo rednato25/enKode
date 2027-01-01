@@ -16,7 +16,7 @@ import {
 } from "../../lib/subtitles";
 
 const STORAGE_KEY = "enkode.subtitles.fileShare.v1";
-const MIN_TABLE_WIDTH = 700;
+const MIN_TABLE_WIDTH = 850;
 
 function storedShare(): number {
   const saved = window.localStorage.getItem(STORAGE_KEY);

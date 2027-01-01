@@ -1,13 +1,16 @@
 import { useRef, useState } from "react";
 import { LANGUAGE_OPTIONS } from "../data/languages";
-import type { SubtitleTrackData } from "../data/types";
+import type { Film, SubtitleTrackData } from "../data/types";
 import { rebase } from "./rebaseDraft";
+import { knownOrigin } from "./subtitleOrigin";
 import { hasSdhMarker, setSdhMarker } from "./subtitles";
 
 /** The SDH flag is part of the name, as in the muxed track. */
 export interface SubtitleDraft {
   lang: string;
   name: string;
+  /** Typed by the user; empty means what the file name says. */
+  origin: string;
   default: boolean;
   forced: boolean;
   enabled: boolean;
@@ -26,6 +29,7 @@ export function subtitleDraft(track: SubtitleTrackData): SubtitleDraft {
   return {
     lang: track.lang,
     name: track.name,
+    origin: track.origin ?? "",
     default: track.default,
     forced: track.forced,
     enabled: track.enabled,
@@ -116,6 +120,7 @@ export function checkSubtitles(
     if (!draft.lang.trim()) errors.push(`Track ${form.order.indexOf(index) + 1} has no language. Enter one, for example eng.`);
     add("lang", draft.lang.trim(), saved.lang.trim());
     add("name", draft.name.trim(), saved.name.trim());
+    add("origin", draft.origin.trim(), saved.origin.trim());
     for (const key of ["default", "forced", "enabled"] as const) add(key, String(draft[key]), String(saved[key]));
   });
   if (!isNatural(form.order)) pairs.push(`subs.order=${form.order.map((index) => tracks[index].index).join(",")}`);
@@ -135,7 +140,19 @@ export function subtitleType(track: SubtitleTrackData): string {
   return track.codec || (/pgs/i.test(track.name) ? "PGS" : "text");
 }
 
-export function matchesSubtitle(track: SubtitleTrackData, draft: SubtitleDraft, query: string): boolean {
-  const text = [draft.name, draft.lang, track.file, subtitleType(track), track.srcId === undefined ? "" : `source #${track.srcId}`];
+/** Where the track is from: what the user typed, else what is known without the user. */
+export function subtitleOrigin(track: SubtitleTrackData, draft: SubtitleDraft, film: Pick<Film, "sourcePath">): string {
+  return draft.origin.trim() || knownOrigin(track, film);
+}
+
+export function matchesSubtitle(track: SubtitleTrackData, draft: SubtitleDraft, query: string, film: Pick<Film, "sourcePath">): boolean {
+  const text = [
+    draft.name,
+    draft.lang,
+    track.file,
+    subtitleType(track),
+    subtitleOrigin(track, draft, film),
+    track.srcId === undefined ? "" : `source #${track.srcId}`,
+  ];
   return text.join(" ").toLowerCase().includes(query.trim().toLowerCase());
 }

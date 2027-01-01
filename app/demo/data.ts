@@ -124,11 +124,11 @@ const sub = (lang: string, name: string, tag: string, extra: object = {}) => ({
 const SUBS = [
   sub("eng", "English", "en"),
   sub("eng", "English SDH", "en.sdh"),
-  sub("fre", "French", "fr"),
-  sub("ger", "German", "de"),
-  sub("pt-BR", "Portuguese (Brazil)", "pt-BR"),
-  sub("rum", "Romanian", "ro"),
-  sub("es-419", "Spanish (Latin America)", "es-419"),
+  sub("fre", "French", "iT.WEB.fr"),
+  sub("ger", "German", "NF.WEB.de"),
+  sub("pt-BR", "Portuguese (Brazil)", "MUBI.WEB.pt-BR"),
+  sub("rum", "Romanian", "1922.1080p.BluRay.x264-FAN.ro", { origin: "subs.ro" }),
+  sub("es-419", "Spanish (Latin America)", "AMZN.WEB.es-419"),
   { src_id: 5, codec: "PGS", lang: "eng", name: "English (PGS)", default: false, forced: false, enabled: false },
 ];
 const subFiles = SUBS.flatMap((track) => ("file" in track ? [track.file.replace("subs/", "")] : []));

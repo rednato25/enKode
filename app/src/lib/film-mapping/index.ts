@@ -158,6 +158,7 @@ export function mapLiveFilm(
     enabled: item.enabled !== false,
     codec: item.codec,
     srcId: item.src_id,
+    origin: item.origin,
   }));
   const subtitleFiles = bundle.subtitleFiles.filter((file) =>
     /\.(srt|ass|ssa|vtt|sup)$/i.test(file),

@@ -1,11 +1,15 @@
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
+import type { Film } from "../../data/types";
+import { isOriginMatch, originOptions, searchOrigins } from "../../lib/subtitleOrigin";
 import { Button } from "../Button";
+import { SuggestInput } from "../description/SuggestInput";
 import { Field } from "../Field";
 import { Icon } from "../Icon";
 import { Modal } from "../Modal";
 
 export interface SubsBulkPatch {
   lang?: string;
+  origin?: string;
   enabled?: boolean;
   sdh?: boolean;
   default?: boolean;
@@ -13,6 +17,7 @@ export interface SubsBulkPatch {
 }
 
 interface SubsBulkDialogProps {
+  film: Film;
   count: number;
   total: number;
   onApply: (patch: SubsBulkPatch) => void;
@@ -25,15 +30,18 @@ function booleanMode(value: string): boolean | undefined {
   return undefined;
 }
 
-export function SubsBulkDialog({ count, total, onApply, onClose }: SubsBulkDialogProps) {
+export function SubsBulkDialog({ film, count, total, onApply, onClose }: SubsBulkDialogProps) {
   const titleId = useId();
   const [lang, setLang] = useState("");
+  const [origin, setOrigin] = useState("");
+  const origins = useMemo(() => originOptions(film), [film]);
   const [enabled, setEnabled] = useState("keep");
   const [sdh, setSdh] = useState("keep");
   const [defaultValue, setDefaultValue] = useState("keep");
   const [forced, setForced] = useState("keep");
   const hasChange =
     lang.trim() !== "" ||
+    origin.trim() !== "" ||
     enabled !== "keep" ||
     sdh !== "keep" ||
     defaultValue !== "keep" ||
@@ -42,6 +50,7 @@ export function SubsBulkDialog({ count, total, onApply, onClose }: SubsBulkDialo
   const apply = () => {
     const patch: SubsBulkPatch = {};
     if (lang.trim()) patch.lang = lang.trim();
+    if (origin.trim()) patch.origin = origin.trim();
     if (booleanMode(enabled) !== undefined) patch.enabled = booleanMode(enabled);
     if (booleanMode(sdh) !== undefined) patch.sdh = booleanMode(sdh);
     if (booleanMode(defaultValue) !== undefined) patch.default = booleanMode(defaultValue);
@@ -72,6 +81,21 @@ export function SubsBulkDialog({ count, total, onApply, onClose }: SubsBulkDialo
               onChange={(event) => setLang(event.target.value)}
               placeholder="e.g. eng"
               spellCheck={false}
+            />
+          </Field>
+          <Field label="Origin (empty keeps current)" htmlFor="subs-bulk-origin" className="span2">
+            <SuggestInput
+              floating
+              id="subs-bulk-origin"
+              inputClassName="inp"
+              value={origin}
+              label="Origin (empty keeps current)"
+              placeholder="Type to search, e.g. subs.ro or a release"
+              options={origins}
+              search={searchOrigins}
+              isMatch={isOriginMatch}
+              onChange={setOrigin}
+              onPick={(option) => setOrigin(option.value)}
             />
           </Field>
           <Field label="Include in mux" htmlFor="subs-bulk-enabled">

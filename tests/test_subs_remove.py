@@ -98,6 +98,16 @@ class Removed(unittest.TestCase):
         self.assertEqual(self.muxed(pgs=True), 2)
         self.assertNotIn("subs_removed", config.read_film(self.d))
 
+    def test_an_origin_outlives_reading_the_folder_and_needs_no_new_mux(self):
+        self.call(subs.cmd_subs_discover)
+        before = mux.mux_build_key(config.read_film(self.d), self.d)
+        self.call(subs.cmd_subs_set, index=0, set=["origin=subs.ro"])
+        self.assertEqual(mux.mux_build_key(config.read_film(self.d), self.d), before)
+        self.call(subs.cmd_subs_discover)
+        self.assertEqual(config.read_film(self.d)["subs"][0]["origin"], "subs.ro")
+        self.call(subs.cmd_subs_set, index=0, set=["origin="])
+        self.assertNotIn("origin", config.read_film(self.d)["subs"][0])
+
 
 @unittest.skipUnless(paths.MKVMERGE.is_file(), "needs mkvmerge")
 class HearingImpaired(unittest.TestCase):

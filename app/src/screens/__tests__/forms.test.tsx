@@ -505,4 +505,43 @@ describe("SubsScreen", () => {
     await user.click(button("Save"));
     expect(onSave).toHaveBeenCalledWith(["subs.0.enabled=false", "subs.1.enabled=false", "subs.order=2,0,1"]);
   });
+
+  it("searches the origin by code and takes the release of the file", async () => {
+    const onSave = save();
+    const user = userEvent.setup();
+    const files = [
+      { file: "subs/Film.1969.1080p.BluRay.x264-FAN.ro.srt", lang: "rum", name: "Romanian" },
+      { file: "subs/a.srt", lang: "dan", name: "Danish" },
+      { src_id: 3, lang: "eng", name: "English" },
+    ];
+    render(subs(testFilm({ subs: files, source: "F:\\Film.1969.REMUX-LM.mkv" }), onSave));
+    expect(screen.getByLabelText<HTMLInputElement>("Track 3 origin").placeholder).toBe("Film.1969.REMUX-LM");
+    await user.click(screen.getByLabelText("Track 1 origin"));
+    await user.click(screen.getByRole("option", { name: /x264-FAN/ }));
+    expect(screen.queryByText("Clear selection")).toBeNull();
+    await user.click(screen.getByLabelText("Track 2 origin"));
+    await user.keyboard("nf{Enter}");
+    await user.click(button("Save"));
+    expect(onSave).toHaveBeenCalledWith(["subs.0.origin=Film.1969.1080p.BluRay.x264-FAN", "subs.1.origin=Netflix"]);
+  });
+
+  it("reads the origin from the file name until one is typed", async () => {
+    const onSave = save();
+    const user = userEvent.setup();
+    const files = [
+      { file: "subs/Film.1969.iT.WEB.da.srt", lang: "dan", name: "Danish" },
+      { file: "subs/Film.ro.srt", lang: "rum", name: "Romanian" },
+      { file: "subs/Film.1969.NF.WEB.sv.srt", lang: "swe", name: "Swedish", origin: "subs.ro" },
+    ];
+    render(subs(testFilm({ subs: files }), onSave));
+    const origin = (track: number) => screen.getByLabelText<HTMLInputElement>(`Track ${track} origin`);
+    expect([origin(1).value, origin(1).placeholder]).toEqual(["", "iTunes"]);
+    expect(origin(3).value).toBe("subs.ro");
+    expect(screen.getByText("3 of 3 included in the mux. 1 retail.")).toBeTruthy();
+    await user.type(origin(2), "subs.ro");
+    await user.clear(origin(3));
+    expect(screen.getByText("3 of 3 included in the mux. 2 retail.")).toBeTruthy();
+    await user.click(button("Save"));
+    expect(onSave).toHaveBeenCalledWith(["subs.1.origin=subs.ro", "subs.2.origin="]);
+  });
 });

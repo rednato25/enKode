@@ -88,6 +88,7 @@ After a new format or bitrate, press **Run audio** again.
 | Add files | Put them in the film's `subs` folder, then **Add / check → Read subs folder** |
 | Take them from the source | **Add / check → Import from source** |
 | Language or name | Type in the row. Codes such as `eng` and `pt-BR` work |
+| Where a subtitle is from | **Origin**. Names like `Film.2011.NF.WEB.da.srt` fill it in by themselves, retail ones in green, and tracks of the source show its release. Click and type to search by name or code (`nf`, `Netflix`); `Enter` takes the marked result. For a subtitle from another release, pick the release name at the top of the list. Any other text works too; clear it to go back. It is for you only and is not written in the MKV |
 | Which ones are in the film | The checkbox under **Include** |
 | Select rows | Click a row; `Shift` extends, `Ctrl` adds, `Ctrl+A` takes all. Selected rows are blue |
 | Order | Drag the rows, or select them and press `Alt+↑` / `Alt+↓` |
@@ -155,6 +156,7 @@ Films you already created keep their settings.
 | Size of the test sample | [`engine/quality.py`](../engine/quality.py) and [`app/src/lib/testSample.ts`](../app/src/lib/testSample.ts) | `SCENES`, `SCENE_FRAMES` and `DEFAULT_SCENES`. Keep them equal |
 | Fixed encoder flags | [`engine/encoder.py`](../engine/encoder.py) | `x264_block`, `x265_block` |
 | Names of subtitle languages | [`engine/langs_data.py`](../engine/langs_data.py) | `PRETTY_LANGS`, and `LANG_VARIANTS` for regional ones |
+| Services that **Origin** recognises | [`app/src/data/services.ts`](../app/src/data/services.ts) | `SERVICES`: the code in the file name and the name shown |
 | First CRF shown in **Create film** | [`app/src/screens/NewFilmDialog.tsx`](../app/src/screens/NewFilmDialog.tsx) | `crf: "19"` |
 
 **Release groups:** create `groups.json` in the tools folder, next to `film.py`:

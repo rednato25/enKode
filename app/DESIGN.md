@@ -111,6 +111,7 @@ These rules replace older descriptions above where they differ.
 - **IDs** are typed on **Mux** only. Final and the preflights show `IdsLine`: the IDs with a check mark and `Change`. Missing IDs are an amber block, and the confirm button says `without IDs`.
 - **Quality report**: in full on Encode. Final has one verdict line with `Full report`.
 - **Subtitles** has one checkbox column, `Include`. Rows are selected by click, Shift, Ctrl and `Ctrl+A`; the row number is the keyboard target and turns solid accent. `Add / check` holds import, read folder and sync.
+- **Origin** on Subtitles shows what is known as the placeholder (the service in the file name, the release of the source for a source track), and only a typed value is saved (`origin` in `film.json`). The field is `SuggestInput` with `floating`: it searches names and codes, and lists the release of the file first. Retail origins are green and say so in the tooltip and in the count above.
 - **Confirm** only what loses something: a finished video, a converted file, fixes the user wrote.
 - **75% limit**: when it leaves too few bits, Tests offers both CRFs with their numbers. The app never says "lower the CRF" next to its own recommendation.
 - Names: `Dirty lines`, `Save`, `IDs`, `Start encode again`, `Resolution proof`.

@@ -483,6 +483,13 @@
   bottom: calc(100% + 4px);
 }
 
+/* Above dialogs. */
+.suggestlist.floating {
+  position: fixed;
+  inset: auto;
+  z-index: 250;
+}
+
 .dcredit .suggestlist {
   left: auto;
   min-width: 170px;

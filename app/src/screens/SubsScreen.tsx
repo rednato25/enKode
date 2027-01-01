@@ -16,9 +16,11 @@ import {
   matchesSubtitle,
   patchSubtitle,
   subtitleForm,
+  subtitleOrigin,
   useSubtitleForm,
   type SubtitlePatch,
 } from "../lib/subtitleForm";
+import { isRetailOrigin } from "../lib/subtitleOrigin";
 import { dropRows, shiftRows, sortSubtitleOrder, type SubtitleSortDirection } from "../lib/subtitles";
 
 interface SubsScreenProps {
@@ -65,7 +67,7 @@ function SubsForm({
 
   const { drafts, order } = form;
   const filtering = filter.trim() !== "";
-  const visible = filtering ? order.filter((index) => matchesSubtitle(tracks[index], drafts[index], filter)) : order;
+  const visible = filtering ? order.filter((index) => matchesSubtitle(tracks[index], drafts[index], filter, film)) : order;
   const selection = useRowSelection(visible);
   const { selected, clear } = selection;
   useEffect(() => {
@@ -117,6 +119,7 @@ function SubsForm({
   const files = film.subtitleFiles?.length ?? 0;
   const fileTracks = tracks.filter((track) => track.srcId === undefined).length;
   const included = drafts.filter((draft) => draft.enabled).length;
+  const retail = tracks.filter((track, index) => isRetailOrigin(subtitleOrigin(track, drafts[index], film))).length;
   const locked = busy
     ? "Wait for the running action to finish."
     : dirty
@@ -159,7 +162,7 @@ function SubsForm({
         <div>
           <div className="substitle">Subtitles</div>
           <div className="subssub">
-            {tracks.length ? `${included} of ${tracks.length} included in the mux.` : "None yet."}
+            {tracks.length ? `${included} of ${tracks.length} included in the mux.${retail ? ` ${retail} retail.` : ""}` : "None yet."}
           </div>
         </div>
         <div className="subsactions">
@@ -205,7 +208,7 @@ function SubsForm({
               className="subsfilter"
               value={filter}
               onChange={(event) => setFilter(event.target.value)}
-              placeholder="Filter by name, language or file"
+              placeholder="Filter by name, language, file or origin"
               aria-label="Filter subtitles"
               spellCheck={false}
             />
@@ -258,6 +261,7 @@ function SubsForm({
             )}
           </div>
           <SubtitleTable
+            film={film}
             tracks={tracks}
             drafts={drafts}
             order={order}
@@ -294,6 +298,7 @@ function SubsForm({
 
       {bulkOpen ? (
         <SubsBulkDialog
+          film={film}
           count={selected.size || visible.length}
           total={tracks.length}
           onApply={(patch) => change(selected.size ? selected : new Set(visible), patch)}

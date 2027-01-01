@@ -169,6 +169,8 @@ export interface SubtitleTrackData {
   enabled: boolean;
   codec?: string;
   srcId?: number;
+  /** Where the subtitle is from (iTunes, subs.ro), when the user typed it. */
+  origin?: string;
 }
 
 /** What a finished encode was made with and what came out. */

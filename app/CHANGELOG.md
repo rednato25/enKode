@@ -1,11 +1,14 @@
 # Changelog
 
-## 0.13.6 (2027-01-01)
+## 0.13.7 (2027-01-01)
+
+The first public version since 0.13.3.
 
 - Plots and Bitrate are both uploaded. slow.pics takes one new page a minute and refused the second one with HTTP 429; now the upload waits as long as it asks, and the page says so.
 - The links of **Reupscaled Downscale**, the plots, the bitrate and the deinterlace proof are rows under **Comparisons**: rename, move or hide them like the others.
 - An error of slow.pics is one sentence and not a piece of its web page.
 - 1080p files of a comparison jump to a frame faster.
+- **Subtitles** shows where each subtitle is from under **Origin**: iTunes, Amazon, MUBI and about 290 other services are read from the file name, and retail ones are green. Tracks of the source show its release. Click and type to search by name or code, or pick the release a file is named after, for one track or for several with **Edit**. The final needs no new mux for it.
 
 ## 0.13.3 (2027-01-01)
 

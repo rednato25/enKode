@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, type KeyboardEvent } from "react";
 import { LANGUAGE_OPTIONS } from "../../data/languages";
-import type { SubtitleTrackData } from "../../data/types";
+import type { Film, SubtitleTrackData } from "../../data/types";
 import type { SubtitleDraft, SubtitlePatch } from "../../lib/subtitleForm";
 import type { DropTarget, SubtitleSortDirection } from "../../lib/subtitles";
 import { Icon } from "../Icon";
@@ -10,6 +10,7 @@ import { useColumnResize } from "./useColumnResize";
 import type { useRowSelection } from "./useRowSelection";
 
 interface SubtitleTableProps {
+  film: Film;
   tracks: readonly SubtitleTrackData[];
   drafts: readonly SubtitleDraft[];
   order: readonly number[];
@@ -173,6 +174,9 @@ export function SubtitleTable(props: SubtitleTableProps) {
                 <Icon name={sort === "asc" ? "arrowUp" : sort === "desc" ? "arrowDown" : "sort"} size={12} />
               </button>
             </th>
+            <th scope="col" title="Where the subtitle is from. Filled in from the file name or the source until you type something. Not written in the MKV.">
+              Origin
+            </th>
             <th scope="col" title="Written in the track name.">
               SDH
             </th>
@@ -187,6 +191,7 @@ export function SubtitleTable(props: SubtitleTableProps) {
           {visible.map((index) => (
             <SubtitleRow
               key={tracks[index].index}
+              film={props.film}
               track={tracks[index]}
               draft={drafts[index]}
               index={index}
@@ -202,7 +207,7 @@ export function SubtitleTable(props: SubtitleTableProps) {
           ))}
           {visible.length ? null : (
             <tr>
-              <td className="subnoresults" colSpan={10}>
+              <td className="subnoresults" colSpan={11}>
                 No track matches the filter.
               </td>
             </tr>

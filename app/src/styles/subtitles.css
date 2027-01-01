@@ -73,7 +73,7 @@
 
 .subtable {
   width: 100%;
-  min-width: 744px;
+  min-width: 894px;
   border-collapse: collapse;
   table-layout: fixed;
 }
@@ -164,21 +164,25 @@
 }
 
 .subtable th:nth-child(7) {
+  width: 150px;
+}
+
+.subtable th:nth-child(8) {
   width: 32px;
   text-align: center;
 }
 
-.subtable th:nth-child(8) {
+.subtable th:nth-child(9) {
   width: 50px;
   text-align: center;
 }
 
-.subtable th:nth-child(9) {
+.subtable th:nth-child(10) {
   width: 46px;
   text-align: center;
 }
 
-.subtable th:nth-child(10) {
+.subtable th:nth-child(11) {
   width: 32px;
   text-align: center;
 }
@@ -271,6 +275,23 @@
 .subtable .subname {
   font-family: var(--sans);
   font-size: 12px;
+}
+
+.subtable .suborigin {
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 12px;
+}
+
+/* What the file name says reads like a value, not like a hint. */
+.subtable .suborigin::placeholder {
+  color: inherit;
+  opacity: 1;
+}
+
+.subtable .suborigin.subretail {
+  color: var(--green);
 }
 
 .subtable tbody tr:hover .inp:not(:disabled),

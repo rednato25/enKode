@@ -1,7 +1,9 @@
-import { memo, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
-import type { SubtitleTrackData } from "../../data/types";
-import { subtitleType, type SubtitleDraft, type SubtitlePatch } from "../../lib/subtitleForm";
+import { memo, useMemo, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
+import type { Film, SubtitleTrackData } from "../../data/types";
+import { subtitleOrigin, subtitleType, type SubtitleDraft, type SubtitlePatch } from "../../lib/subtitleForm";
+import { isOriginMatch, isRetailOrigin, knownOrigin, originOptions, searchOrigins } from "../../lib/subtitleOrigin";
 import { hasSdhMarker } from "../../lib/subtitles";
+import { SuggestInput } from "../description/SuggestInput";
 import { Icon } from "../Icon";
 import type { BlockDrag } from "./useBlockDrag";
 
@@ -17,6 +19,7 @@ export interface SubtitleRowHandlers {
 }
 
 interface SubtitleRowProps {
+  film: Film;
   track: SubtitleTrackData;
   draft: SubtitleDraft;
   index: number;
@@ -32,9 +35,9 @@ interface SubtitleRowProps {
   on: SubtitleRowHandlers;
 }
 
-/** Enter and Shift+Enter, and Up and Down outside Language, go to the same field of the next row. */
+/** Enter and Shift+Enter go to the same field of the next row; so do Up and Down where they do not open a list. */
 function moveToRow(event: KeyboardEvent<HTMLInputElement>, field: string): void {
-  const vertical = field !== "lang" && (event.key === "ArrowUp" || event.key === "ArrowDown");
+  const vertical = field !== "lang" && field !== "origin" && (event.key === "ArrowUp" || event.key === "ArrowDown");
   if (event.key !== "Enter" && !vertical) return;
   if (event.altKey || event.ctrlKey || event.metaKey) return;
   const back = event.key === "ArrowUp" || (event.key === "Enter" && event.shiftKey);
@@ -47,6 +50,7 @@ function moveToRow(event: KeyboardEvent<HTMLInputElement>, field: string): void 
 }
 
 export const SubtitleRow = memo(function SubtitleRow({
+  film,
   track,
   draft,
   index,
@@ -74,6 +78,11 @@ export const SubtitleRow = memo(function SubtitleRow({
     onPointerCancel: on.drag.onPointerCancel,
   };
   const grabClass = draggable ? " subdragcell" : "";
+  const { path, sourcePath, subs } = film;
+  const origins = useMemo(() => originOptions({ path, sourcePath, subs }, track), [path, sourcePath, subs, track]);
+  const known = knownOrigin(track, film);
+  const origin = subtitleOrigin(track, draft, film);
+  const retail = isRetailOrigin(origin);
   /** Ctrl+Space includes or leaves out the track without leaving the field. */
   const onFieldKey = (event: KeyboardEvent<HTMLInputElement>, field: string) => {
     if (event.key === " " && event.ctrlKey) {
@@ -167,6 +176,24 @@ export const SubtitleRow = memo(function SubtitleRow({
           onKeyDown={(event) => onFieldKey(event, "name")}
           onChange={(event) => on.change(index, { name: event.target.value })}
           spellCheck={false}
+        />
+      </td>
+      <td>
+        <SuggestInput
+          floating
+          inputClassName={`inp suborigin${retail ? " subretail" : ""}`}
+          value={draft.origin}
+          placeholder={known}
+          disabled={disabled}
+          label={`Track ${place} origin`}
+          title={origin ? `${origin}${retail ? " (retail)" : ""}${known && !draft.origin ? ". Type to change it." : ""}` : "Type to search: a service, subs.ro or the name of a release"}
+          field="origin"
+          options={origins}
+          search={searchOrigins}
+          isMatch={isOriginMatch}
+          onChange={(value) => on.change(index, { origin: value })}
+          onPick={(option) => on.change(index, { origin: option.value })}
+          onKeyDown={(event) => onFieldKey(event, "origin")}
         />
       </td>
       {flag("sdh", "SDH", hasSdhMarker(draft.name))}

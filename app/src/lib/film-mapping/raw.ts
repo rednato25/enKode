@@ -66,6 +66,7 @@ export interface RawSubtitle {
   enabled?: boolean;
   codec?: string;
   src_id?: number;
+  origin?: string;
 }
 
 export interface RawFilmJson {

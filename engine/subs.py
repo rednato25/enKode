@@ -371,6 +371,10 @@ def cmd_subs_discover(a):
     old = cfg.get("subs") or []
     keep = [x for x in old if x.get("src_id")]
     files = discover_subs(d)
+    origins = {x.get("file"): x["origin"] for x in old if x.get("origin")}
+    for x in files:         # where a file is from does not change when the folder is read again
+        if x["file"] in origins:
+            x["origin"] = origins[x["file"]]
     cfg.pop("subs_removed", None)
     cfg["subs"] = keep + files
     cfg["subs"].sort(key=subtitle_sort_key)
@@ -404,11 +408,16 @@ def _apply_subs_field(s, key, value, index):
     if key == "name":
         s["name"] = value
         return "name=%s" % value
+    if key == "origin":         # only for the user; the app reads it from the file name when it is missing
+        s.pop("origin", None)
+        if value:
+            s["origin"] = value
+        return "origin=%s" % value
     if key in ("default", "forced", "enabled"):
         flag = _set_bool(value, key)
         s[key] = flag
         return "%s=%s" % (key, "true" if flag else "false")
-    die('unknown subs key: %s (file, lang, name, default, forced, enabled)' % key)
+    die('unknown subs key: %s (file, lang, name, origin, default, forced, enabled)' % key)
 
 
 @edits_film

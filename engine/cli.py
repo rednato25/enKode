@@ -278,10 +278,10 @@ def main():
     ssrc.set_defaults(func=cmd_subs_source)
 
     sbs = sub.add_parser("subs-set", parents=[common],
-                         help='edit a track in subs[] (lang, name, default, forced, file)')
+                         help='edit a track in subs[] (lang, name, origin, default, forced, file)')
     sbs.add_argument("index", type=int, help="subs[] track index (0-based)")
     sbs.add_argument("set", nargs="+", metavar="key=value",
-                     help="lang=... name=... default=true|false forced=true|false file=...")
+                     help="lang=... name=... origin=... default=true|false forced=true|false file=...")
     sbs.set_defaults(func=cmd_subs_set)
 
     sbr = sub.add_parser("subs-remove", parents=[common],
