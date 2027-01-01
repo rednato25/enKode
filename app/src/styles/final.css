@@ -210,17 +210,6 @@
   color: var(--amber);
 }
 
-.cmpframes {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.cmpframes .dinput {
-  width: 46px;
-  text-align: center;
-}
-
 .cmpplace {
   display: flex;
   flex-wrap: wrap;

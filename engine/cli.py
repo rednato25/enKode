@@ -20,7 +20,6 @@ from .vpy import cmd_vpy, vdetail_cli, vdump_cli
 from .edges import cmd_autocrop, cmd_edges
 from .hdr import cmd_cll
 from .compare import cmd_compare, cmd_cropview, cmd_link_add, cmd_view
-from .frames import cmd_compare_frames
 from .proofs import cmd_proof_add, cmd_reupscaled
 from .quality import cmd_teste, cmd_vmaf, cmd_worst
 from .quick import cmd_test_or_quick
@@ -454,11 +453,6 @@ def main():
 
     vm = sub.add_parser("vmaf", parents=[common], help='VMAF on the full final movie (takes time)')
     vm.set_defaults(func=cmd_vmaf)
-
-    cf = sub.add_parser("compare-frames", parents=[common], help='frames that are B-frames in every tab of the comparison, for VSView')
-    cf.add_argument("--count", type=int, default=15)
-    cf.add_argument("--json", action="store_true")
-    cf.set_defaults(func=cmd_compare_frames)
 
     wf = sub.add_parser("worst", parents=[common], help='open the worst VMAF frames from a test in VSView')
     wf.add_argument("--final", action="store_true", help='the weakest places of the final, after film vmaf')

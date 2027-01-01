@@ -115,7 +115,6 @@ export function FinalScreen({
           compareRunning={compareRunning}
           onUpdateCompare={onUpdateCompare}
           canAlign={canAlign}
-          framePaths={engineFeatures.includes("compare_frames") ? paths : undefined}
           onPreviewDeinterlace={onPreviewDeinterlace}
         />
       </Section>

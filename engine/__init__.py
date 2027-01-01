@@ -32,7 +32,7 @@ import importlib
 
 MODULES = (
     "paths", "core", "config", "encoder_defaults", "proofs", "indexing", "langs_data", "langs", "probe", "audio", "subs", "subsync", "vpy", "edgescan", "edges", "encoder", "hdr", "charts",
-    "compare", "frames", "quality", "quick", "description", "describe", "history", "mux", "state", "jobs_queue", "cleanup", "rename", "settings", "interlace", "create", "workflow", "toolcheck", "selftest", "cli",
+    "compare", "quality", "quick", "description", "describe", "history", "mux", "state", "jobs_queue", "cleanup", "rename", "settings", "interlace", "create", "workflow", "toolcheck", "selftest", "cli",
 )
 
 

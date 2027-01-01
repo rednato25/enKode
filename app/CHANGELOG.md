@@ -1,14 +1,10 @@
 # Changelog
 
-## 0.13.5 (2027-01-01)
+## 0.13.6 (2027-01-01)
 
 - Plots and Bitrate are both uploaded. slow.pics takes one new page a minute and refused the second one with HTTP 429; now the upload waits as long as it asks, and the page says so.
 - The links of **Reupscaled Downscale**, the plots, the bitrate and the deinterlace proof are rows under **Comparisons**: rename, move or hide them like the others.
 - An error of slow.pics is one sentence and not a piece of its web page.
-
-## 0.13.4 (2027-01-01)
-
-- **Copy B-frames** on Final picks frames that are B-frames in every tab of the comparison, in about a second. VSView looks for them by decoding all files again and again, about 3 seconds for each frame with six files. Paste the list there under **Add multiple frames**.
 - 1080p files of a comparison jump to a frame faster.
 
 ## 0.13.3 (2027-01-01)
