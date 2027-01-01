@@ -24,10 +24,10 @@ from .config import (
     default_tune, deinterlace, film_rc, film_tier, film_tune, fps_float, load_film, mkv_fps, output_fps_float, rc_str, read_film,
     tune_str,
 )
-from .vpy import bake_method, build_sample_source, build_vpy, clip_info, ensure_vpy, script_edited, wants_bake
+from .vpy import bake_method, build_bake_vpy, build_sample_source, build_vpy, clip_info, ensure_vpy, script_edited, wants_bake
 from .encoder import encode_rc, is_hdr, print_stats, without_zones, x265_stats
 from .probe import source_video_kbps
-from .hdr import _part, layer_files, pipe_source
+from .hdr import _part, layer_files, pipe_source, seekable_layer
 from .compare import refresh_compare_script
 from .indexing import index_path, prepare
 
@@ -1336,7 +1336,10 @@ def _worst_of_final(cfg, d, count):
         die("the FEL layer was deleted after the encode, so there is no baked picture to compare with")
     ensure_vpy(cfg, d)
     frames = [int(n) for n, _score in data["worst"][:count]]
-    source = (d / ("bake.vpy" if baked else "video.vpy")).read_text(encoding="utf-8").replace("clip.set_output()", "")
+    if baked:
+        source = build_bake_vpy(cfg, d, view=seekable_layer(cfg, d)).replace("c.set_output()", "clip = c")
+    else:
+        source = (d / "video.vpy").read_text(encoding="utf-8").replace("clip.set_output()", "")
     if paths.FFMS2.is_file() and paths.FFMSINDEX.is_file() and prepare(final):
         encoded = ["if not hasattr(core, 'ffms2'):", "    core.std.LoadPlugin(%s, altsearchpath=True)" % _py_str(paths.FFMS2),
                    "_final = core.ffms2.Source(%s, cachefile=%s)" % (_py_str(final), _py_str(index_path(final)))]

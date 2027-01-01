@@ -15,7 +15,7 @@ from . import paths
 from .core import _fmt_size, _py_str, _vsview_open, ask, die, run
 from .config import TIER_GROUP, edits_film, fps_ratio, load_film, name_group, save_film
 from .vpy import bake_method, build_bake_vpy, build_vpy, clip_info, ensure_script, write_vpy
-from .hdr import extract_layers, layer_files
+from .hdr import extract_layers, layer_files, seekable_layer
 from .proofs import compare_command
 
 
@@ -90,6 +90,9 @@ def cmd_cropview(a):
     _vsview_open(script)
 
 
+BAKED_VIEW = "bake_view.vpy"        # bake.vpy for looking at single frames
+
+
 def compare_baked_vpy(cfg, d):
     """The baked source (BL+EL) for comps: the same layers and the same bake.vpy as the encode."""
     inf = cfg.get("info") or {}
@@ -107,13 +110,22 @@ def compare_baked_vpy(cfg, d):
     if source.get("error"):
         die("video.vpy does not run: %s" % source["error"])
     extract_layers(cfg, d, source["frames"], need_rpu=False)
-    vpy = d / "bake.vpy"
+    vpy, clip = d / "bake.vpy", {}
     ensure_script(vpy, build_bake_vpy(cfg, d))
-    clip = clip_info(vpy)
+    if seekable_layer(cfg, d):
+        view = d / BAKED_VIEW
+        ensure_script(view, build_bake_vpy(cfg, d, view=True))
+        clip = clip_info(view)
+        if clip.get("frames") == source["frames"]:
+            vpy = view
+        else:
+            print("warning: %s does not show the whole film (%s); using bake.vpy, where a jump takes minutes" % (view.name, clip.get("error") or clip.get("frames")))
+    if vpy.name != BAKED_VIEW:
+        clip = clip_info(vpy)
     if clip.get("error"):
-        die("bake.vpy won't start: %s" % clip["error"])
-    print('baked source: %s frames (bake.vpy, %s). el.hevc stays for comps; delete it when done.' % (
-        clip["frames"], "MapDolbyVision" if use_map else "felbaker"))
+        die("%s won't start: %s" % (vpy.name, clip["error"]))
+    print('baked source: %s frames (%s, %s). The enhancement layer stays for comparisons; Storage deletes it.' % (
+        clip["frames"], vpy.name, "MapDolbyVision" if use_map else "felbaker"))
     return vpy
 
 
@@ -285,7 +297,7 @@ def compare_config_from_vpy(cfg, d):
         p = paths[k]
         if os.path.normcase(os.path.normpath(p)) in own:
             continue
-        if Path(p).name.lower() == "bake.vpy":
+        if Path(p).name.lower() in ("bake.vpy", BAKED_VIEW):
             baked = True
             continue
         label = named.get(k) or outputs.get(k) or _group_of(p)

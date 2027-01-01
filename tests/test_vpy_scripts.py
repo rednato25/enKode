@@ -11,6 +11,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -145,6 +146,17 @@ class ScriptContent(unittest.TestCase):
                                          "c.set_output()")]
         self.assertEqual(order, sorted(order))
         self.assertIn("from rekt import rektlvls", text)
+
+    def test_the_bake_for_vsview_can_jump_and_shows_the_same(self):
+        """BestSource decodes a raw stream from its first frame for every jump: VSView stood still for 20 minutes."""
+        cfg = film(bake=True)
+        with mock.patch.object(vpy, "bake_method", return_value="map"):
+            encode, view = vpy.build_bake_vpy(cfg, Path("X:/f")), vpy.build_bake_vpy(cfg, Path("X:/f"), view=True)
+        self.assertIn("el.hevc", encode)
+        self.assertNotIn("el.hevc", view)
+        self.assertNotIn("bs.VideoSource", view)
+        self.assertEqual(view.count("core.ffms2.Source("), 2)
+        self.assertEqual(encode[encode.index("baked ="):], view[view.index("baked ="):])
 
     def test_bake_script_without_filters_keeps_its_text(self):
         # the CLL measurement of finished films is keyed by this text

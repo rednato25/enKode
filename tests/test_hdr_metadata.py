@@ -177,6 +177,24 @@ class EnhancementLayer(TempFilm):
         self.assertEqual(len(calls), 1)
         self.assertIn("61", out)
 
+    def test_the_layer_gets_times_once(self):
+        made = []
+
+        def mux(cmd, **k):
+            made.append([str(x) for x in cmd])
+            Path(cmd[cmd.index("-o") + 1]).write_bytes(b"mks")
+            return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+        cfg = dict(self.cfg, info=dict(self.cfg.get("info") or {}, fps="24000/1001"))
+        (self.d / "el.hevc").write_bytes(b"layer")
+        with mock.patch.object(hdr, "bake_method", return_value="map"), mock.patch.object(hdr, "run", side_effect=mux), \
+                mock.patch.object(hdr.paths, "FFMS2", self.d / "el.hevc"), mock.patch.object(hdr.paths, "FFMSINDEX", self.d / "el.hevc"), \
+                mock.patch.object(hdr.indexing, "prepare", return_value=True), contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(hdr.seekable_layer(cfg, self.d) and hdr.seekable_layer(cfg, self.d))
+        self.assertEqual(len(made), 1)
+        self.assertIn("0:24000/1001p", made[0])
+        # not an .mkv: that could be taken for the final
+        self.assertEqual(sorted(p.name for p in self.d.glob("el.*")), ["el.hevc", "el.mks"])
+
     def test_two_jobs_never_write_the_same_layer(self):
         """A live update of the comparison and Compare in VSView read ten minutes each into one file, and lost both."""
         import threading

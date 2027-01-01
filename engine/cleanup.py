@@ -22,8 +22,8 @@ from .state import JobScanError, running_jobs_info
 from .jobs_queue import QueueFile, _queue_dir, _same_dir, queue_lock
 
 # Files the engine writes next to film.json: elementary streams and the layers of a FEL bake.
-VIDEO_FILES = ("video.264", "video.hevc", "video_dv.hevc", "out.hevc", "full.hevc", "bl.hevc", "el.hevc",
-               "full.hevc.part", "bl.hevc.part", "el.hevc.part", "video_dv.hevc.part")
+VIDEO_FILES = ("video.264", "video.hevc", "video_dv.hevc", "out.hevc", "full.hevc", "bl.hevc", "el.hevc", "el.mks",
+               "full.hevc.part", "bl.hevc.part", "el.hevc.part", "el.mks.part", "video_dv.hevc.part")
 MEDIA_EXT = (".mkv", ".264", ".hevc", ".y4m")
 HISTORY = "cleanup.json"
 HISTORY_RUNS = 50

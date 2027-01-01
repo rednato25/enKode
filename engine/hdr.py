@@ -282,6 +282,23 @@ def _extract_layers(cfg, d, frames, need_rpu):
         die("can't prepare the FEL bake: %s (check disk space and the source)" % exc)
 
 
+def seekable_layer(cfg, d):
+    """el.mks: el.hevc with times, and the indexes to jump to any frame of it and of the source. False without FFMS2."""
+    raw, out, source = d / "el.hevc", d / "el.mks", Path(cfg["source"])
+    if bake_method() != "map" or not paths.FFMS2.is_file() or not paths.FFMSINDEX.is_file() or not raw.is_file():
+        return False
+    if not out.is_file() or out.stat().st_mtime < raw.stat().st_mtime:
+        print("preparing the enhancement layer for VSView...", flush=True)
+        part = _part(out)
+        r = run([paths.MKVMERGE, "-q", "-o", part, "--default-duration", "0:%sp" % cfg["info"]["fps"], raw])
+        if r.returncode > 1 or not part.is_file():
+            part.unlink(missing_ok=True)
+            print("warning: the layer could not be prepared: %s" % (r.stdout or r.stderr or "").strip()[-200:])
+            return False
+        os.replace(part, out)
+    return indexing.prepare(source) and indexing.prepare(out)
+
+
 def fitted_area(cfg, offsets):
     """L5 offsets of the source ({left, right, top, bottom}) in the pixels of the encode: what is left of the bars after
     crop and resize. All zero for a film whose bars are cropped; the bars that an IMAX film keeps stay described."""

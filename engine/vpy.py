@@ -15,7 +15,7 @@ from pathlib import Path
 from . import paths
 from .core import note_prepare, _py_str, atomic_write_text, die, progress_line
 from .config import deinterlace, fps_ratio, load_film
-from .indexing import script_lines
+from .indexing import index_path, script_lines
 
 
 # ---------------------------------------------------------------- vpy generator
@@ -321,11 +321,19 @@ def _bake_picture_lines(v):
     return lines + ['c = core.std.SetFrameProp(c, prop="_Range", intval=0)', "c.set_output()", ""]
 
 
-def build_bake_vpy(cfg, work: Path):
+def build_bake_vpy(cfg, work: Path, view=False):
+    """The bake of the encode. `view`: the same picture for VSView, which jumps about in the film. BestSource cannot jump in
+    a raw stream such as el.hevc and decodes it from the start, minutes for every frame; see hdr.seekable_layer."""
     work = Path(work)
     el_p = work / "el.hevc"
     if bake_method(cfg, work) == "map":
         #: the BL comes straight from the source (its RPU is in the frame props), only the EL is a file
+        opened = ['bl = core.bs.VideoSource(%s, threads=4)' % _py_str(Path(cfg["source"])),
+                  'el = core.bs.VideoSource(%s, threads=4)' % _py_str(el_p)]
+        if view:
+            opened = ['if not hasattr(core, "ffms2"):', "    core.std.LoadPlugin(%s, altsearchpath=True)" % _py_str(paths.FFMS2)] + [
+                "%s = core.ffms2.Source(%s, cachefile=%s)" % (name, _py_str(p), _py_str(index_path(p)))
+                for name, p in (("bl", Path(cfg["source"])), ("el", work / "el.mks"))]
         lines = [
             "import vapoursynth as vs",
             "core = vs.core",
@@ -337,8 +345,7 @@ def build_bake_vpy(cfg, work: Path):
             "        core.std.LoadPlugin(_d, altsearchpath=True)",
             "import awsmfunc as awf",
             "",
-            'bl = core.bs.VideoSource(%s, threads=4)' % _py_str(Path(cfg["source"])),
-            'el = core.bs.VideoSource(%s, threads=4)' % _py_str(el_p),
+            *opened,
             "baked = awf.MapDolbyVision(bl, el)",
             'c = core.std.SetFrameProp(baked, prop="_Range", intval=0)',
         ]

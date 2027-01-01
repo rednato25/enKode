@@ -20,12 +20,13 @@ pub struct FolderSizes {
     error: Option<String>,
 }
 
-const VIDEO_INTERMEDIATES: [&str; 7] = [
+const VIDEO_INTERMEDIATES: [&str; 8] = [
     "video.264",
     "video.hevc",
     "video_dv.hevc",
     "bl.hevc",
     "el.hevc",
+    "el.mks",
     "full.hevc",
     "out.hevc",
 ];
