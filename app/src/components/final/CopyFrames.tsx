@@ -50,7 +50,7 @@ export function CopyFrames({ film, paths, disabled }: { film: Film; paths: Pick<
       >
         {working ? "Picking…" : "Copy B-frames"}
       </Button>
-      <input className="inp" aria-label="How many frames" inputMode="numeric" value={count} onChange={(event) => setCount(event.target.value)} />
+      <input className="dinput" aria-label="How many frames" inputMode="numeric" value={count} onChange={(event) => setCount(event.target.value)} />
     </span>
   );
 }
