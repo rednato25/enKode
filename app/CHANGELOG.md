@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.3 (2027-01-01)
+
+- The baked source of a FEL film opens at any frame in about a second in VSView. Every jump decoded its enhancement layer from the first frame, which took 20 minutes late in a film. The layer is prepared once, with the first comparison; the picture is the same.
+- **Open the weakest places** works for FEL films.
+- **Storage** counts the prepared layer with the video files.
+
 ## 0.13.2 (2027-01-01)
 
 The first public version since 0.11.1. What came with 0.12.1, 0.12.0 and 0.11.2 is further down in [CHANGELOG.md](https://github.com/rednato25/enKode/blob/master/app/CHANGELOG.md).
